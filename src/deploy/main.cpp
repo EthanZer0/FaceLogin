@@ -223,13 +223,23 @@ int wmain(int argc, wchar_t **argv)
         if (argc < 2)
         {
             std::cout << "FaceLoginDeploy install | enable | disable | recover | uninstall | health | "
-                         "import-model <directory>\n";
+                         "camera-test | import-model <directory>\n";
             return 2;
         }
         std::wstring command = argv[1];
-        if (command == L"health")
+        if (command == L"health" || command == L"camera-test")
         {
-            std::cout << fl::Body(fl::Call(fl::Message::Diagnostics, fl::Json::object())).dump(2) << '\n';
+            auto response = fl::Body(fl::Call(fl::Message::Diagnostics,
+                                              {{"validateCapture", command == L"camera-test"}}));
+            std::cout << response.dump(2) << '\n';
+            if (command == L"camera-test")
+            {
+                auto data = response.value("data", fl::Json::object());
+                auto capture = data.value("capture", fl::Json::object());
+                return response.value("ok", false) && capture.value("captured", false) &&
+                               capture.value("mappingReadOnly", false) && !data.contains("cameraError")
+                           ? 0 : 1;
+            }
             return 0;
         }
         Admin();

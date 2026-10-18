@@ -1,0 +1,65 @@
+{
+  "date": "2026-10-18T23:10:47.6901368+08:00",
+  "command": "FaceLoginDeploy camera-test",
+  "original_failure": "camera activation E_ACCESSDENIED (0x80070005) in SID-restricted model worker",
+  "checks": [
+    {
+      "capture": {
+        "captured": true,
+        "frames": 3,
+        "height": 720,
+        "inferenceStatus": "vision.noFace",
+        "mappingReadOnly": true,
+        "width": 1280
+      },
+      "workerPrivateStoreReadable": false,
+      "workerModelReadable": true,
+      "workerInferenceReady": true,
+      "cameraError": null
+    },
+    {
+      "capture": {
+        "captured": true,
+        "frames": 3,
+        "height": 720,
+        "inferenceStatus": "vision.noFace",
+        "mappingReadOnly": true,
+        "width": 1280
+      },
+      "workerPrivateStoreReadable": false,
+      "workerModelReadable": true,
+      "workerInferenceReady": true,
+      "cameraError": null
+    },
+    {
+      "capture": {
+        "captured": true,
+        "frames": 3,
+        "height": 720,
+        "inferenceStatus": "vision.noFace",
+        "mappingReadOnly": true,
+        "width": 1280
+      },
+      "workerPrivateStoreReadable": false,
+      "workerModelReadable": true,
+      "workerInferenceReady": true,
+      "cameraError": null
+    }
+  ],
+  "raw_images_saved": false,
+  "final_installed_binary_check": {
+    "capture": {
+      "captured": true,
+      "frames": 3,
+      "height": 720,
+      "inferenceStatus": "vision.noFace",
+      "mappingReadOnly": true,
+      "width": 1280
+    },
+    "workerPrivateStoreReadable": false,
+    "workerModelReadable": true,
+    "workerInferenceReady": true,
+    "cameraError": null
+  },
+  "capture_host_onnx_import": false
+}

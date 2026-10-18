@@ -132,12 +132,18 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                 {
                     settings["probe"] = true;
                     settings["validateInference"] = status.value("modelReady", false);
+                    settings["validateCapture"] = body.value("validateCapture", false);
                     Worker probe(settings);
                     auto result = probe.Next(stop_);
                     status["cameras"] = result.at("devices");
                     status["workerPrivateStoreReadable"] = result.at("privateStoreReadable");
                     status["workerModelReadable"] = result.at("modelReadable");
                     status["workerInferenceReady"] = result.at("inferenceReady");
+                    status["capture"] = result.value("capture", Json::object());
+                    if (body.value("validateCapture", false) &&
+                        !status["capture"].value("mappingReadOnly", false) &&
+                        !status["capture"].contains("error"))
+                        throw std::runtime_error("worker.pixelIsolationFailed");
                     if (result.value("privateStoreReadable", true) ||
                         result.value("privateStoreError", DWORD(0)) != ERROR_ACCESS_DENIED ||
                         (status.value("modelReady", false) &&

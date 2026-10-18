@@ -8,7 +8,7 @@ if ($Release) {
     $acceptance=Get-Content (Join-Path $projectRoot 'validation/acceptance.json') -Raw | ConvertFrom-Json
     if (@($acceptance.PSObject.Properties | Where-Object { $_.Value -ne 'passed' }).Count) { throw 'Release blocked: acceptance matrix is incomplete' }
     if($CertificateThumbprint -notmatch '^[a-fA-F0-9]{40}$'){throw 'A trusted signing certificate thumbprint is required'}
-    foreach($name in @('FaceLoginBroker.exe','FaceLoginVision.exe','FaceLoginDeploy.exe','FaceLoginConsole.exe','FaceLoginCredentialProvider.dll')){
+    foreach($name in @('FaceLoginBroker.exe','FaceLoginCapture.exe','FaceLoginVision.exe','FaceLoginDeploy.exe','FaceLoginConsole.exe','FaceLoginCredentialProvider.dll')){
         & (Join-Path $PSScriptRoot 'sign.ps1') -Path (Join-Path $bin $name) -CertificateThumbprint $CertificateThumbprint
     }
     foreach ($binary in Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Extension -in @('.exe','.dll') -and $_.Name -ne 'fl_tests.exe' }) {

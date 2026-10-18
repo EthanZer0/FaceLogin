@@ -1,10 +1,36 @@
 #include <gtest/gtest.h>
 #include "fl/credentials.hpp"
 #include "fl/vision.hpp"
+#include "fl/capture.hpp"
 #include <ntsecapi.h>
 #include <wincred.h>
 #include <opencv2/imgproc.hpp>
 using namespace fl;
+TEST(CaptureTransport, RejectsInvalidDimensionsAndCopiesBeforeNextFrame)
+{
+    std::array<BYTE, 6> pixels{1, 2, 3, 4, 5, 6};
+    EXPECT_THROW(CopyCapturedPixels(pixels.data(), 1921, 1), std::exception);
+    EXPECT_THROW(CopyCapturedPixels(pixels.data(), 1, 1081), std::exception);
+    EXPECT_THROW(CopyCapturedPixels(pixels.data(), -1, 1), std::exception);
+    EXPECT_THROW(CopyCapturedPixels(pixels.data(), 0, 1), std::exception);
+    EXPECT_THROW(CopyCapturedPixels(nullptr, 1, 1), std::exception);
+    auto frame = CopyCapturedPixels(pixels.data(), 2, 1);
+    pixels.fill(0);
+    EXPECT_EQ(frame.at<cv::Vec3b>(0, 0), cv::Vec3b(1, 2, 3));
+    EXPECT_EQ(frame.at<cv::Vec3b>(0, 1), cv::Vec3b(4, 5, 6));
+}
+TEST(CaptureTransport, InferenceMappingCannotBeOpenedForWriting)
+{
+    Handle mapping(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                      static_cast<DWORD>(CaptureFrameCapacity), nullptr));
+    ASSERT_TRUE(mapping);
+    HANDLE readOnly = nullptr;
+    ASSERT_TRUE(DuplicateHandle(GetCurrentProcess(), mapping.get(), GetCurrentProcess(), &readOnly,
+                                FILE_MAP_READ, FALSE, 0));
+    CapturedFrames frames({{"capturePipe", uintptr_t(0)},
+                           {"captureFrame", reinterpret_cast<uintptr_t>(readOnly)}});
+    EXPECT_TRUE(frames.ReadOnly());
+}
 std::wstring PackedString(const PackedCredential &p, const UNICODE_STRING &s)
 {
     auto offset = reinterpret_cast<uintptr_t>(s.Buffer);

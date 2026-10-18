@@ -21,10 +21,11 @@ class Worker
                 CloseWindowStation(station);
         }
     } desktop_;
-    Handle pipe_, process_, job_;
+    Handle pipe_, process_, job_, frame_;
+    std::unique_ptr<Worker> capture_;
 
   public:
-    Worker(const Json &);
+    Worker(const Json &, bool captureOnly = false);
     ~Worker();
     Json Next(std::atomic_bool &);
     void Continue(bool stop = false);

@@ -1,5 +1,6 @@
 #include "fl/vision.hpp"
 #include "fl/protocol.hpp"
+#include "fl/capture.hpp"
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <iostream>
@@ -8,6 +9,24 @@ int wmain(int argc, wchar_t **argv)
     fl::Handle pipe;
     try
     {
+        if (argc == 2 && std::wstring_view(argv[1]) == L"--capture-probe")
+        {
+            fl::Camera camera;
+            camera.Open("");
+            auto end = GetTickCount64() + 10000;
+            while (GetTickCount64() < end)
+            {
+                auto frame = camera.Frame();
+                if (!frame.empty())
+                {
+                    std::cout << fl::Json{{"captured", true}, {"width", frame.cols},
+                                           {"height", frame.rows}}.dump() << '\n';
+                    return 0;
+                }
+                Sleep(10);
+            }
+            throw std::runtime_error("camera.timeout");
+        }
         if (argc == 2 && std::wstring_view(argv[1]) == L"--cameras")
         {
             fl::Camera camera;
@@ -56,27 +75,63 @@ int wmain(int argc, wchar_t **argv)
             {
             }
             bool inferenceReady = false;
+            fl::Json capture = fl::Json::object();
+            cv::Mat capturedFrame;
+            if (config.value("validateCapture", false))
+            {
+                try
+                {
+                    fl::CapturedFrames frames(config);
+                    capture["mappingReadOnly"] = frames.ReadOnly();
+                    auto end = GetTickCount64() + 10000;
+                    int count = 0;
+                    while (GetTickCount64() < end)
+                    {
+                        auto frame = frames.Next();
+                        if (!frame.empty())
+                        {
+                            capturedFrame = std::move(frame);
+                            if (++count == 3)
+                            {
+                                capture.update({{"captured", true}, {"frames", count},
+                                                {"width", capturedFrame.cols}, {"height", capturedFrame.rows}});
+                                break;
+                            }
+                        }
+                        Sleep(10);
+                    }
+                    if (!capture.value("captured", false))
+                        capture["error"] = "camera.timeout";
+                }
+                catch (const std::exception &error)
+                {
+                    capture["error"] = error.what();
+                }
+            }
             if (config.value("validateInference", false))
             {
                 fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
                 auto result = pipeline.Analyze(cv::Mat::zeros(640, 640, CV_8UC3), "none");
                 inferenceReady = result.value("status", "") == "vision.noFace";
+                if (!capturedFrame.empty())
+                    capture["inferenceStatus"] = pipeline.Analyze(capturedFrame, "none").at("status");
             }
             auto bytes = fl::Json::to_cbor(fl::Json{{"devices", devices},
                                                     {"privateStoreReadable", static_cast<bool>(privateFile)},
                                                     {"privateStoreError", privateError},
                                                     {"modelReadable", modelReadable},
-                                                    {"inferenceReady", inferenceReady}});
+                                                    {"inferenceReady", inferenceReady},
+                                                    {"capture", capture}});
             e.payload.assign(bytes.begin(), bytes.end());
             fl::WriteEnvelope(pipe.get(), e);
             return 0;
         }
         fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
-        camera.Open(config.value("camera", ""));
+        fl::CapturedFrames frames(config);
         ULONGLONG end = GetTickCount64() + config.value("timeoutMs", 20000);
         while (GetTickCount64() < end)
         {
-            auto frame = camera.Frame();
+            auto frame = frames.Next();
             if (frame.empty())
                 continue;
             int rotation = config.value("rotation", 0);

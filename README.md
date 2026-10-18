@@ -2,7 +2,7 @@
 
 FaceLogin 3 is an independent C++20 implementation for Windows 10 21H2+/11 x64. The original `../FaceLogin` checkout is retained. This repository has no configured remote and does not update the original repository.
 
-**Development build.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera, accuracy and signed-distribution checks must pass before a production release. Installation never registers a Credential Provider automatically in this development build.
+**Development build.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera compatibility, accuracy and signed-distribution checks must pass before a production release. Installation never registers a Credential Provider automatically in this development build. `FaceLoginDeploy camera-test` explicitly opens the configured camera, checks three actual frames and inference isolation, and returns a nonzero exit code on failure; it does not save photographs or enroll an account.
 
 ## Build
 

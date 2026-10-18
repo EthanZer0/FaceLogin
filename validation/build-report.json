@@ -3,8 +3,8 @@
   "version": "3.0.0-development",
   "os": "Windows 11 Pro 10.0.26200",
   "compiler": "MSVC 19.44.35228.0 x64",
-  "native_tests_passed": 24,
-  "frontend_tests_passed": 2,
+  "native_tests_passed": 26,
+  "frontend_tests_passed": 3,
   "npm_audit": {
     "info": 0,
     "low": 0,
@@ -15,8 +15,8 @@
   },
   "installer": {
     "path": "dist/FaceLogin3Setup-dev-unsigned.exe",
-    "sha256": "19B248612B987B902DA34B4AF3E35DA4A983BB9B2070399B73B418F781E52642",
-    "bytes": 7664974,
+    "sha256": "2064EF6A4095F213FBB8BCF72D13696E4DA3EFF0D1AC770254227A065B2E7AF5",
+    "bytes": 7796636,
     "signed": false
   },
   "models": [
@@ -27,8 +27,10 @@
   "provider_registered": false,
   "actual_windows_authentication_tested": false,
   "ad_tested": false,
-  "scope": "Build, isolated broker smoke, native UI rendering, numerical model reference only",
+  "scope": "Build, broker smoke, native UI rendering, numerical model reference, and on-device camera capture regression; actual Windows authentication remains untested",
   "worker_private_store_access": "denied and verified in SYSTEM-service smoke test",
   "worker_inference": "model loading and blank-frame inference passed under restricted token/private desktop",
-  "native_ui": "WebView2 rendering and navigation inspected; full DPI/language matrix pending"
+  "native_ui": "WebView2 rendering and navigation inspected; full DPI/language matrix pending",
+  "physical_camera_capture": "1280x720, three frames per diagnostic, three repeated runs plus final installed-binary check; no photographs saved",
+  "capture_architecture": "Trusted device-only SYSTEM capture host with privileges disabled; SID-restricted inference worker receives read-only pixels; no ONNX import in capture host"
 }

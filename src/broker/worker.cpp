@@ -4,10 +4,14 @@
 #include <bcrypt.h>
 namespace fl
 {
-Worker::Worker(const Json &config)
+Worker::Worker(const Json &config, bool captureOnly)
 {
-    // Only this per-process pipe handle is inherited; no broker database/token handles.
-    auto nonce = std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(GetTickCount64());
+    Json startupBody = config;
+    if (!captureOnly && (!config.value("probe", false) || config.value("validateCapture", false)))
+        capture_ = std::make_unique<Worker>(config, true);
+    // Only explicitly listed IPC/pixel handles are inherited; never database/token handles.
+    static std::atomic_uint64_t sequence{0};
+    auto nonce = std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++sequence);
     auto name = L"\\\\.\\pipe\\FaceLogin3.Worker." + nonce;
     PSECURITY_DESCRIPTOR sd = nullptr;
     Check(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;SY)", SDDL_REVISION_1, &sd,
@@ -48,8 +52,32 @@ Worker::Worker(const Json &config)
             DeleteProcThreadAttributeList(list);
         }
     } attributeGuard{list};
-    HANDLE inherited = client.get();
-    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &inherited, sizeof(inherited),
+    std::vector<HANDLE> inherited{client.get()};
+    Handle capturePipe, captureFrame;
+    if (captureOnly)
+    {
+        frame_.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, 1920 * 1080 * 3, nullptr));
+        Check(static_cast<bool>(frame_), "capture.mapping");
+        inherited.push_back(frame_.get());
+        startupBody = {{"camera", config.value("camera", "")},
+                       {"frameHandle", reinterpret_cast<uintptr_t>(frame_.get())}};
+    }
+    if (capture_)
+    {
+        HANDLE rawPipe = nullptr, rawFrame = nullptr;
+        Check(DuplicateHandle(GetCurrentProcess(), capture_->pipe_.get(), GetCurrentProcess(), &rawPipe,
+                              0, TRUE, DUPLICATE_SAME_ACCESS), "capture.pipeHandle");
+        capturePipe.reset(rawPipe);
+        Check(DuplicateHandle(GetCurrentProcess(), capture_->frame_.get(), GetCurrentProcess(), &rawFrame,
+                              FILE_MAP_READ, TRUE, 0), "capture.frameHandle");
+        captureFrame.reset(rawFrame);
+        inherited.push_back(capturePipe.get());
+        inherited.push_back(captureFrame.get());
+        startupBody["capturePipe"] = reinterpret_cast<uintptr_t>(capturePipe.get());
+        startupBody["captureFrame"] = reinterpret_cast<uintptr_t>(captureFrame.get());
+    }
+    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(),
+                                   inherited.size() * sizeof(HANDLE),
                                    nullptr, nullptr))
     {
         throw std::runtime_error("worker.handles");
@@ -58,7 +86,7 @@ Worker::Worker(const Json &config)
     startup.StartupInfo.cb = sizeof(startup);
     startup.lpAttributeList = list;
     PROCESS_INFORMATION pi{};
-    auto exe = ExeDir() / L"FaceLoginVision.exe";
+    auto exe = ExeDir() / (captureOnly ? L"FaceLoginCapture.exe" : L"FaceLoginVision.exe");
     auto command = L"\"" + exe.wstring() + L"\" " +
                    std::to_wstring(reinterpret_cast<uintptr_t>(client.get())) + L" --ipc";
     HANDLE raw = nullptr;
@@ -92,7 +120,8 @@ Worker::Worker(const Json &config)
     } sidGuard{workerSid};
     restrictions.push_back({workerSid, 0});
     Check(CreateRestrictedToken(token.get(), DISABLE_MAX_PRIVILEGE, 0, nullptr, 0, nullptr,
-                                static_cast<DWORD>(restrictions.size()), restrictions.data(), &restrictedRaw),
+                                captureOnly ? 0 : static_cast<DWORD>(restrictions.size()),
+                                captureOnly ? nullptr : restrictions.data(), &restrictedRaw),
           "worker.restrict");
     Handle restricted(restrictedRaw);
     // A private desktop avoids changing permissions on the broker's service desktop.
@@ -153,7 +182,7 @@ Worker::Worker(const Json &config)
     }
     Check(ResumeThread(thread.get()) != DWORD(-1), "worker.resume");
     Envelope startupConfig;
-    SetBody(startupConfig, config);
+    SetBody(startupConfig, startupBody);
     WriteEnvelope(pipe_.get(), startupConfig, nullptr, 10000);
 }
 Worker::~Worker()

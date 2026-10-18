@@ -1,19 +1,26 @@
-#include "fl/vision.hpp"
+#include "fl/camera.hpp"
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <dshow.h>
 #include <wrl/client.h>
 #include <opencv2/imgproc.hpp>
+#include <source_location>
+#include <cstdio>
 using Microsoft::WRL::ComPtr;
 namespace fl
 {
 namespace
 {
-void Hr(HRESULT h)
+void Hr(HRESULT h, const std::source_location &where = std::source_location::current())
 {
     if (FAILED(h))
-        throw std::runtime_error("camera.failure:" + std::to_string(static_cast<unsigned long>(h)));
+    {
+        char code[11];
+        std::snprintf(code, sizeof(code), "0x%08lX", static_cast<unsigned long>(h));
+        throw std::runtime_error(std::string("camera.failure:") + code +
+                                 ";line=" + std::to_string(where.line()));
+    }
 }
 struct ActivationList
 {
@@ -214,13 +221,21 @@ void Camera::Open(const std::string &id)
         else
             impl_->stride = static_cast<LONG>(impl_->width * 4);
     }
-    catch (...)
+    catch (const std::exception &mfError)
     {
+        const std::string primary = mfError.what();
         impl_->reader.Reset();
         if (impl_->source)
             impl_->source->Shutdown();
         impl_->source.Reset();
-        impl_->DirectShow(id);
+        try
+        {
+            impl_->DirectShow(id);
+        }
+        catch (const std::exception &dsError)
+        {
+            throw std::runtime_error("camera.failure:mf=" + primary + ";dshow=" + dsError.what());
+        }
     }
 }
 cv::Mat Camera::Frame()
