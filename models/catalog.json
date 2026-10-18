@@ -1,0 +1,4 @@
+{
+  "buffalo_l":{"url":"https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip","sha256":"80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f","detector":"det_10g.onnx","recognizer":"w600k_r50.onnx","landmark":"2d106det.onnx"},
+  "antelopev2":{"url":"https://github.com/deepinsight/insightface/releases/download/model-zoo/antelopev2.zip","sha256":"8e182f14fc6e80b3bfa375b33eb6cff7ee05d8ef7633e738d1c89021dcf0c5c5","detector":"scrfd_10g_bnkps.onnx","recognizer":"glintr100.onnx","landmark":"2d106det.onnx"}
+}

@@ -1,0 +1,9 @@
+{
+  "model": "antelopev2",
+  "image_sha256": "2c6f5b5d056a5d94c17b6febbe53057505006b2235ffe91b6bf330e52222ae4f",
+  "recognizer_sha256": "4ab1d6435d639628a6f3e5008dd4f929edf4c4124b1a7169e1048f9fef534cdf",
+  "cosine": 1.0,
+  "maximum_absolute_difference": 1.1257827281951904e-05,
+  "passed": true,
+  "scope": "alignment/normalization/inference numerical agreement, not population accuracy"
+}

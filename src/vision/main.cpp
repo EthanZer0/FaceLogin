@@ -1,0 +1,126 @@
+#include "fl/vision.hpp"
+#include "fl/protocol.hpp"
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
+#include <iostream>
+int wmain(int argc, wchar_t **argv)
+{
+    fl::Handle pipe;
+    try
+    {
+        if (argc == 2 && std::wstring_view(argv[1]) == L"--cameras")
+        {
+            fl::Camera camera;
+            fl::Json devices = fl::Json::array();
+            for (auto &d : fl::Camera::Devices())
+                devices.push_back({{"id", d.id}, {"name", d.name}});
+            std::cout << devices.dump() << '\n';
+            return 0;
+        }
+        if (argc >= 4 && std::wstring_view(argv[1]) == L"--image")
+        {
+            fl::Pipeline pipeline(argv[3]);
+            auto bytes = std::ifstream(argv[2], std::ios::binary);
+            std::vector<BYTE> imageBytes((std::istreambuf_iterator<char>(bytes)), {});
+            auto frame = cv::imdecode(imageBytes, cv::IMREAD_COLOR);
+            if (frame.empty())
+                throw std::runtime_error("image.unavailable");
+            auto result = pipeline.Analyze(frame, argc == 5 ? fl::Utf8(argv[4]) : "none");
+            std::cout << result.dump() << '\n';
+            return 0;
+        }
+        if (argc != 3)
+            return 2;
+        pipe.reset(reinterpret_cast<HANDLE>(_wcstoui64(argv[1], nullptr, 10)));
+        if (std::wstring_view(argv[2]) != L"--ipc")
+            return 2;
+        auto config = fl::Body(fl::ReadEnvelope(pipe.get()));
+        fl::Camera camera;
+        if (config.value("probe", false))
+        {
+            fl::Json devices = fl::Json::array();
+            for (auto &d : fl::Camera::Devices())
+                devices.push_back({{"id", d.id}, {"name", d.name}});
+            fl::Envelope e;
+            fl::Handle privateFile(CreateFileW((fl::DataDir() / "accounts.sqlite").c_str(), GENERIC_READ,
+                                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
+                                               nullptr));
+            DWORD privateError = privateFile ? ERROR_SUCCESS : GetLastError();
+            bool modelReadable = false;
+            try
+            {
+                fl::ModelManifest::Load(fl::Wide(config.at("modelDirectory").get<std::string>()));
+                modelReadable = true;
+            }
+            catch (...)
+            {
+            }
+            bool inferenceReady = false;
+            if (config.value("validateInference", false))
+            {
+                fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
+                auto result = pipeline.Analyze(cv::Mat::zeros(640, 640, CV_8UC3), "none");
+                inferenceReady = result.value("status", "") == "vision.noFace";
+            }
+            auto bytes = fl::Json::to_cbor(fl::Json{{"devices", devices},
+                                                    {"privateStoreReadable", static_cast<bool>(privateFile)},
+                                                    {"privateStoreError", privateError},
+                                                    {"modelReadable", modelReadable},
+                                                    {"inferenceReady", inferenceReady}});
+            e.payload.assign(bytes.begin(), bytes.end());
+            fl::WriteEnvelope(pipe.get(), e);
+            return 0;
+        }
+        fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
+        camera.Open(config.value("camera", ""));
+        ULONGLONG end = GetTickCount64() + config.value("timeoutMs", 20000);
+        while (GetTickCount64() < end)
+        {
+            auto frame = camera.Frame();
+            if (frame.empty())
+                continue;
+            int rotation = config.value("rotation", 0);
+            if (rotation)
+                cv::rotate(frame, frame,
+                           rotation == 90    ? cv::ROTATE_90_CLOCKWISE
+                           : rotation == 180 ? cv::ROTATE_180
+                                             : cv::ROTATE_90_COUNTERCLOCKWISE);
+            auto analysis = pipeline.Analyze(frame, config.value("liveness", "none"));
+            if (config.value("preview", false))
+            {
+                cv::Mat preview;
+                cv::resize(frame, preview, {480, 270});
+                std::vector<BYTE> jpeg;
+                cv::imencode(".jpg", preview, jpeg, {cv::IMWRITE_JPEG_QUALITY, 65});
+                analysis["preview"] = fl::Json::binary(jpeg);
+            }
+            // CBOR transports preview bytes without exposing images on disk.
+            fl::Envelope e;
+            auto bytes = fl::Json::to_cbor(analysis);
+            e.payload.assign(bytes.begin(), bytes.end());
+            fl::WriteEnvelope(pipe.get(), e);
+            auto command = fl::ReadEnvelope(pipe.get());
+            if (fl::Body(command).value("stop", false))
+                break;
+        }
+        return 0;
+    }
+    catch (const std::exception &error)
+    {
+        if (pipe)
+        {
+            try
+            {
+                fl::Envelope response;
+                auto bytes = fl::Json::to_cbor(fl::Json{{"error", error.what()}});
+                response.payload.assign(bytes.begin(), bytes.end());
+                fl::WriteEnvelope(pipe.get(), response, nullptr, 2000);
+            }
+            catch (...)
+            {
+            }
+        }
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

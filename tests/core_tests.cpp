@@ -1,0 +1,221 @@
+#include <gtest/gtest.h>
+#include "fl/identity.hpp"
+#include "fl/protocol.hpp"
+#include "fl/matching.hpp"
+#include "fl/storage.hpp"
+#include "fl/model.hpp"
+#include <limits>
+using namespace fl;
+TEST(Identity, UpnIsNotClassificationEvidence)
+{
+    EXPECT_EQ(Classify("CORP", "PC"), AccountKind::ActiveDirectory);
+    EXPECT_EQ(Classify("CORP", "PC", true), AccountKind::ActiveDirectory);
+    EXPECT_EQ(Classify("PC", "PC"), AccountKind::Local);
+    EXPECT_EQ(Classify("MicrosoftAccount", "PC"), AccountKind::MicrosoftAccount);
+    EXPECT_EQ(Classify("AzureAD", "PC"), AccountKind::Entra);
+    EXPECT_EQ(Classify("", "PC"), AccountKind::Unknown);
+    EXPECT_EQ(Classify("PC", "PC", true), AccountKind::MicrosoftAccount);
+}
+TEST(Identity, VerifiedOfflineCacheOnly)
+{
+    Identity cache;
+    cache.sid = "S-1-5-21-123-456-789-98765";
+    cache.domain = "CORP";
+    cache.username = "alice";
+    cache.qualified = "CORP\\alice";
+    cache.kind = AccountKind::ActiveDirectory;
+    cache.verified = true;
+    EXPECT_EQ(ResolveSid(cache.sid, &cache).kind, AccountKind::ActiveDirectory);
+    cache.verified = false;
+    EXPECT_THROW(ResolveSid(cache.sid, &cache), std::exception);
+    cache.verified = true;
+    cache.sid = "S-1-5-21-123-456-789-11111";
+    EXPECT_THROW(ResolveSid("S-1-5-21-123-456-789-98765", &cache), std::exception);
+}
+TEST(Protocol, RoundTripUnicodeAndDelimiters)
+{
+    Envelope e;
+    e.type = Message::CommitEnrollment;
+    e.request = 7;
+    e.attempt = 9;
+    e.session = 2;
+    SetBody(e, {{"name", "名字:with:colons"}});
+    auto r = Decode(Encode(e));
+    EXPECT_EQ(r.request, 7);
+    EXPECT_EQ(r.attempt, 9);
+    EXPECT_EQ(r.session, 2);
+    EXPECT_EQ(Body(r), Body(e));
+}
+TEST(Protocol, RejectsMalformedFrames)
+{
+    Envelope e;
+    SetBody(e, Json::object());
+    auto b = Encode(e);
+    auto truncated = b;
+    truncated.pop_back();
+    EXPECT_THROW(Decode(truncated), std::exception);
+    b[4] = 2;
+    EXPECT_THROW(Decode(b), std::exception);
+    b = Encode(e);
+    b[6] = 0xff;
+    EXPECT_THROW(Decode(b), std::exception);
+    b = Encode(e);
+    b[11] = 0x7f;
+    EXPECT_THROW(Decode(b), std::exception);
+    b = Encode(e);
+    b.push_back(0);
+    EXPECT_THROW(Decode(b), std::exception);
+    e.payload.resize(MaxPayload + 1);
+    EXPECT_THROW(Encode(e), std::exception);
+}
+TEST(Attempt, SingleTerminalAndBoundSession)
+{
+    Attempt a;
+    a.Begin(1, 2);
+    EXPECT_FALSE(a.Transition(2, 2, AuthState::Capturing));
+    EXPECT_FALSE(a.Transition(1, 3, AuthState::Capturing));
+    EXPECT_TRUE(a.Transition(1, 2, AuthState::Capturing));
+    EXPECT_FALSE(a.Transition(1, 2, AuthState::Completed));
+    EXPECT_TRUE(a.Transition(1, 2, AuthState::Cancelled));
+    EXPECT_FALSE(a.Transition(1, 2, AuthState::ReadyToSubmit));
+    EXPECT_FALSE(a.Transition(1, 2, AuthState::Failed));
+    a.Begin(2, 2);
+    EXPECT_TRUE(a.Transition(2, 2, AuthState::Capturing));
+    EXPECT_TRUE(a.Transition(2, 2, AuthState::Verifying));
+    EXPECT_TRUE(a.Transition(2, 2, AuthState::ReadyToSubmit));
+    EXPECT_TRUE(a.Transition(2, 2, AuthState::Submitted));
+    EXPECT_TRUE(a.Transition(2, 2, AuthState::Completed));
+    EXPECT_FALSE(a.Transition(2, 2, AuthState::Completed));
+}
+TEST(Authorization, ManagementCannotReleasePasswords)
+{
+    Peer user;
+    user.session = 1;
+    EXPECT_THROW(Authorize(user, false, Message::BeginAuthentication, 1), std::exception);
+    EXPECT_THROW(Authorize(user, true, Message::BeginAuthentication, 1), std::exception);
+    EXPECT_THROW(Authorize(user, false, Message::ActivateModel, 1), std::exception);
+    EXPECT_NO_THROW(Authorize(user, false, Message::BeginEnrollment, 1));
+    EXPECT_THROW(Authorize(user, false, Message::BeginEnrollment, 2), std::exception);
+    user.system = true;
+    EXPECT_NO_THROW(Authorize(user, true, Message::BeginAuthentication, 1));
+}
+std::vector<float> Vector(float first = 1, float second = 0)
+{
+    std::vector<float> v(512);
+    v[0] = first;
+    v[1] = second;
+    return v;
+}
+TEST(Matching, RejectsInvalidVectors)
+{
+    EXPECT_THROW(Normalize(std::vector<float>(512)), std::exception);
+    EXPECT_THROW(Normalize(std::vector<float>(128, 1)), std::exception);
+    auto v = Vector();
+    v[2] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_THROW(Normalize(v), std::exception);
+    EXPECT_NEAR(Cosine(Vector(), Vector()), 1, 1e-6);
+}
+TEST(Matching, ModelIsolationAndCrossAccountAmbiguity)
+{
+    std::vector<FaceTemplate> f{{1, "A", "front", "r50", Vector()},
+                                {2, "A", "glasses", "r50", Vector()},
+                                {3, "B", "front", "r100", Vector()}};
+    auto m = MatchFace(Vector(), f, "r50", .5f, .1f);
+    ASSERT_TRUE(m);
+    EXPECT_EQ(m->sid, "A");
+    EXPECT_FALSE(MatchFace(Vector(), f, "r50", .5f, .1f, "B"));
+    f.push_back({4, "B", "front", "r50", Vector()});
+    EXPECT_FALSE(MatchFace(Vector(), f, "r50", .5f, .1f));
+}
+class Database : public testing::Test
+{
+  protected:
+    std::filesystem::path path;
+    Identity identity;
+    void SetUp() override
+    {
+        path = std::filesystem::temp_directory_path() /
+               ("facelogin-test-" + std::to_string(GetTickCount64()) + ".sqlite");
+        identity = {"S-1-5-21-1-2-3-1001", "PC", "alice", "PC\\alice", "", "", AccountKind::Local, true};
+    }
+    void TearDown() override
+    {
+        std::filesystem::remove(path);
+    }
+};
+TEST_F(Database, RoundTripEncryptedTemplatesAndPassword)
+{
+    Store db(path);
+    FaceTemplate f{0, identity.sid, "戴眼镜", "r50", Vector()};
+    db.Enroll(identity, Secret(L"假密码:secret"), false, f);
+    EXPECT_EQ(db.Faces().size(), 1);
+    EXPECT_EQ(db.Account(identity.sid).qualified, "PC\\alice");
+    EXPECT_EQ(db.Password(identity.sid).view(), L"假密码:secret");
+    db.UpdatePassword(identity, Secret(L"new"), false);
+    EXPECT_EQ(db.Password(identity.sid).view(), L"new");
+    auto id = db.Faces()[0].id;
+    db.DeleteFace("wrong-sid", id);
+    EXPECT_EQ(db.Faces().size(), 1);
+    db.DeleteFace(identity.sid, id);
+    EXPECT_TRUE(db.Faces().empty());
+    EXPECT_THROW(db.Account(identity.sid), std::exception);
+}
+TEST_F(Database, LimitRollsBackAccountUpdate)
+{
+    Store db(path);
+    FaceTemplate f{0, identity.sid, "face", "r50", Vector()};
+    for (int k = 0; k < 10; k++)
+        db.Enroll(identity, Secret(L"original"), false, f);
+    EXPECT_THROW(db.Enroll(identity, Secret(L"changed"), false, f), std::exception);
+    EXPECT_EQ(db.Faces().size(), 10);
+    EXPECT_EQ(db.Password(identity.sid).view(), L"original");
+}
+TEST_F(Database, EmptyPasswordMustBeExplicit)
+{
+    Store db(path);
+    FaceTemplate f{0, identity.sid, "face", "r50", Vector()};
+    EXPECT_THROW(db.Enroll(identity, Secret{}, false, f), std::exception);
+    db.Enroll(identity, Secret{}, true, f);
+    EXPECT_TRUE(db.Password(identity.sid).view().empty());
+    EXPECT_THROW(UnprotectBytes({}), std::exception);
+    EXPECT_THROW(UnprotectBytes(std::vector<BYTE>{0}), std::exception);
+}
+TEST_F(Database, CorruptionNeverBecomesEmptyPassword)
+{
+    {
+        Store db(path);
+        db.Enroll(identity, Secret(L"secret"), false, {0, identity.sid, "face", "r50", Vector()});
+    }
+    sqlite3 *raw = nullptr;
+    ASSERT_EQ(sqlite3_open(Utf8(path.wstring()).c_str(), &raw), SQLITE_OK);
+    ASSERT_EQ(sqlite3_exec(raw, "UPDATE accounts SET password=x'00'", nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(raw);
+    Store db(path);
+    EXPECT_THROW(db.Password(identity.sid), std::exception);
+}
+TEST_F(Database, SettingsValidation)
+{
+    Store db(path);
+    auto j = db.Settings();
+    EXPECT_EQ(j["liveness"], "none");
+    j["rotation"] = 45;
+    EXPECT_THROW(db.Settings(j), std::exception);
+    j["rotation"] = 90;
+    db.Settings(j);
+    EXPECT_EQ(db.Settings()["rotation"], 90);
+}
+TEST_F(Database, RejectsFutureSchemaWithoutDowngrading)
+{
+    sqlite3 *raw = nullptr;
+    ASSERT_EQ(sqlite3_open(Utf8(path.wstring()).c_str(), &raw), SQLITE_OK);
+    ASSERT_EQ(sqlite3_exec(raw, "PRAGMA user_version=99", nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(raw);
+    EXPECT_THROW(Store{path}, std::exception);
+    ASSERT_EQ(sqlite3_open(Utf8(path.wstring()).c_str(), &raw), SQLITE_OK);
+    sqlite3_stmt *statement = nullptr;
+    sqlite3_prepare_v2(raw, "PRAGMA user_version", -1, &statement, nullptr);
+    ASSERT_EQ(sqlite3_step(statement), SQLITE_ROW);
+    EXPECT_EQ(sqlite3_column_int(statement, 0), 99);
+    sqlite3_finalize(statement);
+    sqlite3_close(raw);
+}

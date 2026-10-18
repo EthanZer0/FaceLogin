@@ -1,0 +1,12 @@
+{
+  "broker_install": true,
+  "model_import": true,
+  "diagnostics": true,
+  "service_removed": true,
+  "worker_private_store_denied": true,
+  "worker_model_read": true,
+  "worker_inference": true,
+  "camera_count": 1,
+  "retained_install": "C:\\Program Files\\FaceLogin3-Validation-7e62ae1f55e34ed4aebfbf81919a3dcd",
+  "retained_data": "C:\\ProgramData\\FaceLogin3"
+}

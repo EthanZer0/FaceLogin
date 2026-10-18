@@ -1,0 +1,6 @@
+{
+  "version": 6,
+  "configurePresets": [{"name":"windows","generator":"Visual Studio 17 2022","architecture":"x64","binaryDir":"${sourceDir}/out/build","cacheVariables":{"CMAKE_CONFIGURATION_TYPES":"Debug;Release","CMAKE_POLICY_VERSION_MINIMUM":"3.5"}}],
+  "buildPresets": [{"name":"release","configurePreset":"windows","configuration":"Release"}],
+  "testPresets": [{"name":"release","configurePreset":"windows","configuration":"Release","output":{"outputOnFailure":true}}]
+}

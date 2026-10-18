@@ -1,0 +1,15 @@
+{
+  "windows10_local":"not_run",
+  "windows11_local":"not_run",
+  "microsoft_account":"not_run",
+  "ad_online":"not_run",
+  "ad_cached_offline":"not_run",
+  "lock_unlock_100_cycles":"not_run",
+  "camera_compatibility":"not_run",
+  "model_accuracy_held_out":"not_run",
+  "performance_p95":"not_run",
+  "installation_rollback":"not_run",
+  "dpi_100_to_250":"not_run",
+  "sac_signed_distribution":"not_run",
+  "dependency_and_model_license_review":"not_run"
+}

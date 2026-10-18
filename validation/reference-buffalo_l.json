@@ -1,0 +1,9 @@
+{
+  "model": "buffalo_l",
+  "image_sha256": "2c6f5b5d056a5d94c17b6febbe53057505006b2235ffe91b6bf330e52222ae4f",
+  "recognizer_sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+  "cosine": 1.0,
+  "maximum_absolute_difference": 1.4935154467821121e-05,
+  "passed": true,
+  "scope": "alignment/normalization/inference numerical agreement, not population accuracy"
+}

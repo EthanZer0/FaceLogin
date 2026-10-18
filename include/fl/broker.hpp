@@ -1,0 +1,58 @@
+#pragma once
+#include "storage.hpp"
+#include "protocol.hpp"
+#include "model.hpp"
+#include <mutex>
+#include <thread>
+#include <set>
+namespace fl
+{
+class Worker
+{
+    struct DesktopResources
+    {
+        HWINSTA station = nullptr;
+        HDESK desktop = nullptr;
+        ~DesktopResources()
+        {
+            if (desktop)
+                CloseDesktop(desktop);
+            if (station)
+                CloseWindowStation(station);
+        }
+    } desktop_;
+    Handle pipe_, process_, job_;
+
+  public:
+    Worker(const Json &);
+    ~Worker();
+    Json Next(std::atomic_bool &);
+    void Continue(bool stop = false);
+};
+class Broker
+{
+    Store store_;
+    std::mutex storeMutex_, cameraMutex_;
+    std::atomic_bool &stop_;
+    std::mutex autoMutex_;
+    std::set<DWORD> autoClaims_;
+    std::atomic_uint64_t sessionEpoch_ = 0;
+    struct Pending
+    {
+        std::string sid, nonce, compatibility;
+        std::vector<float> embedding;
+        ULONGLONG expires = 0;
+        uint64_t epoch = 0;
+    };
+    std::optional<Pending> pending_;
+    Json Configuration(bool preview = false);
+    Json Manage(const Peer &, Message, const Json &);
+    void Authenticate(HANDLE, const Peer &, const Envelope &);
+    void Serve(bool auth);
+
+  public:
+    explicit Broker(std::atomic_bool &stop) : store_(DataDir() / "accounts.sqlite"), stop_(stop) {}
+    void Run();
+    void SessionChanged(DWORD event, DWORD session);
+};
+} // namespace fl

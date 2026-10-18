@@ -1,0 +1,41 @@
+name: Windows build and tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.20.0'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Frontend and native checks
+        shell: pwsh
+        run: |
+          ./scripts/build.ps1
+          Push-Location web
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend tests failed' }
+          Pop-Location
+      - name: Build unsigned development installer
+        shell: pwsh
+        run: |
+          ./scripts/get-inno.ps1
+          ./scripts/package.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FaceLogin3-development-unsigned
+          path: |
+            dist/FaceLogin3Setup-dev-unsigned.exe
+            dist/binaries.json
+            dist/notices
+            validation/acceptance.json
+            out/native-tests.xml
+          if-no-files-found: error
+# No signing secrets, automatic public releases, model downloads or host CP registration.

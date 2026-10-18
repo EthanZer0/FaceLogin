@@ -1,0 +1,5 @@
+{
+  "sqlite":{"url":"https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip","sha256":"1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032","archive":"sqlite.zip","root":"sqlite-amalgamation-3500400"},
+  "onnx":{"url":"https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-win-x64-1.23.2.zip","sha256":"0b38df9af21834e41e73d602d90db5cb06dbd1ca618948b8f1d66d607ac9f3cd","archive":"onnx.zip","root":"onnxruntime-win-x64-1.23.2"},
+  "webview":{"url":"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3124.44/microsoft.web.webview2.1.0.3124.44.nupkg","sha256":"31d61a59a5d5ae2ef5dcb9f175b626c1d64218217f879701ec73ed8fd74b65ae","archive":"webview.zip","root":""}
+}

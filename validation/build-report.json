@@ -1,0 +1,34 @@
+{
+  "date": "2026-10-18",
+  "version": "3.0.0-development",
+  "os": "Windows 11 Pro 10.0.26200",
+  "compiler": "MSVC 19.44.35228.0 x64",
+  "native_tests_passed": 24,
+  "frontend_tests_passed": 2,
+  "npm_audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "installer": {
+    "path": "dist/FaceLogin3Setup-dev-unsigned.exe",
+    "sha256": "19B248612B987B902DA34B4AF3E35DA4A983BB9B2070399B73B418F781E52642",
+    "bytes": 7664974,
+    "signed": false
+  },
+  "models": [
+    "buffalo_l",
+    "antelopev2"
+  ],
+  "original_checkout_clean": true,
+  "provider_registered": false,
+  "actual_windows_authentication_tested": false,
+  "ad_tested": false,
+  "scope": "Build, isolated broker smoke, native UI rendering, numerical model reference only",
+  "worker_private_store_access": "denied and verified in SYSTEM-service smoke test",
+  "worker_inference": "model loading and blank-frame inference passed under restricted token/private desktop",
+  "native_ui": "WebView2 rendering and navigation inspected; full DPI/language matrix pending"
+}

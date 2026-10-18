@@ -1,0 +1,10 @@
+/out/
+/dist/
+/.deps/
+/web/node_modules/
+/web/dist/
+*.user
+*.log
+*.onnx
+*.sqlite*
+/.vs/
