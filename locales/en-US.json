@@ -188,5 +188,7 @@
   "ui.event.enrollment.captured": "Face captured",
   "model.loading": "Loading recognition models…",
   "ui.event.auth.submissionReported": "Windows authentication result received",
-  "ui.event.auth.submissionUnreported": "Windows authentication result not received"
+  "ui.event.auth.submissionUnreported": "Windows authentication result not received",
+  "ui.profileLimit": "You have reached the 10-profile limit. Remove an unused profile on the Faces page to enroll another.",
+  "ui.resetChanges": "Discard changes"
 }

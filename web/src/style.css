@@ -1202,3 +1202,294 @@ footer > span:last-child {
     transition: none !important;
   }
 }
+/* Control and dialog refinement: keep targets usable at small client sizes. */
+button {
+  min-height: 40px;
+  line-height: 1.4;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:disabled {
+  opacity: 0.52;
+}
+.icon-button {
+  min-width: 40px;
+  flex: none;
+}
+button.version {
+  min-height: 32px;
+}
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #f6f7f9f5;
+  backdrop-filter: blur(8px);
+}
+.tabs button {
+  min-height: 46px;
+}
+.section-heading > div,
+.brand {
+  min-width: 0;
+}
+.device-line > span:last-child {
+  flex: none;
+}
+.operation {
+  position: fixed;
+  right: 18px;
+  bottom: 12px;
+  z-index: 8;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 3px 16px #20242c12;
+  pointer-events: none;
+}
+.banner button {
+  min-width: 28px;
+  min-height: 28px;
+  margin: -2px -5px -2px 0;
+  flex: none;
+}
+.face-row .text-button {
+  min-height: 36px;
+}
+.model-option {
+  padding-top: 25px;
+  min-width: 0;
+}
+.model-option > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.model-option .model-active {
+  font-size: 10px;
+}
+.model-option small {
+  font-size: 10px;
+}
+.model-option:has(input:focus-visible) {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+.model-option:has(input:disabled) {
+  cursor: default;
+}
+.setting-row select {
+  min-height: 40px;
+  text-overflow: ellipsis;
+}
+.toggle-row input {
+  min-height: 19px;
+  margin: 0;
+}
+.save-bar {
+  z-index: 4;
+  padding-bottom: max(15px, env(safe-area-inset-bottom));
+}
+.save-actions {
+  display: flex;
+  gap: 8px;
+}
+.health-grid > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.check-result {
+  flex-wrap: wrap;
+}
+.log-entry > div {
+  min-width: 0;
+}
+.log-viewer {
+  scrollbar-gutter: stable;
+}
+.technical summary {
+  padding: 9px 0;
+}
+.modal {
+  width: 460px;
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  padding: 24px;
+  scrollbar-gutter: stable;
+}
+.modal-header {
+  margin-bottom: 16px;
+}
+.modal-header .kicker {
+  margin: 0;
+}
+.modal-header .icon-button {
+  min-width: 36px;
+  min-height: 36px;
+  margin: -8px -8px -8px 0;
+}
+.modal h2 {
+  margin-top: 0;
+  line-height: 1.5;
+}
+.modal .field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 18px;
+}
+.modal input {
+  margin: 8px 0 0;
+}
+.modal input[aria-invalid="true"] {
+  border-color: #b82f33;
+}
+.modal .modal-error {
+  color: #a82e35;
+  background: #fff2f1;
+  border: 1px solid #eacdcc;
+  border-radius: 4px;
+  padding: 10px 12px;
+  margin-bottom: 0;
+}
+.modal .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 24px;
+}
+.modal .actions button {
+  min-width: 92px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.modal .spinner {
+  flex: none;
+}
+@media (max-width: 660px) {
+  .tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .tabs button {
+    padding: 12px 9px;
+    font-size: 12px;
+  }
+  .service-indicator {
+    margin-left: 8px;
+  }
+  .setting-row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .setting-row > div:first-child {
+    flex-basis: 100%;
+  }
+  .setting-row select {
+    max-width: 100%;
+  }
+  .inline-field {
+    max-width: 100%;
+    width: 100%;
+  }
+  .inline-field select {
+    flex: 1;
+  }
+  .face-row {
+    flex-wrap: wrap;
+  }
+  .face-information {
+    flex-basis: calc(100% - 50px);
+  }
+  .face-row .text-button {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+  .face-row .text-button:first-of-type {
+    margin-left: auto;
+  }
+  .library-summary {
+    flex-wrap: wrap;
+  }
+  .health-grid > div {
+    padding: 12px 10px;
+  }
+  .health-grid strong {
+    font-size: 13px;
+  }
+}
+@media (max-width: 420px) {
+  .instrument {
+    padding: 0 14px;
+  }
+  .brand h1 {
+    font-size: 16px;
+  }
+  .brand p {
+    font-size: 10px;
+  }
+  .nameplate {
+    gap: 8px;
+  }
+  .version {
+    font-size: 10px;
+    padding: 5px;
+  }
+  .tabs button {
+    padding: 10px 5px;
+    font-size: 11px;
+  }
+  .model-options {
+    grid-template-columns: 1fr;
+  }
+  .metric-strip > span {
+    padding: 8px 6px;
+    gap: 5px;
+    font-size: 10px;
+  }
+  .metric-strip small {
+    font-size: 8px;
+  }
+  .setup-note,
+  .save-bar {
+    flex-wrap: wrap;
+  }
+  .save-actions {
+    margin-left: auto;
+  }
+  .modal {
+    padding: 20px;
+  }
+  .modal .actions {
+    flex-wrap: wrap;
+  }
+  .modal .actions button {
+    flex: 1;
+  }
+  footer > span:last-child {
+    display: none;
+  }
+}
+/* Secondary copy remains readable on the native WebView at 100% scaling. */
+.device-line,
+.face-information p,
+.setting-row p,
+.toggle-row small,
+.save-bar > span,
+.health-grid span,
+.check-result,
+.log-entry p {
+  font-size: 12px;
+}
+.kicker,
+.viewport-label,
+.metric-strip small {
+  color: #687583;
+}
+.viewfinder-placeholder > span {
+  color: #687583;
+}
+footer {
+  color: #687583;
+  font-size: 10px;
+}

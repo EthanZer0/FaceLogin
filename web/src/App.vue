@@ -9,6 +9,7 @@ import {
 } from "vue";
 import { call, onSessionInvalidated } from "./bridge";
 import { translate } from "./i18n";
+import { mergeSettingsDraft, validFaceName, isErrorEvent } from "./ui-state";
 type Page = "enroll" | "faces" | "settings" | "diagnostics";
 const settingsOnly =
   new URLSearchParams(location.search).get("mode") === "admin";
@@ -55,11 +56,7 @@ const model = ref("buffalo_l"),
   diagnostic = ref<any>(null);
 const filteredLogs = computed(() =>
   logs.value.filter(
-    (item) =>
-      logFilter.value !== "errors" ||
-      item.code ||
-      item.event?.includes("failed") ||
-      (typeof item.status === "number" && item.status >>> 31 === 1),
+    (item) => logFilter.value !== "errors" || isErrorEvent(item),
   ),
 );
 const session = ref(""),
@@ -72,11 +69,11 @@ let timer: ReturnType<typeof setTimeout> | undefined,
 const running = computed(() =>
   ["preparing", "preview", "capturing"].includes(frame.value.state),
 );
-const cameraName = computed(
-  () =>
-    cameras.value.find((c) => c.id === settings.value.camera)?.name ||
-    cameras.value[0]?.name ||
-    t("camera.default"),
+const cameraName = computed(() =>
+  settings.value.camera
+    ? cameras.value.find((c) => c.id === settings.value.camera)?.name ||
+      t("ui.deviceDisconnected")
+    : cameras.value[0]?.name || t("camera.default"),
 );
 const currentUser = computed(
   () => health.value?.identity?.username || t("account.current"),
@@ -87,7 +84,13 @@ const compatibleCount = computed(
 const modal = ref<any>(null),
   dialog = ref<HTMLDialogElement>(),
   nameInput = ref<HTMLInputElement>(),
-  editName = ref("");
+  editName = ref(""),
+  modalBusy = ref(false),
+  modalError = ref("");
+let modalOpener: HTMLElement | null = null;
+watch(editName, () => {
+  modalError.value = "";
+});
 function displayDate(value: number) {
   return value
     ? new Date(value * 1000).toLocaleDateString(resolvedLanguage.value)
@@ -115,12 +118,17 @@ async function run(task: () => Promise<void>) {
     busy.value = false;
   }
 }
-async function refresh() {
+async function refresh(preserveDraft = false) {
+  const draft = preserveDraft && dirty.value ? { ...settings.value } : null;
+  const saved = savedSettings.value ? JSON.parse(savedSettings.value) : {};
+  const selectedModel = model.value;
   const result = await call<any>("faces");
   faces.value = result.faces;
-  settings.value = result.settings;
+  settings.value = draft
+    ? mergeSettingsDraft(saved, draft, result.settings)
+    : result.settings;
   savedSettings.value = JSON.stringify(result.settings);
-  model.value = result.settings.model;
+  model.value = preserveDraft ? selectedModel : result.settings.model;
   health.value = await call("health");
 }
 async function refreshCameras() {
@@ -250,6 +258,12 @@ async function changePage(target: Page) {
   });
 }
 async function openModal(kind: string, data: any = {}) {
+  if (busy.value || modal.value) return;
+  modalOpener =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+  modalError.value = "";
   modal.value = { kind, ...data };
   editName.value = data.face?.label || "";
   await nextTick();
@@ -259,31 +273,69 @@ async function openModal(kind: string, data: any = {}) {
     nameInput.value?.select();
   }
 }
+function backdropClick(event: MouseEvent) {
+  if (event.target !== dialog.value || !dialog.value) return;
+  const rect = dialog.value.getBoundingClientRect();
+  if (
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom
+  )
+    dismiss();
+}
 function dismiss() {
+  if (modalBusy.value) return;
   dialog.value?.close();
   modal.value = null;
+  modalError.value = "";
+  modalOpener?.focus();
 }
 async function confirmModal() {
+  if (busy.value || modalBusy.value || !modal.value) return;
   const item = modal.value;
-  const edits = dirty.value ? { ...settings.value } : null;
-  dismiss();
-  await run(async () => {
+  if (item.kind === "rename" && editName.value.trim() === item.face.label)
+    return;
+  if (item.kind === "rename" && !validFaceName(editName.value)) {
+    modalError.value = t("face.invalidName");
+    nameInput.value?.focus();
+    return;
+  }
+  busy.value = modalBusy.value = true;
+  modalError.value = error.value = notice.value = "";
+  let completed = false;
+  try {
     if (item.kind === "rename")
       await call("rename", { id: item.face.id, label: editName.value.trim() });
     if (item.kind === "delete") await call("delete", { id: item.face.id });
     if (item.kind === "model") await call("activate", { model: model.value });
     if (item.kind === "discard" || item.kind === "discardCapture") {
+      await stopPreview();
       if (item.kind === "discard")
         settings.value = JSON.parse(savedSettings.value);
-      await stopPreview();
       page.value = item.target;
-      return;
+      completed = true;
+    } else {
+      // Mutation has succeeded. A refresh failure must not offer a duplicate submission.
+      completed = true;
+      await refresh(item.kind === "model");
+      notice.value = t("status.saved");
     }
-    await refresh();
-    if (item.kind === "model" && edits)
-      settings.value = { ...edits, model: settings.value.model };
-    notice.value = t("status.saved");
-  });
+  } catch (reason) {
+    if (completed) showError(reason);
+    else
+      modalError.value = t(
+        reason instanceof Error ? reason.message : String(reason),
+      );
+  } finally {
+    busy.value = modalBusy.value = false;
+    if (completed) dismiss();
+  }
+}
+async function importModel() {
+  await call("importModel");
+  await refresh(true);
+  notice.value = t("status.saved");
 }
 async function saveSettings() {
   await call("settings", settings.value);
@@ -293,6 +345,7 @@ async function saveSettings() {
 async function loadDiagnostics() {
   diagnostic.value = await call("diagnostics");
   logs.value = [...(diagnostic.value.events || [])].reverse();
+  health.value = await call("health");
 }
 function eventTitle(event: string) {
   const key = "ui.event." + event;
@@ -464,7 +517,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="metric-strip">
           <span
-            ><i :class="{ on: running }" /><small>LIVE</small
+            ><i :class="{ on: running && image }" /><small>LIVE</small
             >{{ t(running && image ? "ui.live" : "ui.standby") }}</span
           ><span
             ><small>RES</small
@@ -541,6 +594,9 @@ onBeforeUnmount(() => {
             {{ t("ui.startCapture") }} <span>→</span>
           </button>
         </div>
+        <p v-if="faces.length >= 10" class="help" role="status">
+          {{ t("ui.profileLimit") }}
+        </p>
         <div v-if="!health?.modelReady" class="setup-note">
           <p>{{ t(health ? "ui.modelNeeded" : "service.unavailable") }}</p>
           <button
@@ -750,22 +806,16 @@ onBeforeUnmount(() => {
                   >{{ id }} ·
                   {{ id === "buffalo_l" ? "ResNet50" : "ResNet100" }}</small
                 ></span
-              ><span v-if="health?.model === id" class="model-active">{{
-                t("ui.activeModel")
-              }}</span></label
+              ><span
+                v-if="health?.model === id && health?.modelReady"
+                class="model-active"
+                >{{ t("ui.activeModel") }}</span
+              ></label
             >
           </div>
           <p class="help">{{ t("model.switchWarning") }}</p>
           <div class="actions">
-            <button
-              @click="
-                run(async () => {
-                  await call('importModel');
-                  await refresh();
-                  notice = t('status.saved');
-                })
-              "
-            >
+            <button @click="run(importModel)">
               {{ t("ui.importModel") }} ↗</button
             ><button
               :disabled="model === health?.model && health?.modelReady"
@@ -817,14 +867,21 @@ onBeforeUnmount(() => {
           </div>
         </fieldset>
         <div v-if="info.admin" class="save-bar">
-          <span>{{ t(dirty ? "ui.unsaved" : "ui.settingsSaved") }}</span
-          ><button
-            class="primary"
-            :disabled="busy || !dirty"
-            @click="run(saveSettings)"
-          >
-            {{ t("action.save") }} →
-          </button>
+          <span>{{ t(dirty ? "ui.unsaved" : "ui.settingsSaved") }}</span>
+          <div class="save-actions">
+            <button
+              :disabled="busy || !dirty"
+              @click="settings = JSON.parse(savedSettings)"
+            >
+              {{ t("ui.resetChanges") }}</button
+            ><button
+              class="primary"
+              :disabled="busy || !dirty"
+              @click="run(saveSettings)"
+            >
+              {{ t("action.save") }} →
+            </button>
+          </div>
         </div>
       </section>
       <section v-else aria-labelledby="diagnostics-title">
@@ -891,7 +948,7 @@ onBeforeUnmount(() => {
             v-for="(entry, index) in filteredLogs"
             :key="index"
             class="log-entry"
-            :class="{ failure: entry.code }"
+            :class="{ failure: isErrorEvent(entry) }"
           >
             <time>{{ entry.timestamp || "—" }}</time
             ><span class="log-source">BROKER</span>
@@ -933,12 +990,9 @@ onBeforeUnmount(() => {
       aria-labelledby="modal-title"
       ref="dialog"
       class="modal"
+      :aria-busy="modalBusy"
       @cancel.prevent="dismiss"
-      @click="
-        (event) => {
-          if (event.target === dialog) dismiss();
-        }
-      "
+      @click="backdropClick"
     >
       <template v-if="modal"
         ><div class="modal-header">
@@ -947,6 +1001,7 @@ onBeforeUnmount(() => {
           </p>
           <button
             class="icon-button"
+            :disabled="modalBusy"
             @click="dismiss"
             :aria-label="t('ui.close')"
           >
@@ -979,22 +1034,54 @@ onBeforeUnmount(() => {
             {{ t("model.switchWarning") }}
           </p>
           <p v-else>{{ t("ui.discardHelp") }}</p>
+          <label
+            v-if="modal.kind === 'rename'"
+            for="rename-label"
+            class="field-label"
+            >{{ t("face.label") }}</label
+          >
           <input
+            id="rename-label"
             v-if="modal.kind === 'rename'"
             ref="nameInput"
             v-model="editName"
             maxlength="80"
             :aria-label="t('face.label')"
-            @keydown.enter="editName.trim() && confirmModal()"
+            :disabled="modalBusy"
+            :aria-invalid="!!modalError"
+            :aria-describedby="modalError ? 'modal-error' : undefined"
+            @keydown.enter.prevent="confirmModal"
           />
+          <p
+            v-if="modalError"
+            id="modal-error"
+            class="modal-error"
+            role="alert"
+          >
+            {{ modalError }}
+          </p>
           <div class="actions">
-            <button autofocus @click="dismiss">{{ t("action.cancel") }}</button
+            <button autofocus :disabled="modalBusy" @click="dismiss">
+              {{ t("action.cancel") }}</button
             ><button
               :class="modal.kind === 'delete' ? 'danger' : 'primary'"
-              :disabled="modal.kind === 'rename' && !editName.trim()"
+              :disabled="
+                modalBusy ||
+                (modal.kind === 'rename' &&
+                  (!validFaceName(editName) ||
+                    editName.trim() === modal.face.label))
+              "
               @click="confirmModal"
             >
-              {{ t(modal.kind === "delete" ? "action.delete" : "ui.confirm") }}
+              <span v-if="modalBusy" class="spinner" />{{
+                t(
+                  modalBusy
+                    ? "status.working"
+                    : modal.kind === "delete"
+                      ? "action.delete"
+                      : "ui.confirm",
+                )
+              }}
             </button>
           </div></template
         ></template

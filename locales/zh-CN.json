@@ -188,5 +188,7 @@
   "ui.event.enrollment.captured": "人脸采集完成",
   "model.loading": "正在加载识别模型…",
   "ui.event.auth.submissionReported": "Windows 已返回认证结果",
-  "ui.event.auth.submissionUnreported": "未收到 Windows 认证结果"
+  "ui.event.auth.submissionUnreported": "未收到 Windows 认证结果",
+  "ui.profileLimit": "已达到 10 个档案上限，请在人脸页面删除不再使用的档案后继续录入。",
+  "ui.resetChanges": "撤销修改"
 }

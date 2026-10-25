@@ -4,7 +4,7 @@
   "os": "Windows 11 Pro 10.0.26200",
   "compiler": "MSVC 19.44.35228.0 x64",
   "native_tests_passed": 29,
-  "frontend_tests_passed": 5,
+  "frontend_tests_passed": 8,
   "npm_audit": {
     "info": 0,
     "low": 0,
@@ -15,8 +15,8 @@
   },
   "installer": {
     "path": "dist/FaceLogin3Setup-dev-unsigned.exe",
-    "sha256": "B4C8213615EABFEC266D1491E0B286DAE0BD45D8020D095BCC83428CE80836C9",
-    "bytes": 7832939,
+    "sha256": "89104A97A4F67AD74D958180AB85E347394491E2A34ED9571EF9069D44AE9EBF",
+    "bytes": 7833643,
     "signed": false
   },
   "models": [

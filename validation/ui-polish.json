@@ -1,0 +1,21 @@
+{
+  "date": "2026-10-25",
+  "native_tests": 29,
+  "frontend_tests": 8,
+  "typescript_and_vite": "passed",
+  "installed_assets_updated": true,
+  "native_ui": {
+    "enrollment_faces_settings_diagnostics": "inspected",
+    "rename_unchanged_and_blank_disabled": "passed",
+    "rename_enter_invalid_error_and_escape": "passed; no mutation submitted",
+    "diagnostic_service_check": "passed",
+    "zoomed_narrow_settings_zh_en_ko": "inspected; original language/zoom restored",
+    "rpc_failure_injection": "not_run",
+    "full_system_dpi_matrix": "not_run"
+  },
+  "model_import_draft_merge": "unit tested; native import flow not repeated",
+  "existing_profiles_modified": false,
+  "authentication_settings_modified": false,
+  "actual_windows_authentication_retested": false,
+  "installer_signed": false
+}

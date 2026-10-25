@@ -188,5 +188,7 @@
   "ui.event.enrollment.captured": "얼굴 촬영 완료",
   "model.loading": "인식 모델 불러오는 중…",
   "ui.event.auth.submissionReported": "Windows 인증 결과 수신됨",
-  "ui.event.auth.submissionUnreported": "Windows 인증 결과를 받지 못함"
+  "ui.event.auth.submissionUnreported": "Windows 인증 결과를 받지 못함",
+  "ui.profileLimit": "프로필은 최대 10개입니다. 얼굴 페이지에서 사용하지 않는 프로필을 삭제한 후 등록하세요.",
+  "ui.resetChanges": "변경 취소"
 }
