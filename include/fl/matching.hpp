@@ -10,6 +10,7 @@ struct FaceTemplate
     int64_t id = 0;
     std::string sid, label, compatibility;
     std::vector<float> embedding;
+    uint64_t createdAt = 0;
 };
 struct Match
 {

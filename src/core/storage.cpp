@@ -1,5 +1,7 @@
 #include "fl/storage.hpp"
 #include <wincrypt.h>
+#include <chrono>
+#include <cwctype>
 namespace fl
 {
 namespace
@@ -117,7 +119,7 @@ Store::Store(const std::filesystem::path &p)
         sqlite3_busy_timeout(db_, 3000);
         Query version(db_, "PRAGMA user_version");
         version.row();
-        if (sqlite3_column_int(version.s, 0) > 1)
+        if (sqlite3_column_int(version.s, 0) > 2)
             throw std::runtime_error("store.futureVersion");
         Exec(
             db_,
@@ -126,7 +128,13 @@ Store::Store(const std::filesystem::path &p)
             "NULL,passwordless INTEGER NOT NULL CHECK(passwordless IN(0,1))); CREATE TABLE IF NOT EXISTS "
             "faces(id INTEGER PRIMARY KEY AUTOINCREMENT,sid TEXT NOT NULL REFERENCES accounts(sid) ON DELETE "
             "CASCADE,label TEXT NOT NULL,compat TEXT NOT NULL,embedding BLOB NOT NULL);CREATE TABLE IF NOT "
-            "EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),json TEXT NOT NULL);PRAGMA user_version=1;");
+            "EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),json TEXT NOT NULL);");
+        if (sqlite3_column_int(version.s, 0) < 2)
+        {
+            Transaction migration(db_);
+            Exec(db_, "ALTER TABLE faces ADD COLUMN created INTEGER NOT NULL DEFAULT 0; PRAGMA user_version=2;");
+            migration.commit();
+        }
     }
     catch (...)
     {
@@ -165,11 +173,13 @@ void Store::Enroll(const Identity &i, const Secret &p, bool passwordless, const 
     account.blob(3, pass);
     sqlite3_bind_int(account.s, 4, passwordless);
     account.row();
-    Query face(db_, "INSERT INTO faces(sid,label,compat,embedding)VALUES(?,?,?,?)");
+    Query face(db_, "INSERT INTO faces(sid,label,compat,embedding,created)VALUES(?,?,?,?,?)");
     face.text(1, i.sid);
     face.text(2, f.label);
     face.text(3, f.compatibility);
     face.blob(4, encrypted);
+    sqlite3_bind_int64(face.s, 5, std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count());
     face.row();
     t.commit();
 }
@@ -206,7 +216,7 @@ Secret Store::Password(const std::string &sid)
 }
 std::vector<FaceTemplate> Store::Faces()
 {
-    Query q(db_, "SELECT id,sid,label,compat,embedding FROM faces");
+    Query q(db_, "SELECT id,sid,label,compat,embedding,created FROM faces");
     std::vector<FaceTemplate> result;
     while (q.row())
     {
@@ -221,6 +231,7 @@ std::vector<FaceTemplate> Store::Faces()
             Wipe(b);
             throw std::runtime_error("store.embedding");
         }
+        f.createdAt = sqlite3_column_int64(q.s, 5);
         f.embedding.resize(512);
         memcpy(f.embedding.data(), b.data(), b.size());
         Wipe(b);
@@ -242,6 +253,22 @@ void Store::DeleteFace(const std::string &sid, int64_t id)
     cleanup.text(1, sid);
     cleanup.row();
     t.commit();
+}
+void Store::RenameFace(const std::string &sid, int64_t id, const std::string &label)
+{
+    auto name = Wide(label);
+    if (name.empty() || name.size() > 80 || std::all_of(name.begin(), name.end(), iswspace) ||
+        std::any_of(name.begin(), name.end(), [](wchar_t c) { return c < 32 || c == 127; }))
+        throw std::runtime_error("face.invalidName");
+    Transaction transaction(db_);
+    Query q(db_, "UPDATE faces SET label=? WHERE sid=? AND id=?");
+    q.text(1, label);
+    q.text(2, sid);
+    sqlite3_bind_int64(q.s, 3, id);
+    q.row();
+    if (sqlite3_changes(db_) != 1)
+        throw std::runtime_error("face.missing");
+    transaction.commit();
 }
 void Store::UpdatePassword(const Identity &i, const Secret &p, bool empty)
 {

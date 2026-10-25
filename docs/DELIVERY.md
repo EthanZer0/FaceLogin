@@ -30,3 +30,7 @@ This host has Windows 11 Pro and a camera, but no Hyper-V PowerShell commands we
 Workers currently load model sessions per attempt. Warm inference numerical checks must not be reported as end-to-end warm unlock performance. Recognition and optional liveness thresholds are explicitly uncalibrated development values. GPU, adaptive learning and unknown-face photo archives remain outside this version.
 
 The service smoke check preserves its Program Files and ProgramData artifacts, identified in its report, after removing the test service. Automatic approval review rejected both recursive and individually enumerated cleanup attempts with `blocked by policy` and supplied no further reason. No attempt was made to bypass that restriction. These retained directories contain test binaries/models and an empty test account DB, not an activated sign-in component.
+
+## Console iteration, 2026-10-25
+
+The former developer panel has been replaced with an instrument-style four-page Console, live preview, scoped asynchronous capture/cancel sessions, rename/delete confirmation, readable device selection and native model import. See `docs/CONSOLE_IMPLEMENTATION.md`, `validation/console-redesign.json` and `validation/console-enrollment.png`. Native tests now total 29 and frontend tests total 5. These results do not replace full Windows account, DPI/language, camera compatibility or recognition-quality acceptance.

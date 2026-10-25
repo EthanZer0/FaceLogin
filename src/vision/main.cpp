@@ -65,6 +65,13 @@ int wmain(int argc, wchar_t **argv)
                                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
                                                nullptr));
             DWORD privateError = privateFile ? ERROR_SUCCESS : GetLastError();
+            if (config.value("enumerateOnly", false))
+            {
+                fl::Envelope response;
+                response.payload = fl::Json::to_cbor(fl::Json{{"devices", devices}});
+                fl::WriteEnvelope(pipe.get(), response);
+                return 0;
+            }
             bool modelReadable = false;
             try
             {
@@ -126,7 +133,16 @@ int wmain(int argc, wchar_t **argv)
             fl::WriteEnvelope(pipe.get(), e);
             return 0;
         }
+        auto stage = [&](const char *status) {
+            if (!config.value("preview", false)) return false;
+            fl::Envelope response;
+            response.payload = fl::Json::to_cbor(fl::Json{{"status", status}});
+            fl::WriteEnvelope(pipe.get(), response);
+            return fl::Body(fl::ReadEnvelope(pipe.get())).value("stop", false);
+        };
+        if (stage("model.loading")) return 0;
         fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
+        if (stage("camera.warming")) return 0;
         fl::CapturedFrames frames(config);
         ULONGLONG end = GetTickCount64() + config.value("timeoutMs", 20000);
         while (GetTickCount64() < end)
@@ -144,7 +160,8 @@ int wmain(int argc, wchar_t **argv)
             if (config.value("preview", false))
             {
                 cv::Mat preview;
-                cv::resize(frame, preview, {480, 270});
+                double scale = std::min(640.0 / frame.cols, 360.0 / frame.rows);
+                cv::resize(frame, preview, {}, scale, scale);
                 std::vector<BYTE> jpeg;
                 cv::imencode(".jpg", preview, jpeg, {cv::IMWRITE_JPEG_QUALITY, 65});
                 analysis["preview"] = fl::Json::binary(jpeg);

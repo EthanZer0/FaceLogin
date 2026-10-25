@@ -1,4 +1,10 @@
-type Reply = { id: number; ok: boolean; data?: unknown; error?: string };
+type Reply = {
+  event?: string;
+  id: number;
+  ok: boolean;
+  data?: unknown;
+  error?: string;
+};
 declare global {
   interface Window {
     chrome?: {
@@ -21,8 +27,19 @@ const pending = new Map<
   }
 >();
 let sequence = 0;
+const sessionListeners = new Set<() => void>();
+export function onSessionInvalidated(listener: () => void) {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
 window.chrome?.webview.addEventListener("message", (event) => {
   const reply = event.data;
+  if (reply.event === "sessionInvalidated") {
+    sessionListeners.forEach((listener) => listener());
+    return;
+  }
   const operation = pending.get(reply.id);
   if (!operation) return;
   clearTimeout(operation.timer);
@@ -30,16 +47,29 @@ window.chrome?.webview.addEventListener("message", (event) => {
   if (reply.ok) operation.resolve(reply.data);
   else operation.reject(new Error(reply.error || "request.failed"));
 });
-export function call<T = any>(action: string, body: unknown = {}): Promise<T> {
+function send<T = any>(action: string, body: unknown = {}): Promise<T> {
   if (!window.chrome?.webview)
     return Promise.reject(new Error("console.nativeRequired"));
   const id = ++sequence;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error("ipc.timeout"));
-    }, 45000);
+    const timer = setTimeout(
+      () => {
+        pending.delete(id);
+        reject(new Error("ipc.timeout"));
+      },
+      action === "importModel" ? 300000 : 45000,
+    );
     pending.set(id, { resolve, reject, timer });
     window.chrome!.webview.postMessage({ id, action, body });
   });
+}
+
+let requests: Promise<unknown> = Promise.resolve();
+export function call<T = any>(action: string, body: unknown = {}): Promise<T> {
+  const result = requests.then(() => send<T>(action, body));
+  requests = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
 }

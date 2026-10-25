@@ -67,7 +67,7 @@ add_library(FaceLoginCredentialProvider SHARED src/provider/provider.cpp src/pro
 target_link_libraries(FaceLoginCredentialProvider PRIVATE fl_core)
 add_executable(FaceLoginDeploy src/deploy/main.cpp)
 target_link_libraries(FaceLoginDeploy PRIVATE fl_core shell32)
-add_executable(FaceLoginConsole WIN32 src/console/main.cpp)
+add_executable(FaceLoginConsole WIN32 src/console/main.cpp src/console/resource.rc)
 target_link_options(FaceLoginConsole PRIVATE /MANIFEST:EMBED "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/src/console/console.manifest")
 target_include_directories(FaceLoginConsole PRIVATE "${DEPS}/webview/build/native/include")
 target_link_libraries(FaceLoginConsole PRIVATE fl_core "${DEPS}/webview/build/native/x64/WebView2LoaderStatic.lib" version shell32 comctl32)

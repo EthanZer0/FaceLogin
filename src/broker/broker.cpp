@@ -2,13 +2,19 @@
 #include <wtsapi32.h>
 #include <bcrypt.h>
 #include <deque>
+#include <cstdio>
 namespace fl
 {
 void Broker::SessionChanged(DWORD event, DWORD session)
 {
     if (event == WTS_SESSION_LOGOFF || event == WTS_SESSION_LOCK || event == WTS_REMOTE_DISCONNECT ||
         event == WTS_CONSOLE_DISCONNECT)
+    {
         sessionEpoch_++;
+        std::lock_guard lock(enrollmentMutex_);
+        if (enrollment_ && enrollment_->session == session)
+            enrollment_->cancel = true;
+    }
     if (event == WTS_SESSION_LOGOFF)
     {
         std::lock_guard lock(autoMutex_);
@@ -77,6 +83,12 @@ void Log(const char *event, Json details = Json::object())
     }
     std::ofstream out(DataDir() / "logs" / "broker.jsonl", std::ios::app);
     details["time"] = GetTickCount64();
+    SYSTEMTIME utc;
+    GetSystemTime(&utc);
+    char timestamp[32];
+    std::snprintf(timestamp, sizeof(timestamp), "%04u-%02u-%02uT%02u:%02u:%02uZ",
+                  utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
+    details["timestamp"] = timestamp;
     details["event"] = event;
     out << details.dump() << '\n';
 }
@@ -91,8 +103,160 @@ Json Broker::Configuration(bool preview)
     j["timeoutMs"] = 20000;
     return j;
 }
+Broker::~Broker()
+{
+    StopEnrollment();
+}
+void Broker::StopEnrollment()
+{
+    std::shared_ptr<Enrollment> session;
+    {
+        std::lock_guard lock(enrollmentMutex_);
+        session = enrollment_;
+        if (session) session->cancel = true;
+    }
+    if (enrollmentThread_.joinable()) enrollmentThread_.join();
+    if (session)
+    {
+        std::lock_guard lock(storeMutex_);
+        if (pending_ && pending_->nonce == session->nonce) pending_.reset();
+    }
+    std::lock_guard lock(enrollmentMutex_);
+    enrollment_.reset();
+}
+void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Json config, uint64_t epoch)
+{
+    uint64_t sequence = 0;
+    try
+    {
+        std::unique_lock lease(cameraMutex_, std::try_to_lock);
+        if (!lease.owns_lock()) throw std::runtime_error("camera.busy");
+        auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        config["timeoutMs"] = 120000;
+        Worker worker(config);
+        int good = 0;
+        ULONGLONG captureStarted = 0;
+        auto end = GetTickCount64() + 110000;
+        while (!session->cancel && !stop_ && GetTickCount64() < end)
+        {
+            auto frame = worker.Next(session->cancel);
+            if (session->cancel || stop_) break;
+            if (sessionEpoch_ != epoch || LockedOwner(session->session) != session->sid)
+                throw std::runtime_error("enrollment.sessionChanged");
+            if (GetTickCount64() - session->heartbeat > 10000)
+                throw std::runtime_error("enrollment.expired");
+            auto visible = PreviewPresentation(frame);
+            visible.update({{"state", frame.contains("preview") ? (session->capture ? "capturing" : "preview") : "preparing"},
+                            {"sequence", ++sequence}, {"accepted", good}, {"target", 2}});
+            if (session->capture)
+            {
+                if (!captureStarted) captureStarted = GetTickCount64();
+                if (GetTickCount64() - captureStarted > 20000)
+                    throw std::runtime_error(frame.value("status", "vision.timeout"));
+                if (frame.value("status", "") == "vision.ready" && frame.value("live", false)) ++good;
+                else good = 0;
+                visible["accepted"] = good;
+                if (good >= 2)
+                {
+                    if (frame.at("compatibility") != manifest.compatibility)
+                        throw std::runtime_error("model.compatibility");
+                    auto nonce = Nonce();
+                    {
+                        std::lock_guard lock(storeMutex_);
+                        if (session->cancel || sessionEpoch_ != epoch)
+                            throw std::runtime_error("enrollment.sessionChanged");
+                        pending_ = Pending{identity.sid, nonce, manifest.compatibility,
+                                           frame.at("embedding").get<std::vector<float>>(),
+                                           GetTickCount64() + 120000, epoch};
+                        session->nonce = nonce;
+                    }
+                    visible["state"] = "ready";
+                    visible["nonce"] = nonce;
+                    worker.Continue(true);
+                    std::lock_guard lock(session->mutex);
+                    session->latest = std::move(visible);
+                    session->finished = true;
+                    Log("enrollment.captured");
+                    return;
+                }
+            }
+            {
+                std::lock_guard lock(session->mutex);
+                session->latest = std::move(visible);
+            }
+            worker.Continue();
+            Sleep(80); // Bounded preview cadence; the latest snapshot replaces stale frames.
+        }
+        throw std::runtime_error(session->cancel || stop_ ? "auth.cancelled" : "enrollment.expired");
+    }
+    catch (const std::exception &error)
+    {
+        std::lock_guard lock(session->mutex);
+        session->latest = {{"state", session->cancel ? "cancelled" : "failed"},
+                           {"status", error.what()}, {"sequence", ++sequence}};
+        session->finished = true;
+    }
+}
 Json Broker::Manage(const Peer &p, Message type, const Json &body)
 {
+    if (type == Message::ListCameras)
+    {
+        auto config = Configuration();
+        config["probe"] = true;
+        config["enumerateOnly"] = true;
+        Worker probe(config);
+        return {{"cameras", probe.Next(stop_).at("devices")}};
+    }
+    if (type == Message::StartPreview)
+    {
+        auto identity = ResolveToken(p.token.get());
+        {
+            std::lock_guard lock(enrollmentMutex_);
+            if (enrollment_ && !enrollment_->finished && enrollment_->sid != p.sid)
+                throw std::runtime_error("camera.busy");
+        }
+        StopEnrollment();
+        auto config = Configuration(true);
+        ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        auto session = std::make_shared<Enrollment>();
+        session->token = Nonce();
+        session->sid = p.sid;
+        session->session = p.session;
+        {
+            std::lock_guard lock(enrollmentMutex_);
+            enrollment_ = session;
+        }
+        enrollmentThread_ = std::thread([this, session, identity, config, epoch = sessionEpoch_.load()] {
+            Preview(session, identity, config, epoch);
+        });
+        return {{"token", session->token}};
+    }
+    if (type == Message::EnrollmentStatus || type == Message::CaptureEnrollment ||
+        type == Message::CancelEnrollment)
+    {
+        std::shared_ptr<Enrollment> session;
+        {
+            std::lock_guard lock(enrollmentMutex_);
+            session = enrollment_;
+        }
+        if (!session || session->sid != p.sid || session->session != p.session ||
+            session->token != body.value("token", ""))
+            throw std::runtime_error("enrollment.expired");
+        session->heartbeat = GetTickCount64();
+        if (type == Message::CancelEnrollment)
+        {
+            StopEnrollment();
+            return {{"cancelled", true}};
+        }
+        if (type == Message::CaptureEnrollment)
+        {
+            if (session->finished || session->cancel)
+                throw std::runtime_error("enrollment.expired");
+            session->capture = true;
+        }
+        std::lock_guard lock(session->mutex);
+        return session->latest;
+    }
     if (type == Message::Health || type == Message::Diagnostics)
     {
         auto settings = Configuration();
@@ -228,7 +392,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         for (auto &f : store_.Faces())
             if (f.sid == p.sid)
                 faces.push_back(
-                    {{"id", f.id}, {"label", f.label}, {"compatible", f.compatibility == compat}});
+                    {{"id", f.id}, {"label", f.label}, {"compatible", f.compatibility == compat}, {"createdAt", f.createdAt}});
         return {{"faces", faces}, {"settings", settings}};
     }
     if (type == Message::CommitEnrollment)
@@ -255,6 +419,11 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         auto secret = IncomingPassword(body);
         ValidatePassword(identity, secret);
         store_.UpdatePassword(identity, secret, secret.view().empty());
+        return {{"saved", true}};
+    }
+    if (type == Message::RenameFace)
+    {
+        store_.RenameFace(p.sid, body.at("id").get<int64_t>(), body.at("label").get<std::string>());
         return {{"saved", true}};
     }
     if (type == Message::DeleteFace)
@@ -440,7 +609,9 @@ void Broker::Serve(bool auth)
             }
             catch (const std::exception &e)
             {
-                Log("request.failed");
+                auto code = std::string(e.what());
+                code = code.substr(0, code.find_first_of(":;"));
+                Log("request.failed", {{"code", code}, {"operation", static_cast<int>(request.type)}});
                 if (received && !responseSent)
                 {
                     try
@@ -472,6 +643,7 @@ void Broker::Run()
     std::thread auth([this] { Serve(true); });
     Serve(false);
     auth.join();
+    StopEnrollment();
     Log("service.stopped");
 }
 } // namespace fl

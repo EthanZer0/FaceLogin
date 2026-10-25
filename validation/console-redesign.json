@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-25",
+  "native_tests_passed": 29,
+  "frontend_tests_passed": 5,
+  "preview": {
+    "cancelAfterCapture": true,
+    "cycles": 3,
+    "photographsSaved": false,
+    "realPreview": true,
+    "staleTokenRejected": true,
+    "wrongTokenRejected": true
+  },
+  "frames_persisted": false,
+  "actual_windows_authentication_retested": false,
+  "native_window_checks": [
+    "camera-off enrollment layout",
+    "1280x720 live preview",
+    "tab change releases camera",
+    "delete confirmation cancelled without changing profile",
+    "camera/model settings layout",
+    "diagnostic inference and isolation result",
+    "close during preview startup releases child processes"
+  ],
+  "remaining_camera_or_console_processes": 0
+}

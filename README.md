@@ -37,8 +37,8 @@ For optional passive liveness, run `./scripts/add-antispoof.ps1 -PackDirectory d
 Keep a working Windows password/PIN. Use a VM snapshot or dedicated test machine for Credential Provider acceptance.
 
 1. Run the development installer as administrator. It installs and starts `FaceLoginBroker3` without activating its login provider.
-2. As administrator, run `FaceLoginDeploy.exe import-model <absolute-pack-directory>` for each prepared model pack.
-3. Open `FaceLoginConsole.exe` from the ordinary user's session and enroll a face. Windows prompts for that account's password; no password is exposed to JavaScript.
+2. Import each prepared model pack using Settings → Import offline model pack in an administrator Console window, or run `FaceLoginDeploy.exe import-model <absolute-pack-directory>` as administrator.
+3. Open `FaceLoginConsole.exe` from the ordinary user's session. Open the camera, check the live preview, capture, name the profile and save. Windows prompts for that account's password; no password is exposed to JavaScript. Device settings can open a separate `--settings` administrator window, which cannot enroll or edit faces.
 4. Run `FaceLoginDeploy.exe enable` as administrator after offline checks. It stops the legacy FaceLogin service, preserves its provider state and registers the independent v3 CLSID.
 5. Lock the test machine, select FaceLogin 3 and press the recognition submit button. Windows validates the resulting credentials.
 6. Run `FaceLoginDeploy.exe recover` as administrator to unregister v3, stop its service and restore the old provider/service state.
@@ -52,3 +52,7 @@ User data lives in `%ProgramData%\FaceLogin3`, separate from installed programs 
 See `docs/architecture.md`, `docs/testing.md` and `validation/acceptance.json`. The account resolver classifies Local/AD/MSA/Entra explicitly and never classifies an account from its UPN alone. Native credentials use Negotiate and scenario-specific logon/unlock messages. Entra is reserved and currently rejected rather than advertised as supported. Offline AD fallback requires a previously verified SID-bound identity.
 
 Default liveness is off. Blink requires the pack's 106-point model; passive liveness requires an explicitly compatible optional anti-spoof model. No automatic learning or unknown-face image archive is implemented. CPU is the only execution provider in this version.
+
+## Console productization
+
+See [docs/CONSOLE_IMPLEMENTATION.md](docs/CONSOLE_IMPLEMENTATION.md) for implemented interactions and validation boundaries. `FaceLoginDeploy preview-test` checks real preview, token isolation and cancellation without saving images or enrolling an account. Schema 2 adds creation dates while keeping historical dates unknown; downgrade requires restoring the matching protected database backup and old binaries together.

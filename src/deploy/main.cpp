@@ -227,6 +227,53 @@ int wmain(int argc, wchar_t **argv)
             return 2;
         }
         std::wstring command = argv[1];
+        if (command == L"preview-test")
+        {
+            auto request = [](fl::Message type, const fl::Json &body) {
+                auto response = fl::Body(fl::Call(type, body));
+                if (!response.value("ok", false))
+                    throw std::runtime_error(response.value("error", "preview.testFailed"));
+                return response.at("data");
+            };
+            std::string token;
+            try
+            {
+                for (int cycle = 0; cycle < 3; ++cycle)
+                {
+                    token = request(fl::Message::StartPreview, fl::Json::object()).at("token");
+                    auto wrong = fl::Body(fl::Call(fl::Message::EnrollmentStatus, {{"token", "invalid"}}));
+                    if (wrong.value("ok", true)) throw std::runtime_error("preview.tokenIsolation");
+                    auto end = GetTickCount64() + 15000;
+                    bool received = false;
+                    while (GetTickCount64() < end)
+                    {
+                        auto frame = request(fl::Message::EnrollmentStatus, {{"token", token}});
+                        if (frame.contains("embedding") || frame.contains("credential") || frame.contains("sid"))
+                            throw std::runtime_error("preview.secretLeak");
+                        if (frame.value("state", "") == "failed")
+                            throw std::runtime_error(frame.value("status", "preview.failed"));
+                        if (frame.contains("preview")) { received = true; break; }
+                        Sleep(200);
+                    }
+                    if (!received) throw std::runtime_error("preview.noFrames");
+                    request(fl::Message::CaptureEnrollment, {{"token", token}});
+                    request(fl::Message::CancelEnrollment, {{"token", token}});
+                    auto stale = fl::Body(fl::Call(fl::Message::EnrollmentStatus, {{"token", token}}));
+                    if (stale.value("ok", true)) throw std::runtime_error("preview.staleAccepted");
+                    token.clear();
+                }
+                std::cout << fl::Json{{"cycles",3}, {"realPreview",true}, {"wrongTokenRejected",true},
+                                      {"cancelAfterCapture",true}, {"staleTokenRejected",true},
+                                      {"photographsSaved",false}}.dump(2) << '\n';
+                return 0;
+            }
+            catch (...)
+            {
+                if (!token.empty()) try { request(fl::Message::CancelEnrollment, {{"token",token}}); }
+                catch (...) {}
+                throw;
+            }
+        }
         if (command == L"health" || command == L"camera-test")
         {
             auto response = fl::Body(fl::Call(fl::Message::Diagnostics,

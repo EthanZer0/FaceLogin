@@ -19,7 +19,13 @@ enum class Message : uint16_t
     SubmissionResult,
     UpdatePassword,
     Diagnostics,
-    ClaimAutomaticAttempt
+    ClaimAutomaticAttempt,
+    StartPreview,
+    EnrollmentStatus,
+    CaptureEnrollment,
+    CancelEnrollment,
+    RenameFace,
+    ListCameras
 };
 struct Envelope
 {
@@ -67,6 +73,7 @@ class Attempt
     }
 };
 Json Body(const Envelope &);
+Json PreviewPresentation(const Json &);
 void SetBody(Envelope &, const Json &);
 Envelope ReadEnvelope(HANDLE, std::atomic_bool *stop = nullptr, DWORD timeout = 30000);
 void WriteEnvelope(HANDLE, const Envelope &, std::atomic_bool *stop = nullptr, DWORD timeout = 30000);

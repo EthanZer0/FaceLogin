@@ -219,3 +219,50 @@ TEST_F(Database, RejectsFutureSchemaWithoutDowngrading)
     sqlite3_finalize(statement);
     sqlite3_close(raw);
 }
+
+TEST(PreviewBoundary, RemovesSecretsAndRejectsInvalidGeometry)
+{
+    Json privateFrame{{"embedding", {1,2,3}}, {"password", "never-forward"},
+                      {"sid", "private"}, {"compatibility", "private-model"}, {"live", true},
+                      {"width", 1280}, {"height", 720}, {"status", "vision.ready"},
+                      {"boxes", {{1,2,30,40},{"bad",1,2,3}}},
+                      {"preview", Json::binary(std::vector<BYTE>{1,2,3})}};
+    auto display = PreviewPresentation(privateFrame);
+    EXPECT_FALSE(display.contains("embedding")); EXPECT_FALSE(display.contains("password"));
+    EXPECT_FALSE(display.contains("sid")); EXPECT_FALSE(display.contains("compatibility"));
+    EXPECT_EQ(display["boxes"].size(), 1);
+    EXPECT_EQ(display["preview"], Json::array({1,2,3}));
+    privateFrame["width"] = -1;
+    EXPECT_THROW(PreviewPresentation(privateFrame), std::exception);
+    privateFrame["width"] = 1280;
+    privateFrame["preview"] = Json::binary(std::vector<BYTE>(150001));
+    EXPECT_THROW(PreviewPresentation(privateFrame), std::exception);
+}
+TEST_F(Database, RenameIsSidScopedAndPreservesCredentials)
+{
+    Store db(path);
+    db.Enroll(identity, Secret(L"dummy"), false, {0,identity.sid,"old","r50",Vector()});
+    auto face = db.Faces().front();
+    EXPECT_GT(face.createdAt, 0);
+    EXPECT_THROW(db.RenameFace("other-sid", face.id, "steal"), std::exception);
+    EXPECT_THROW(db.RenameFace(identity.sid, face.id, "   "), std::exception);
+    EXPECT_THROW(db.RenameFace(identity.sid, face.id, "bad\nname"), std::exception);
+    db.RenameFace(identity.sid, face.id, "眼镜 · 안경");
+    EXPECT_EQ(db.Faces().front().label, "眼镜 · 안경");
+    EXPECT_EQ(db.Password(identity.sid).view(), L"dummy");
+    EXPECT_EQ(db.Faces().front().createdAt, face.createdAt);
+}
+TEST_F(Database, MigratesVersionOneWithoutInventingHistoricalDates)
+{
+    sqlite3 *raw = nullptr;
+    ASSERT_EQ(sqlite3_open(Utf8(path.wstring()).c_str(), &raw), SQLITE_OK);
+    ASSERT_EQ(sqlite3_exec(raw, "CREATE TABLE faces(id INTEGER PRIMARY KEY,sid TEXT,label TEXT,compat TEXT,embedding BLOB); PRAGMA user_version=1", nullptr,nullptr,nullptr), SQLITE_OK);
+    sqlite3_close(raw);
+    { Store db(path); EXPECT_TRUE(db.Faces().empty()); }
+    ASSERT_EQ(sqlite3_open(Utf8(path.wstring()).c_str(), &raw), SQLITE_OK);
+    sqlite3_stmt *query = nullptr;
+    ASSERT_EQ(sqlite3_prepare_v2(raw, "SELECT dflt_value FROM pragma_table_info('faces') WHERE name='created'", -1,&query,nullptr), SQLITE_OK);
+    ASSERT_EQ(sqlite3_step(query),SQLITE_ROW);
+    EXPECT_STREQ(reinterpret_cast<const char *>(sqlite3_column_text(query,0)),"0");
+    sqlite3_finalize(query); sqlite3_close(raw);
+}

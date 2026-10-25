@@ -20,6 +20,7 @@ class Store
     Identity Account(const std::string &sid);
     Secret Password(const std::string &sid);
     void DeleteFace(const std::string &sid, int64_t id);
+    void RenameFace(const std::string &sid, int64_t id, const std::string &label);
     Json Settings();
     void Settings(const Json &);
 };

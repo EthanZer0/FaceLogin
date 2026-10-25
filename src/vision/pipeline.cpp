@@ -224,6 +224,10 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
     if (image.empty() || image.type() != CV_8UC3)
         return {{"status", "camera.warming"}};
     auto faces = Detect(image);
+    Json display{{"width", image.cols}, {"height", image.rows}, {"boxes", Json::array()}};
+    for (const auto &face : faces)
+        display["boxes"].push_back({face.box.x, face.box.y, face.box.width, face.box.height});
+    auto status = [&display](const char *key) { display["status"] = key; return display; };
     if (faces.size() != 1)
     {
         eyesClosed_ = false;
@@ -231,13 +235,13 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
         livenessIdentity_.clear();
     }
     if (faces.empty())
-        return {{"status", "vision.noFace"}};
+        return status("vision.noFace");
     if (faces.size() != 1)
-        return {{"status", "vision.multipleFaces"}};
+        return status("vision.multipleFaces");
     auto &d = faces[0];
     auto bounds = d.box & cv::Rect2f(0, 0, static_cast<float>(image.cols), static_cast<float>(image.rows));
     if (bounds.width < 80 || bounds.height < 80)
-        return {{"status", "vision.tooSmall"}};
+        return status("vision.tooSmall");
     cv::Mat chip = Align(image, d.points), gray, laplace;
     cv::cvtColor(chip, gray, cv::COLOR_BGR2GRAY);
     cv::Laplacian(gray, laplace, CV_64F);
@@ -245,9 +249,9 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
     cv::meanStdDev(laplace, mean, stddev);
     double brightness = cv::mean(gray)[0];
     if (brightness < 25 || brightness > 235)
-        return {{"status", "vision.lighting"}};
+        return status("vision.lighting");
     if (stddev[0] * stddev[0] < 25)
-        return {{"status", "vision.blurry"}};
+        return status("vision.blurry");
     bool live = true;
     auto embedding = Recognize(chip);
     if (liveness == "blink")
@@ -267,10 +271,11 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
     Json points = Json::array();
     for (auto &p : d.points)
         points.push_back({p.x, p.y});
-    return {{"status", live ? "vision.ready" : "liveness.waiting"},
+    display.update({{"status", live ? "vision.ready" : "liveness.waiting"},
             {"landmarks", points},
             {"embedding", embedding},
             {"live", live},
-            {"compatibility", model_.compatibility}};
+            {"compatibility", model_.compatibility}});
+    return display;
 }
 } // namespace fl

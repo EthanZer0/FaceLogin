@@ -1,4 +1,5 @@
 #include "fl/protocol.hpp"
+#include <cmath>
 namespace fl
 {
 namespace
@@ -44,7 +45,7 @@ Envelope Decode(std::span<const BYTE> b)
     if (Get<uint32_t>(b, o) != 0x33474c46 || Get<uint16_t>(b, o) != 1)
         throw std::runtime_error("ipc.version");
     auto t = Get<uint16_t>(b, o);
-    if (t < 1 || t > static_cast<uint16_t>(Message::ClaimAutomaticAttempt))
+    if (t < 1 || t > static_cast<uint16_t>(Message::ListCameras))
         throw std::runtime_error("ipc.type");
     auto n = Get<uint32_t>(b, o);
     if (n > MaxPayload || b.size() != 32ull + n)
@@ -60,6 +61,42 @@ Envelope Decode(std::span<const BYTE> b)
 Json Body(const Envelope &e)
 {
     return Json::parse(e.payload.begin(), e.payload.end());
+}
+Json PreviewPresentation(const Json &frame)
+{
+    // Explicit allowlist: never forward model embeddings, identities or credentials to JavaScript.
+    Json result{{"status", frame.value("status", "vision.noFace").substr(0, 128)}};
+    for (auto key : {"width", "height"})
+        if (frame.contains(key) && frame[key].is_number_integer())
+        {
+            int size = frame[key];
+            if (size <= 0 || size > 8192) throw std::runtime_error("camera.dimensions");
+            result[key] = size;
+        }
+    for (auto key : {"boxes", "landmarks"})
+        if (frame.contains(key) && frame[key].is_array())
+        {
+            result[key] = Json::array();
+            size_t width = std::string_view(key) == "boxes" ? 4 : 2;
+            size_t limit = width == 4 ? 10 : 5;
+            for (const auto &item : frame[key])
+            {
+                if (result[key].size() >= limit) break;
+                if (!item.is_array() || item.size() != width) continue;
+                bool valid = std::all_of(item.begin(), item.end(), [](const Json &number) {
+                    return number.is_number() && std::isfinite(number.get<double>()) &&
+                           std::abs(number.get<double>()) <= 16384;
+                });
+                if (valid) result[key].push_back(item);
+            }
+        }
+    if (frame.contains("preview"))
+    {
+        const auto &bytes = frame.at("preview").get_binary();
+        if (bytes.size() > 150000) throw std::runtime_error("ipc.tooLarge");
+        result["preview"] = std::vector<BYTE>(bytes.begin(), bytes.end());
+    }
+    return result;
 }
 void SetBody(Envelope &e, const Json &j)
 {

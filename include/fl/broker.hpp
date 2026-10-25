@@ -46,6 +46,20 @@ class Broker
         uint64_t epoch = 0;
     };
     std::optional<Pending> pending_;
+    struct Enrollment
+    {
+        std::string token, sid, nonce;
+        DWORD session = 0;
+        std::atomic_bool cancel = false, capture = false, finished = false;
+        std::atomic_uint64_t heartbeat = GetTickCount64();
+        std::mutex mutex;
+        Json latest{{"state", "preparing"}, {"status", "camera.warming"}, {"sequence", 0}};
+    };
+    std::mutex enrollmentMutex_;
+    std::shared_ptr<Enrollment> enrollment_;
+    std::thread enrollmentThread_;
+    void StopEnrollment();
+    void Preview(std::shared_ptr<Enrollment>, Identity, Json, uint64_t);
     Json Configuration(bool preview = false);
     Json Manage(const Peer &, Message, const Json &);
     void Authenticate(HANDLE, const Peer &, const Envelope &);
@@ -53,6 +67,7 @@ class Broker
 
   public:
     explicit Broker(std::atomic_bool &stop) : store_(DataDir() / "accounts.sqlite"), stop_(stop) {}
+    ~Broker();
     void Run();
     void SessionChanged(DWORD event, DWORD session);
 };

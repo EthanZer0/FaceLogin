@@ -1,10 +1,10 @@
 {
-  "date": "2026-10-18",
+  "date": "2026-10-25",
   "version": "3.0.0-development",
   "os": "Windows 11 Pro 10.0.26200",
   "compiler": "MSVC 19.44.35228.0 x64",
-  "native_tests_passed": 26,
-  "frontend_tests_passed": 3,
+  "native_tests_passed": 29,
+  "frontend_tests_passed": 5,
   "npm_audit": {
     "info": 0,
     "low": 0,
@@ -15,8 +15,8 @@
   },
   "installer": {
     "path": "dist/FaceLogin3Setup-dev-unsigned.exe",
-    "sha256": "2064EF6A4095F213FBB8BCF72D13696E4DA3EFF0D1AC770254227A065B2E7AF5",
-    "bytes": 7796636,
+    "sha256": "B4C8213615EABFEC266D1491E0B286DAE0BD45D8020D095BCC83428CE80836C9",
+    "bytes": 7832939,
     "signed": false
   },
   "models": [
@@ -27,10 +27,12 @@
   "provider_registered": false,
   "actual_windows_authentication_tested": false,
   "ad_tested": false,
-  "scope": "Build, broker smoke, native UI rendering, numerical model reference, and on-device camera capture regression; actual Windows authentication remains untested",
+  "scope": "Build, native UI and real-camera preview/cancellation; current iteration does not independently retest Windows sign-in",
   "worker_private_store_access": "denied and verified in SYSTEM-service smoke test",
   "worker_inference": "model loading and blank-frame inference passed under restricted token/private desktop",
-  "native_ui": "WebView2 rendering and navigation inspected; full DPI/language matrix pending",
+  "native_ui": "Four-page Console inspected in real WebView2; full language/DPI matrix pending",
   "physical_camera_capture": "1280x720, three frames per diagnostic, three repeated runs plus final installed-binary check; no photographs saved",
-  "capture_architecture": "Trusted device-only SYSTEM capture host with privileges disabled; SID-restricted inference worker receives read-only pixels; no ONNX import in capture host"
+  "capture_architecture": "Trusted device-only SYSTEM capture host with privileges disabled; SID-restricted inference worker receives read-only pixels; no ONNX import in capture host",
+  "user_reported_unlock": "User reported lock-screen face test passed on 2026-10-19; account type and repetition count not specified",
+  "npm_audit_date": "2026-10-25"
 }

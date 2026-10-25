@@ -4,6 +4,8 @@
 #include <WebView2.h>
 #include <wincred.h>
 #include <shellapi.h>
+#include <shobjidl.h>
+#include <wtsapi32.h>
 #include <thread>
 #include <mutex>
 using Microsoft::WRL::Callback;
@@ -15,6 +17,9 @@ ComPtr<ICoreWebView2Controller> controller;
 ComPtr<ICoreWebView2> view;
 std::atomic_bool busy = false;
 std::thread work;
+bool closing = false;
+bool settingsOnly = false;
+std::string previewToken;
 fl::Json CredentialDialog()
 {
     CREDUI_INFOW info{};
@@ -69,8 +74,16 @@ void Respond(fl::Json *result)
         auto text = fl::Wide(result->dump());
         view->PostWebMessageAsJson(text.c_str());
     }
+    if (result->value("ok", false))
+    {
+        if (result->value("action", "") == "previewStart")
+            previewToken = result->at("data").value("token", "");
+        if (result->value("action", "") == "previewCancel" || result->value("action", "") == "commit")
+            previewToken.clear();
+    }
     delete result;
     busy = false;
+    if (closing) PostMessageW(window, WM_CLOSE, 0, 0);
 }
 void HandleMessage(const fl::Json &request)
 {
@@ -87,10 +100,43 @@ void HandleMessage(const fl::Json &request)
     auto action = request.value("action", "");
     try
     {
+        if (settingsOnly && (action == "previewStart" || action == "capture" || action == "commit" ||
+                             action == "password" || action == "delete" || action == "rename"))
+            throw std::runtime_error("ipc.denied");
+        if (action == "info")
+        {
+            HANDLE token = nullptr;
+            TOKEN_ELEVATION elevation{};
+            DWORD size = 0;
+            if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+            {
+                GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size);
+                CloseHandle(token);
+            }
+            Respond(new fl::Json{{"id", request.value("id", 0)}, {"ok", true},
+                                  {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0}}}});
+            return;
+        }
         if (action == "commit" || action == "password")
         {
             auto secret = CredentialDialog();
             body["credential"] = secret.at("credential");
+        }
+        if (action == "importModel")
+        {
+            ComPtr<IFileOpenDialog> picker;
+            fl::Check(SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                                 IID_PPV_ARGS(&picker))), "model.importFailed");
+            picker->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+            auto title = fl::Wide(fl::Locale("ui.importModel"));
+            picker->SetTitle(title.c_str());
+            if (FAILED(picker->Show(window))) throw std::runtime_error("model.importCancelled");
+            ComPtr<IShellItem> selected;
+            fl::Check(SUCCEEDED(picker->GetResult(&selected)), "model.importFailed");
+            PWSTR directory = nullptr;
+            fl::Check(SUCCEEDED(selected->GetDisplayName(SIGDN_FILESYSPATH, &directory)), "model.importFailed");
+            body["directory"] = fl::Utf8(directory);
+            CoTaskMemFree(directory);
         }
         if (action == "admin")
         {
@@ -98,6 +144,7 @@ void HandleMessage(const fl::Json &request)
             info.lpVerb = L"runas";
             auto exe = fl::ExeDir() / L"FaceLoginConsole.exe";
             info.lpFile = exe.c_str();
+            info.lpParameters = L"--settings";
             info.nShow = SW_SHOW;
             fl::Check(ShellExecuteExW(&info), "console.elevate");
             auto *r =
@@ -114,10 +161,42 @@ void HandleMessage(const fl::Json &request)
     work = std::thread([request, action, body = std::move(body)] {
         auto *r = new fl::Json;
         (*r)["id"] = request.value("id", 0);
+        (*r)["action"] = action;
         try
         {
+            if (action == "importModel")
+            {
+                CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                auto exe = fl::ExeDir() / L"FaceLoginDeploy.exe";
+                auto args = L"import-model \"" + fl::Wide(body.at("directory").get<std::string>()) + L"\"";
+                SHELLEXECUTEINFOW process{sizeof(process)};
+                process.fMask = SEE_MASK_NOCLOSEPROCESS;
+                process.hwnd = window;
+                process.lpVerb = L"runas";
+                process.lpFile = exe.c_str();
+                process.lpParameters = args.c_str();
+                process.nShow = SW_HIDE;
+                BOOL launched = ShellExecuteExW(&process);
+                CoUninitialize();
+                fl::Check(launched && process.hProcess, "model.importFailed");
+                fl::Handle handle(process.hProcess);
+                WaitForSingleObject(handle.get(), INFINITE);
+                DWORD code = 1;
+                GetExitCodeProcess(handle.get(), &code);
+                if (code) throw std::runtime_error("model.importFailed");
+                (*r)["ok"] = true;
+                (*r)["data"] = {{"saved", true}};
+                if (!PostMessageW(window, WM_APP + 1, 0, reinterpret_cast<LPARAM>(r))) delete r;
+                return;
+            }
             fl::Message type = action == "health"        ? fl::Message::Health
                                : action == "faces"       ? fl::Message::ListFaces
+                               : action == "previewStart" ? fl::Message::StartPreview
+                               : action == "previewPoll" ? fl::Message::EnrollmentStatus
+                               : action == "previewCapture" ? fl::Message::CaptureEnrollment
+                               : action == "previewCancel" ? fl::Message::CancelEnrollment
+                               : action == "cameras" ? fl::Message::ListCameras
+                               : action == "rename" ? fl::Message::RenameFace
                                : action == "capture"     ? fl::Message::BeginEnrollment
                                : action == "commit"      ? fl::Message::CommitEnrollment
                                : action == "delete"      ? fl::Message::DeleteFace
@@ -145,6 +224,12 @@ void HandleMessage(const fl::Json &request)
 }
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
+    if (msg == WM_DPICHANGED)
+    {
+        auto rect = reinterpret_cast<RECT *>(l);
+        SetWindowPos(h, nullptr, rect->left, rect->top, rect->right - rect->left, rect->bottom - rect->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return 0;
+    }
     if (msg == WM_SIZE && controller)
     {
         RECT bounds;
@@ -156,30 +241,77 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         Respond(reinterpret_cast<fl::Json *>(l));
         return 0;
     }
-    if (msg == WM_CLOSE && busy)
+    if (msg == WM_GETMINMAXINFO)
     {
-        MessageBoxW(h, fl::Wide(fl::Locale("console.wait")).c_str(), L"FaceLogin", MB_OK);
+        auto limits = reinterpret_cast<MINMAXINFO *>(l);
+        UINT dpi = GetDpiForWindow(h);
+        MONITORINFO monitor{sizeof(monitor)};
+        GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &monitor);
+        limits->ptMinTrackSize = {std::min<LONG>(MulDiv(640, dpi, 96), monitor.rcWork.right-monitor.rcWork.left),
+                                 std::min<LONG>(MulDiv(600, dpi, 96), monitor.rcWork.bottom-monitor.rcWork.top)};
+        return 0;
+    }
+    if (msg == WM_CLOSE)
+    {
+        closing = true;
+        if (busy) return 0;
+        if (!previewToken.empty())
+        {
+            if (work.joinable()) work.join();
+            busy = true;
+            auto token = std::exchange(previewToken, "");
+            work = std::thread([token] {
+                try { fl::Call(fl::Message::CancelEnrollment, {{"token", token}}, 0, 5000); }
+                catch (...) {}
+                PostMessageW(window, WM_APP + 2, 0, 0);
+            });
+            return 0;
+        }
+        DestroyWindow(h);
+        return 0;
+    }
+    if (msg == WM_APP + 2)
+    {
+        busy = false;
+        DestroyWindow(h);
+        return 0;
+    }
+    if (msg == WM_WTSSESSION_CHANGE && w == WTS_SESSION_LOCK)
+    {
+        if (view) view->PostWebMessageAsJson(L"{\"event\":\"sessionInvalidated\"}");
         return 0;
     }
     if (msg == WM_DESTROY)
     {
+        WTSUnRegisterSessionNotification(h);
         PostQuitMessage(0);
         return 0;
     }
     return DefWindowProcW(h, msg, w, l);
 }
 } // namespace
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
 {
+    settingsOnly = commandLine && std::wstring_view(commandLine) == L"--settings";
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     WNDCLASSW wc{};
     wc.lpfnWndProc = Proc;
     wc.hInstance = instance;
     wc.lpszClassName = L"FaceLogin3.Console";
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
     RegisterClassW(&wc);
+    UINT dpi = GetDpiForSystem();
+    RECT initial{0, 0, MulDiv(780, dpi, 96), MulDiv(790, dpi, 96)};
+    AdjustWindowRectExForDpi(&initial, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+    RECT area{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+    int width = std::min(initial.right - initial.left, area.right - area.left - 32L);
+    int height = std::min(initial.bottom - initial.top, area.bottom - area.top - 32L);
     window = CreateWindowExW(0, wc.lpszClassName, L"FaceLogin 3", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
-                             CW_USEDEFAULT, 1100, 760, nullptr, nullptr, instance, nullptr);
+                             CW_USEDEFAULT, width, height, nullptr, nullptr, instance, nullptr);
+    WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
     ShowWindow(window, show);
     auto data = std::filesystem::temp_directory_path() / L"FaceLogin3.WebView";
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
@@ -270,7 +402,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                             })
                             .Get(),
                         &token);
-                    view->Navigate(L"https://facelogin.local/index.html");
+                    view->Navigate(settingsOnly ? L"https://facelogin.local/index.html?mode=admin" : L"https://facelogin.local/index.html");
                     return S_OK;
                 }).Get());
         }).Get());

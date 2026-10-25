@@ -140,6 +140,9 @@ Worker::Worker(const Json &config, bool captureOnly)
           "worker.defaultDacl");
     SECURITY_ATTRIBUTES desktopSecurity{sizeof(desktopSecurity), desktopSd, FALSE};
     auto stationName = L"FaceLogin3.Worker." + nonce;
+    // The process window station is global, including asynchronous preview launches.
+    static std::mutex desktopMutex;
+    std::lock_guard desktopLock(desktopMutex);
     auto originalStation = GetProcessWindowStation();
     auto originalDesktop = GetThreadDesktop(GetCurrentThreadId());
     struct RestoreDesktop
