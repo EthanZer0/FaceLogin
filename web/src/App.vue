@@ -9,6 +9,8 @@ import {
 } from "vue";
 import {
   LatestImageRenderer,
+  decodePreviewImage,
+  previewPlaceholderKey,
   legacyJpegUrl,
   overlayRemaining,
   previewPollDelay,
@@ -171,6 +173,7 @@ async function refreshCameraList() {
     cameraRefreshing.value = false;
   }
 }
+const previewError = ref("");
 const renderedFrame = ref<any>({});
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
 let lastRenderedId = -1,
@@ -178,34 +181,11 @@ let lastRenderedId = -1,
 let renderedCount = 0,
   renderedStart = performance.now();
 const previewRenderer = new LatestImageRenderer<any>(
-  (url, signal) =>
-    new Promise<void>((resolve, reject) => {
-      const loader = new Image();
-      const cleanup = () => {
-        loader.onload = loader.onerror = null;
-        signal.removeEventListener("abort", cancel);
-      };
-      const cancel = () => {
-        cleanup();
-        loader.src = "";
-        reject(new Error("preview.cancelled"));
-      };
-      if (signal.aborted) {
-        reject(new Error("preview.cancelled"));
-        return;
-      }
-      signal.addEventListener("abort", cancel, { once: true });
-      loader.onload = () => {
-        cleanup();
-        resolve();
-      };
-      loader.onerror = () => {
-        cleanup();
-        reject(new Error("preview.decode"));
-      };
-      loader.src = url;
-    }),
+  decodePreviewImage,
   (url, metadata) => {
+    if (previewError.value && error.value === previewError.value)
+      error.value = "";
+    previewError.value = "";
     image.value = url;
     const age = Number(metadata.overlayAgeMs ?? 10000);
     const remaining = overlayRemaining(
@@ -235,10 +215,20 @@ const previewRenderer = new LatestImageRenderer<any>(
     if (seconds > 0.5) displayFps = Math.min(240, renderedCount / seconds);
     if (metadata.performance) metadata.performance.displayFps = displayFps;
   },
+  () => {
+    if (!previewError.value) {
+      image.value = "";
+      renderedFrame.value = {};
+      clearTimeout(overlayTimer);
+      previewError.value = t("camera.previewDecodeFailed");
+      showError(new Error("camera.previewDecodeFailed"));
+    }
+  },
 );
 function setImage(source?: string, metadata: any = {}) {
   if (!source) {
     previewRenderer.reset();
+    previewError.value = "";
     clearTimeout(overlayTimer);
     image.value = "";
     renderedFrame.value = {};
@@ -248,8 +238,11 @@ function setImage(source?: string, metadata: any = {}) {
     renderedStart = performance.now();
     return;
   }
-  if (!source.startsWith("data:image/jpeg;base64,") || source.length > 200024)
+  if (!source.startsWith("data:image/jpeg;base64,") || source.length > 200024) {
+    previewError.value = t("camera.previewDecodeFailed");
+    showError(new Error("camera.previewDecodeFailed"));
     return;
+  }
   previewRenderer.push(source, { ...metadata, receivedAt: performance.now() });
 }
 async function stopPreview(discard = true) {
@@ -408,12 +401,14 @@ const languageOptions = computed(() => [
   { value: "en-US", label: "English" },
   { value: "ko-KR", label: "한국어" },
 ]);
-const statusText = computed(() =>
-  t(
-    frame.value.state === "ready"
-      ? "ui.captureReady"
-      : frame.value.status || "ui.positionGuidance",
-  ),
+const statusText = computed(
+  () =>
+    previewError.value ||
+    t(
+      frame.value.state === "ready"
+        ? "ui.captureReady"
+        : frame.value.status || "ui.positionGuidance",
+    ),
 );
 const modalTitle = computed(() =>
   modal.value?.kind === "about"
@@ -727,17 +722,11 @@ onBeforeUnmount(() => {
                 ><div v-if="!image" class="viewfinder-placeholder">
                   <UiIcon name="brand" :size="88" class="preview-brand" />
                   <p>
-                    {{
-                      t(
-                        frame.state === "preparing"
-                          ? "ui.preparing"
-                          : frame.state === "failed"
-                            ? "ui.previewFailed"
-                            : "ui.previewOff",
-                      )
-                    }}
+                    {{ t(previewPlaceholderKey(frame.state, !!previewError)) }}
                   </p>
-                  <span>{{ t("ui.previewPrivacy") }}</span>
+                  <span>{{
+                    t(session ? "ui.previewWaiting" : "ui.previewPrivacy")
+                  }}</span>
                 </div></Transition
               >
               <Transition name="popover"
@@ -761,7 +750,9 @@ onBeforeUnmount(() => {
                 class="status-pip"
                 :class="{
                   on:
-                    frame.state === 'ready' || frame.status === 'vision.ready',
+                    !previewError &&
+                    (frame.state === 'ready' ||
+                      frame.status === 'vision.ready'),
                 }"
               /><span class="status-message">{{ statusText }}</span
               ><UiHelp :text="statusText" :label="t('ui.details')" /><span
@@ -822,7 +813,9 @@ onBeforeUnmount(() => {
                 v-else
                 variant="primary"
                 icon="camera"
-                :disabled="busy || frame.state !== 'preview'"
+                :disabled="
+                  busy || frame.state !== 'preview' || !image || !!previewError
+                "
                 @click="run(capture)"
                 >{{ t("ui.startCapture") }}</UiButton
               >

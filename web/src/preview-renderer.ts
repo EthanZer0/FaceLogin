@@ -6,6 +6,7 @@ export class LatestImageRenderer<T> {
   constructor(
     private decode: (url: string, signal: AbortSignal) => Promise<void>,
     private present: (url: string, metadata: T) => void,
+    private failed: (reason: unknown) => void = () => {},
   ) {}
   push(url: string, metadata: T) {
     this.pending = { url, metadata };
@@ -26,10 +27,51 @@ export class LatestImageRenderer<T> {
       try {
         await this.decode(next.url, this.cancellation.signal);
         if (epoch === this.epoch) this.present(next.url, next.metadata);
-      } catch {}
+      } catch (reason) {
+        if (epoch === this.epoch && !this.cancellation.signal.aborted)
+          this.failed(reason);
+      }
     }
     if (epoch === this.epoch) this.busy = false;
   }
+}
+export function decodePreviewImage(
+  url: string,
+  signal: AbortSignal,
+  createImage: () => HTMLImageElement = () => new Image(),
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new Error("preview.cancelled"));
+      return;
+    }
+    const loader = createImage();
+    const cleanup = () => {
+      loader.onload = loader.onerror = null;
+      signal.removeEventListener("abort", cancel);
+    };
+    const cancel = () => {
+      cleanup();
+      loader.src = "";
+      reject(new Error("preview.cancelled"));
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    loader.onload = () => {
+      cleanup();
+      resolve();
+    };
+    loader.onerror = () => {
+      cleanup();
+      reject(new Error("camera.previewDecodeFailed"));
+    };
+    loader.src = url;
+  });
+}
+export function previewPlaceholderKey(state: string, error: boolean) {
+  if (error) return "camera.previewDecodeFailed";
+  if (["preparing", "preview", "capturing", "ready"].includes(state))
+    return "ui.previewLoading";
+  return state === "failed" ? "ui.previewFailed" : "ui.previewOff";
 }
 export function overlayRemaining(age: number, received: number, now: number) {
   return Math.max(0, 350 - age - Math.max(0, now - received));

@@ -1,0 +1,73 @@
+{
+  "date": "2026-10-27",
+  "base_commit": "c0f6222",
+  "root_cause": "JPEG data URL transport was blocked by the existing img-src CSP",
+  "native_tests_passed": 70,
+  "frontend_tests_passed": 33,
+  "browser_checks_passed": 4,
+  "typescript_and_production_build": "passed",
+  "browser": {
+    "browser": "Microsoft Edge (headless)",
+    "version": "156.0.4314.42",
+    "camera_used": false,
+    "screenshots_taken": false,
+    "production_policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'",
+    "tests": [
+      {
+        "name": "old_policy_blocks_jpeg",
+        "result": "failed",
+        "error": "camera.previewDecodeFailed",
+        "width": 0,
+        "height": 0,
+        "violations": [
+          "img-src"
+        ],
+        "placeholderHidden": false,
+        "passed": true
+      },
+      {
+        "name": "production_policy_landscape",
+        "result": "visible",
+        "width": 64,
+        "height": 36,
+        "violations": [],
+        "placeholderHidden": true,
+        "passed": true
+      },
+      {
+        "name": "production_policy_portrait",
+        "result": "visible",
+        "width": 36,
+        "height": 64,
+        "violations": [],
+        "placeholderHidden": true,
+        "passed": true
+      },
+      {
+        "name": "decode_failure_is_reported",
+        "result": "failed",
+        "error": "camera.previewDecodeFailed",
+        "width": 0,
+        "height": 0,
+        "violations": [],
+        "placeholderHidden": false,
+        "passed": true
+      }
+    ]
+  },
+  "actual_camera_tested": false,
+  "actual_face_enrollment_tested": false,
+  "visual_acceptance": "pending_user",
+  "native_source_unchanged": true,
+  "installed_binaries_unchanged": true,
+  "service_restarted": false,
+  "provider_registered_before": true,
+  "provider_registered_after": true,
+  "broker_before": "running",
+  "broker_after": "running",
+  "backup": "C:\\ProgramData\\FaceLogin3\\backups\\preview-csp-20261027-dbd963df85f44ef1a2262281523dcee3",
+  "installed_index_sha256": "69281175C31E4D6AF4DB244E61183AC8256AE04C11227E584BD1E901327F2F88",
+  "installer_sha256": "D333C2EF766848089E1EE955C6992D8694CD4E13675350E70B80D5205B8D31F8",
+  "installer_signed": false,
+  "implementation": "docs/PREVIEW_CSP_FIX.md"
+}

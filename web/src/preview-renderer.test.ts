@@ -1,15 +1,32 @@
 import { describe, expect, it } from "vitest";
+import html from "../index.html?raw";
 import {
   LatestImageRenderer,
   overlayRemaining,
   previewPollDelay,
   legacyJpegUrl,
+  decodePreviewImage,
+  previewPlaceholderKey,
 } from "./preview-renderer";
 const tick = async () => {
   await Promise.resolve();
   await Promise.resolve();
 };
 describe("asynchronous preview", () => {
+  it("allows the preview transport in the application CSP while keeping scripts and connections restricted", () => {
+    const policy = html.match(/content="(default-src[^"]+)"/)![1];
+    const directives = new Map(
+      policy.split(";").map((value) => {
+        const [key, ...sources] = value.trim().split(/\s+/);
+        return [key, sources] as const;
+      }),
+    );
+    const source = legacyJpegUrl([255, 216, 255, 217])!;
+    expect(directives.get("img-src")).toContain(new URL(source).protocol);
+    expect(directives.get("default-src")).toEqual(["'self'"]);
+    expect(directives.get("connect-src")).toEqual(["'none'"]);
+    expect(directives.get("object-src")).toEqual(["'none'"]);
+  });
   it("finishes current decode and replaces queued frames with the newest", async () => {
     const completions: Array<() => void> = [],
       decoded: string[] = [],
@@ -76,5 +93,58 @@ describe("asynchronous preview", () => {
     expect(legacyJpegUrl([255, 216])).toBe("data:image/jpeg;base64,/9g=");
     expect(legacyJpegUrl([256])).toBeUndefined();
     expect(legacyJpegUrl([])).toBeUndefined();
+  });
+  it("reports a failed frame and still presents the next successful frame", async () => {
+    const errors: unknown[] = [],
+      shown: number[] = [];
+    const renderer = new LatestImageRenderer<number>(
+      (url) =>
+        url === "bad"
+          ? Promise.reject(new Error("camera.previewDecodeFailed"))
+          : Promise.resolve(),
+      (_url, id) => shown.push(id),
+      (reason) => errors.push(reason),
+    );
+    renderer.push("bad", 1);
+    await tick();
+    expect(errors).toHaveLength(1);
+    renderer.push("good", 2);
+    await tick();
+    expect(shown).toEqual([2]);
+  });
+  it("shows loading or a decode failure while the camera session is active", () => {
+    for (const state of ["preparing", "preview", "capturing", "ready"])
+      expect(previewPlaceholderKey(state, false)).toBe("ui.previewLoading");
+    expect(previewPlaceholderKey("preview", true)).toBe(
+      "camera.previewDecodeFailed",
+    );
+    expect(previewPlaceholderKey("idle", false)).toBe("ui.previewOff");
+    expect(previewPlaceholderKey("failed", false)).toBe("ui.previewFailed");
+  });
+  it("cleans image handlers on browser decode errors and cancellation", async () => {
+    const image = {
+      onload: null,
+      onerror: null,
+      src: "",
+    } as unknown as HTMLImageElement;
+    const controller = new AbortController();
+    const failed = decodePreviewImage(
+      "data:image/jpeg;base64,invalid",
+      controller.signal,
+      () => image,
+    );
+    image.onerror?.call(image, new Event("error"));
+    await expect(failed).rejects.toThrow("camera.previewDecodeFailed");
+    expect(image.onload).toBeNull();
+    expect(image.onerror).toBeNull();
+    const cancelled = decodePreviewImage(
+      "data:image/jpeg;base64,valid",
+      controller.signal,
+      () => image,
+    );
+    controller.abort();
+    await expect(cancelled).rejects.toThrow("preview.cancelled");
+    expect(image.src).toBe("");
+    expect(image.onload).toBeNull();
   });
 });
