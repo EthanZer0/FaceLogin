@@ -1,4 +1,5 @@
 export const iconPaths = {
+  power: "M12 3v9M7 5.8a8 8 0 1 0 10 0",
   close: "m6 6 12 12M18 6 6 18",
   chevron: "m7 10 5 5 5-5",
   check: "m5 12 4 4L19 6",

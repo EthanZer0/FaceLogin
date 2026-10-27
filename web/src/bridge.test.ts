@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
@@ -63,5 +64,33 @@ describe("native request lifecycle", () => {
     remove();
     receive({ data: { event: "sessionInvalidated" } });
     expect(reset).toHaveBeenCalledTimes(1);
+  });
+  it("keeps deployment pending past the normal RPC timeout and accepts the helper result", async () => {
+    vi.useFakeTimers();
+    let receive!: (event: { data: any }) => void;
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", {
+      chrome: {
+        webview: {
+          postMessage,
+          addEventListener: (_event: string, handler: typeof receive) => {
+            receive = handler;
+          },
+        },
+      },
+    });
+    const { call } = await import("./bridge");
+    let settled = false;
+    const result = call("deploy", { confirmed: true }).then((value) => {
+      settled = true;
+      return value;
+    });
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(45001);
+    expect(settled).toBe(false);
+    const request = postMessage.mock.calls[0][0];
+    expect(request.body).toEqual({ confirmed: true });
+    receive({ data: { id: request.id, ok: true, data: { deployed: true } } });
+    await expect(result).resolves.toEqual({ deployed: true });
   });
 });

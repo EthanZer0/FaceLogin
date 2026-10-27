@@ -1,6 +1,8 @@
 #include "fl/protocol.hpp"
 #include "fl/model.hpp"
 #include "fl/identity.hpp"
+#include "fl/deployment.hpp"
+#include "fl/console_deployment.hpp"
 #include <sddl.h>
 #include <aclapi.h>
 #include <iostream>
@@ -170,6 +172,9 @@ void BackupLegacy(SC_HANDLE manager)
     {
         std::ofstream out(statePath);
         out << state.dump();
+        out.flush();
+        if (!out.good())
+            throw std::runtime_error("deploy.legacyBackup");
     }
     Stop(manager, L"FaceLoginService");
     if (ExistsKey(LegacyProvider))
@@ -179,12 +184,12 @@ void BackupLegacy(SC_HANDLE manager)
             throw std::runtime_error("deploy.legacyDisable");
     }
 }
-void RestoreLegacy(SC_HANDLE manager)
+void RestoreLegacy(SC_HANDLE manager, std::optional<fl::Json> snapshot = std::nullopt)
 {
     auto path = fl::DataDir() / "legacy-state.json";
-    if (!std::filesystem::exists(path))
+    if (!snapshot && !std::filesystem::exists(path))
         return;
-    auto state = fl::ReadJson(path);
+    auto state = snapshot ? *snapshot : fl::ReadJson(path);
     if (state.value("provider", false) && !ExistsKey(LegacyProvider))
     {
         auto backup = fl::DataDir() / "legacy-registration.hiv";
@@ -215,6 +220,141 @@ void RestoreLegacy(SC_HANDLE manager)
     if (state.value("serviceRunning", false))
         Start(manager, L"FaceLoginService");
 }
+void InstallService(SC_HANDLE manager)
+{
+    PWSTR knownPath = nullptr;
+    fl::Check(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &knownPath)),
+              "deploy.programFiles");
+    auto programFiles = std::filesystem::weakly_canonical(knownPath);
+    CoTaskMemFree(knownPath);
+    auto directory = std::filesystem::weakly_canonical(fl::ExeDir());
+    if (directory.parent_path() != programFiles)
+        throw std::runtime_error("deploy.untrustedInstallDirectory");
+    Secure(directory, true);
+    Secure(fl::DataDir(), false);
+    Secure(fl::DataDir() / "logs", false);
+    Secure(fl::DataDir() / "models", true);
+    for (const auto &model : {"buffalo_l", "antelopev2"})
+    {
+        auto path = fl::DataDir() / "models" / model;
+        if (std::filesystem::exists(path))
+            Secure(path, true);
+    }
+    auto exe = fl::ExeDir() / L"FaceLoginBroker.exe";
+    auto binary = L"\"" + exe.wstring() + L"\"";
+    SC_HANDLE existing = OpenServiceW(manager, fl::ServiceName, SERVICE_CHANGE_CONFIG);
+    if (existing)
+    {
+        ServiceHandle handle(existing);
+        Stop(manager, fl::ServiceName);
+        fl::Check(ChangeServiceConfigW(existing, SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE,
+                                       binary.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr),
+                  "deploy.configure");
+    }
+    else
+    {
+        ServiceHandle handle(CreateServiceW(manager, fl::ServiceName, L"FaceLogin 3 Broker",
+                                            SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
+                                            SERVICE_ERROR_NORMAL, binary.c_str(), nullptr, nullptr, nullptr,
+                                            L"LocalSystem", nullptr));
+    }
+    Start(manager, fl::ServiceName);
+}
+fl::Json LegacyState(SC_HANDLE manager)
+{
+    fl::Json state{{"provider", ExistsKey(LegacyProvider)}, {"serviceRunning", false}};
+    SC_HANDLE raw = OpenServiceW(manager, L"FaceLoginService", SERVICE_QUERY_STATUS);
+    if (raw)
+    {
+        ServiceHandle handle(raw);
+        SERVICE_STATUS status{};
+        fl::Check(QueryServiceStatus(raw, &status), "deploy.serviceStatus");
+        state["serviceRunning"] = status.dwCurrentState == SERVICE_RUNNING;
+    }
+    else if (GetLastError() != ERROR_SERVICE_DOES_NOT_EXIST)
+        throw std::runtime_error("deploy.openService");
+    return state;
+}
+void PrepareDeployment(SC_HANDLE manager)
+{
+    if (!fl::console::TrustedInstallation())
+        throw std::runtime_error("deploy.untrustedInstallDirectory");
+    for (auto name : {L"FaceLoginBroker.exe", L"FaceLoginCredentialProvider.dll", L"FaceLoginVision.exe",
+                      L"FaceLoginCapture.exe", L"onnxruntime.dll", L"onnxruntime_providers_shared.dll"})
+        if (!std::filesystem::is_regular_file(fl::ExeDir() / name))
+            throw std::runtime_error("deployment.installRequired");
+    SC_HANDLE raw = OpenServiceW(manager, fl::ServiceName, SERVICE_QUERY_CONFIG | SERVICE_CHANGE_CONFIG);
+    if (!raw)
+    {
+        if (GetLastError() != ERROR_SERVICE_DOES_NOT_EXIST)
+            throw std::runtime_error("deploy.scm");
+        InstallService(manager);
+        return;
+    }
+    ServiceHandle service(raw);
+    DWORD required = 0;
+    QueryServiceConfigW(raw, nullptr, 0, &required);
+    std::vector<BYTE> buffer(required);
+    fl::Check(required && QueryServiceConfigW(raw, reinterpret_cast<QUERY_SERVICE_CONFIGW *>(buffer.data()),
+                                              required, &required),
+              "deploy.serviceConfig");
+    auto config = reinterpret_cast<QUERY_SERVICE_CONFIGW *>(buffer.data());
+    auto expected = L"\"" + (fl::ExeDir() / L"FaceLoginBroker.exe").wstring() + L"\"";
+    if (CompareStringOrdinal(config->lpBinaryPathName, -1, expected.c_str(), -1, TRUE) != CSTR_EQUAL ||
+        CompareStringOrdinal(config->lpServiceStartName, -1, L"LocalSystem", -1, TRUE) != CSTR_EQUAL ||
+        config->dwServiceType != SERVICE_WIN32_OWN_PROCESS)
+        throw std::runtime_error("deploy.serviceConfig");
+    fl::Check(ChangeServiceConfigW(raw, SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE, nullptr,
+                                   nullptr, nullptr, nullptr, nullptr, nullptr, nullptr),
+              "deploy.configure");
+}
+void WaitForHealth()
+{
+    auto deadline = GetTickCount64() + 15000;
+    do
+    {
+        fl::Json health;
+        try
+        {
+            health = fl::Body(fl::Call(fl::Message::Health, fl::Json::object(), 0, 5000));
+        }
+        catch (...)
+        {
+            Sleep(250);
+            continue;
+        }
+        if (health.value("ok", false))
+        {
+            if (!health.at("data").value("modelReady", false))
+                throw std::runtime_error("deploy.modelNotReady");
+            return;
+        }
+        Sleep(250);
+    } while (GetTickCount64() < deadline);
+    throw std::runtime_error("deployment.healthFailed");
+}
+struct DeploymentLock
+{
+    fl::Handle mutex;
+    DeploymentLock()
+    {
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        fl::Check(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;SY)(A;;GA;;;BA)",
+                                                                       SDDL_REVISION_1, &descriptor, nullptr),
+                  "deploy.acl");
+        SECURITY_ATTRIBUTES attributes{sizeof(attributes), descriptor, FALSE};
+        mutex.reset(CreateMutexW(&attributes, FALSE, L"Global\\FaceLogin3.Deployment"));
+        LocalFree(descriptor);
+        fl::Check(static_cast<bool>(mutex), "deployment.busy");
+        auto wait = WaitForSingleObject(mutex.get(), 0);
+        if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED)
+            throw std::runtime_error("deployment.busy");
+    }
+    ~DeploymentLock()
+    {
+        ReleaseMutex(mutex.get());
+    }
+};
 } // namespace
 int wmain(int argc, wchar_t **argv)
 {
@@ -222,8 +362,9 @@ int wmain(int argc, wchar_t **argv)
     {
         if (argc < 2)
         {
-            std::cout << "FaceLoginDeploy install | enable | disable | recover | uninstall | health | "
-                         "camera-test | import-model <directory>\n";
+            std::cout
+                << "FaceLoginDeploy deploy | install | enable | disable | recover | uninstall | health | "
+                   "camera-test | import-model <directory>\n";
             return 2;
         }
         std::wstring command = argv[1];
@@ -242,42 +383,61 @@ int wmain(int argc, wchar_t **argv)
                 {
                     token = request(fl::Message::StartPreview, fl::Json::object()).at("token");
                     auto wrong = fl::Body(fl::Call(fl::Message::EnrollmentStatus, {{"token", "invalid"}}));
-                    if (wrong.value("ok", true)) throw std::runtime_error("preview.tokenIsolation");
+                    if (wrong.value("ok", true))
+                        throw std::runtime_error("preview.tokenIsolation");
                     auto end = GetTickCount64() + 15000;
                     bool received = false;
                     while (GetTickCount64() < end)
                     {
                         auto frame = request(fl::Message::EnrollmentStatus, {{"token", token}});
-                        if (frame.contains("embedding") || frame.contains("credential") || frame.contains("sid"))
+                        if (frame.contains("embedding") || frame.contains("credential") ||
+                            frame.contains("sid"))
                             throw std::runtime_error("preview.secretLeak");
                         if (frame.value("state", "") == "failed")
                             throw std::runtime_error(frame.value("status", "preview.failed"));
-                        if (frame.contains("preview")) { received = true; break; }
+                        if (frame.contains("preview"))
+                        {
+                            received = true;
+                            break;
+                        }
                         Sleep(200);
                     }
-                    if (!received) throw std::runtime_error("preview.noFrames");
+                    if (!received)
+                        throw std::runtime_error("preview.noFrames");
                     request(fl::Message::CaptureEnrollment, {{"token", token}});
                     request(fl::Message::CancelEnrollment, {{"token", token}});
                     auto stale = fl::Body(fl::Call(fl::Message::EnrollmentStatus, {{"token", token}}));
-                    if (stale.value("ok", true)) throw std::runtime_error("preview.staleAccepted");
+                    if (stale.value("ok", true))
+                        throw std::runtime_error("preview.staleAccepted");
                     token.clear();
                 }
-                std::cout << fl::Json{{"cycles",3}, {"realPreview",true}, {"wrongTokenRejected",true},
-                                      {"cancelAfterCapture",true}, {"staleTokenRejected",true},
-                                      {"photographsSaved",false}}.dump(2) << '\n';
+                std::cout << fl::Json{{"cycles", 3},
+                                      {"realPreview", true},
+                                      {"wrongTokenRejected", true},
+                                      {"cancelAfterCapture", true},
+                                      {"staleTokenRejected", true},
+                                      {"photographsSaved", false}}
+                                 .dump(2)
+                          << '\n';
                 return 0;
             }
             catch (...)
             {
-                if (!token.empty()) try { request(fl::Message::CancelEnrollment, {{"token",token}}); }
-                catch (...) {}
+                if (!token.empty())
+                    try
+                    {
+                        request(fl::Message::CancelEnrollment, {{"token", token}});
+                    }
+                    catch (...)
+                    {
+                    }
                 throw;
             }
         }
         if (command == L"health" || command == L"camera-test")
         {
-            auto response = fl::Body(fl::Call(fl::Message::Diagnostics,
-                                              {{"validateCapture", command == L"camera-test"}}));
+            auto response = fl::Body(
+                fl::Call(fl::Message::Diagnostics, {{"validateCapture", command == L"camera-test"}}));
             std::cout << response.dump(2) << '\n';
             if (command == L"camera-test")
             {
@@ -285,53 +445,23 @@ int wmain(int argc, wchar_t **argv)
                 auto capture = data.value("capture", fl::Json::object());
                 return response.value("ok", false) && capture.value("captured", false) &&
                                capture.value("mappingReadOnly", false) && !data.contains("cameraError")
-                           ? 0 : 1;
+                           ? 0
+                           : 1;
             }
             return 0;
         }
+        if (command == L"status")
+        {
+            std::cout << fl::console::DeploymentStatus().dump() << '\n';
+            return 0;
+        }
         Admin();
+        DeploymentLock operation;
         ServiceHandle manager(
             OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE));
         if (command == L"install")
         {
-            PWSTR knownPath = nullptr;
-            fl::Check(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &knownPath)),
-                      "deploy.programFiles");
-            auto programFiles = std::filesystem::weakly_canonical(knownPath);
-            CoTaskMemFree(knownPath);
-            auto directory = std::filesystem::weakly_canonical(fl::ExeDir());
-            if (directory.parent_path() != programFiles)
-                throw std::runtime_error("deploy.untrustedInstallDirectory");
-            Secure(directory, true);
-            Secure(fl::DataDir(), false);
-            Secure(fl::DataDir() / "logs", false);
-            Secure(fl::DataDir() / "models", true);
-            for (const auto &model : {"buffalo_l", "antelopev2"})
-            {
-                auto path = fl::DataDir() / "models" / model;
-                if (std::filesystem::exists(path))
-                    Secure(path, true);
-            }
-            auto exe = fl::ExeDir() / L"FaceLoginBroker.exe";
-            auto binary = L"\"" + exe.wstring() + L"\"";
-            SC_HANDLE existing = OpenServiceW(manager.value, fl::ServiceName, SERVICE_CHANGE_CONFIG);
-            if (existing)
-            {
-                ServiceHandle handle(existing);
-                Stop(manager.value, fl::ServiceName);
-                fl::Check(ChangeServiceConfigW(existing, SERVICE_NO_CHANGE, SERVICE_AUTO_START,
-                                               SERVICE_NO_CHANGE, binary.c_str(), nullptr, nullptr, nullptr,
-                                               nullptr, nullptr, nullptr),
-                          "deploy.configure");
-            }
-            else
-            {
-                ServiceHandle handle(CreateServiceW(manager.value, fl::ServiceName, L"FaceLogin 3 Broker",
-                                                    SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
-                                                    SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, binary.c_str(),
-                                                    nullptr, nullptr, nullptr, L"LocalSystem", nullptr));
-            }
-            Start(manager.value, fl::ServiceName);
+            InstallService(manager.value);
             std::cout << "Service installed. Import a model, then run enable.\n";
             return 0;
         }
@@ -377,6 +507,17 @@ int wmain(int argc, wchar_t **argv)
                 throw;
             }
             std::cout << "Model imported: " << manifest.id << '\n';
+            return 0;
+        }
+        if (command == L"deploy")
+        {
+            auto previous = fl::console::DeploymentStatus();
+            auto legacy = LegacyState(manager.value);
+            fl::deployment::Run({[&] { PrepareDeployment(manager.value); },
+                                 [&] { Start(manager.value, fl::ServiceName); }, WaitForHealth,
+                                 [&] { BackupLegacy(manager.value); }, [] { Registration(true); },
+                                 [] { Registration(false); }, [&] { RestoreLegacy(manager.value, legacy); }},
+                                previous.value("enabled", false));
             return 0;
         }
         if (command == L"enable")
@@ -426,6 +567,6 @@ int wmain(int argc, wchar_t **argv)
     catch (const std::exception &e)
     {
         std::cerr << e.what() << '\n';
-        return 1;
+        return static_cast<int>(fl::deployment::ExitCode(e.what()));
     }
 }

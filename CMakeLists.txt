@@ -81,7 +81,7 @@ add_custom_target(fl_runtime ALL COMMAND ${CMAKE_COMMAND} -E make_directory "${C
 add_dependencies(FaceLoginVision fl_runtime)
 add_custom_target(fl_web_assets ALL COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:FaceLoginConsole>/web" COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/web/dist" "$<TARGET_FILE_DIR:FaceLoginConsole>/web" DEPENDS FaceLoginConsole)
 enable_testing()
-add_executable(fl_tests tests/core_tests.cpp tests/windows_tests.cpp tests/provider_runtime_tests.cpp)
+add_executable(fl_tests tests/core_tests.cpp tests/windows_tests.cpp tests/provider_runtime_tests.cpp tests/deployment_tests.cpp)
 target_link_libraries(fl_tests PRIVATE fl_core fl_vision fl_provider_runtime GTest::gtest_main)
 add_dependencies(fl_tests FaceLoginCredentialProvider fl_runtime)
 include(GoogleTest)

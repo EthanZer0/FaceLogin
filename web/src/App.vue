@@ -16,6 +16,7 @@ import UiDialog from "./components/UiDialog.vue";
 import { call, onSessionInvalidated } from "./bridge";
 import { translate } from "./i18n";
 import { useAutoDismiss } from "./auto-dismiss";
+import { deploymentStatusKey, type DeploymentStatus } from "./deployment-state";
 import { mergeSettingsDraft, validFaceName, isErrorEvent } from "./ui-state";
 type Page = "enroll" | "faces" | "settings" | "diagnostics";
 const settingsOnly =
@@ -34,6 +35,8 @@ const notification = useAutoDismiss(
     error.value = notice.value = "";
   },
 );
+const deploymentPending = ref(false),
+  deploymentState = ref<DeploymentStatus | null>(null);
 const recoveryDone = ref(false),
   recoveryPending = ref(false);
 const language = ref(localStorage.getItem("facelogin.language") || "auto");
@@ -348,11 +351,50 @@ const modalTitle = computed(() =>
     ? t("ui.about")
     : t("ui.modal." + modal.value?.kind),
 );
+async function readDeploymentStatus() {
+  const wasPending = recoveryPending.value || deploymentPending.value;
+  const status = await call<DeploymentStatus>("deploymentStatus");
+  deploymentState.value = status;
+  recoveryPending.value =
+    !!status.operationPending && status.operation === "recover";
+  deploymentPending.value =
+    !!status.operationPending && status.operation === "deploy";
+  if (status.enabled) recoveryDone.value = false;
+  if (wasPending && !status.operationPending) {
+    if (["deploy", "recover"].includes(modal.value?.kind))
+      modalError.value = "";
+    notice.value = t("deployment.finished");
+  }
+}
+let maintenanceTimer: ReturnType<typeof setTimeout> | undefined;
+let maintenanceDisposed = false;
+function scheduleMaintenanceCheck() {
+  if (maintenanceDisposed) return;
+  clearTimeout(maintenanceTimer);
+  if (!recoveryPending.value && !deploymentPending.value) return;
+  maintenanceTimer = setTimeout(async () => {
+    try {
+      await readDeploymentStatus();
+    } catch {}
+    scheduleMaintenanceCheck();
+  }, 1500);
+}
+watch([recoveryPending, deploymentPending], scheduleMaintenanceCheck);
+onBeforeUnmount(() => {
+  maintenanceDisposed = true;
+  clearTimeout(maintenanceTimer);
+});
+const deploymentStatusText = computed(() =>
+  deploymentStatusKey(deploymentState.value),
+);
 async function confirmModal() {
   if (busy.value || modalBusy.value || !modal.value || !dialogOpen.value)
     return;
   const item = modal.value;
-  if (item.kind === "recover" && (recoveryDone.value || recoveryPending.value))
+  if (
+    ["recover", "deploy"].includes(item.kind) &&
+    (recoveryPending.value || deploymentPending.value)
+  )
     return;
   if (item.kind === "rename" && editName.value.trim() === item.face.label)
     return;
@@ -369,6 +411,15 @@ async function confirmModal() {
       await call("rename", { id: item.face.id, label: editName.value.trim() });
     if (item.kind === "delete") await call("delete", { id: item.face.id });
     if (item.kind === "model") await call("activate", { model: model.value });
+    if (item.kind === "deploy") {
+      await call("deploy", { confirmed: true });
+      completed = true;
+      recoveryDone.value = false;
+      notice.value = t("deployment.success");
+      await readDeploymentStatus();
+      await refresh(true);
+      return;
+    }
     if (item.kind === "recover") {
       await call("recover", { confirmed: true });
       recoveryDone.value = true;
@@ -376,6 +427,7 @@ async function confirmModal() {
       logs.value = [];
       notice.value = t("recovery.success");
       completed = true;
+      await readDeploymentStatus();
       return;
     }
     if (item.kind === "discard" || item.kind === "discardCapture") {
@@ -393,18 +445,29 @@ async function confirmModal() {
   } catch (reason) {
     const failure = reason instanceof Error ? reason.message : String(reason);
     if (
-      item.kind === "recover" &&
-      ["recovery.timeout", "ipc.timeout"].includes(failure)
-    )
-      recoveryPending.value = true;
+      ["recover", "deploy"].includes(item.kind) &&
+      ["recovery.timeout", "deployment.timeout", "ipc.timeout"].includes(
+        failure,
+      )
+    ) {
+      if (item.kind === "deploy") deploymentPending.value = true;
+      else recoveryPending.value = true;
+    }
     if (completed) showError(reason);
     else
       modalError.value = t(
-        item.kind === "recover" && failure === "ipc.timeout"
-          ? "recovery.timeout"
+        ["recover", "deploy"].includes(item.kind) && failure === "ipc.timeout"
+          ? item.kind === "deploy"
+            ? "deployment.timeout"
+            : "recovery.timeout"
           : failure,
       );
   } finally {
+    if (["recover", "deploy"].includes(item.kind)) {
+      try {
+        await readDeploymentStatus();
+      } catch {}
+    }
     busy.value = modalBusy.value = false;
     if (completed) dismiss();
   }
@@ -420,6 +483,7 @@ async function saveSettings() {
   notice.value = t("status.saved");
 }
 async function loadDiagnostics() {
+  await readDeploymentStatus();
   diagnostic.value = await call("diagnostics");
   logs.value = [...(diagnostic.value.events || [])].reverse();
   health.value = await call("health");
@@ -451,6 +515,9 @@ function exportDiagnostics() {
 onMounted(() =>
   run(async () => {
     info.value = await call("info");
+    try {
+      await readDeploymentStatus();
+    } catch {}
     await refresh();
     await refreshCameras();
   }),
@@ -1123,6 +1190,42 @@ onBeforeUnmount(() => {
                 <summary>{{ t("ui.technicalDetails") }}</summary>
                 <pre>{{ JSON.stringify(diagnostic, null, 2) }}</pre>
               </details>
+              <div class="deployment-panel">
+                <div>
+                  <h3>{{ t("deployment.title") }}</h3>
+                  <p>
+                    {{
+                      t(
+                        deploymentState?.trustedInstall === false
+                          ? "deployment.installRequired"
+                          : "deployment.description",
+                      )
+                    }}
+                  </p>
+                  <span class="deployment-status" role="status">{{
+                    t(deploymentStatusText)
+                  }}</span>
+                </div>
+                <UiButton
+                  variant="primary"
+                  icon="power"
+                  :disabled="
+                    busy ||
+                    recoveryPending ||
+                    deploymentPending ||
+                    deploymentState?.trustedInstall === false
+                  "
+                  @click="openModal('deploy')"
+                  >{{
+                    t(
+                      deploymentState?.enabled &&
+                        deploymentState?.service === "running"
+                        ? "deployment.repair"
+                        : "deployment.action",
+                    )
+                  }}</UiButton
+                >
+              </div>
               <div class="recovery-panel">
                 <div>
                   <h3>{{ t("recovery.title") }}</h3>
@@ -1130,7 +1233,9 @@ onBeforeUnmount(() => {
                 </div>
                 <UiButton
                   icon="shield"
-                  :disabled="busy || recoveryDone || recoveryPending"
+                  :disabled="
+                    busy || recoveryDone || recoveryPending || deploymentPending
+                  "
                   @click="openModal('recover')"
                   >{{
                     t(recoveryDone ? "recovery.completed" : "recovery.action")
@@ -1181,6 +1286,7 @@ onBeforeUnmount(() => {
         <p v-else-if="modal.kind === 'delete'">
           {{ t("ui.deleteHelp") }} <strong>“{{ modal.face.label }}”</strong>
         </p>
+        <p v-else-if="modal.kind === 'deploy'">{{ t("deployment.confirm") }}</p>
         <p v-else-if="modal.kind === 'recover'">{{ t("recovery.confirm") }}</p>
         <p v-else-if="modal.kind === 'model'">
           {{ t("model.switchWarning") }} <strong>{{ model }}</strong>
@@ -1217,7 +1323,8 @@ onBeforeUnmount(() => {
               "
               :loading="modalBusy"
               :disabled="
-                (modal.kind === 'recover' && recoveryPending) ||
+                (['recover', 'deploy'].includes(modal.kind) &&
+                  (recoveryPending || deploymentPending)) ||
                 (modal.kind === 'rename' &&
                   (!validFaceName(editName) ||
                     editName.trim() === modal.face.label))
@@ -1229,9 +1336,11 @@ onBeforeUnmount(() => {
                     ? "ui.saveName"
                     : modal.kind === "delete"
                       ? "action.delete"
-                      : modal.kind === "recover"
-                        ? "recovery.action"
-                        : "ui.confirm",
+                      : modal.kind === "deploy"
+                        ? "deployment.action"
+                        : modal.kind === "recover"
+                          ? "recovery.action"
+                          : "ui.confirm",
                 )
               }}</UiButton
             ></template

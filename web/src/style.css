@@ -968,6 +968,7 @@ i.on {
   padding: 12px;
   border-radius: 8px;
 }
+.deployment-panel,
 .recovery-panel {
   display: flex;
   align-items: center;
@@ -977,14 +978,17 @@ i.on {
   padding-top: 18px;
   border-top: 1px solid var(--line);
 }
+.deployment-panel > div,
 .recovery-panel > div {
   min-width: 0;
 }
+.deployment-panel p,
 .recovery-panel p {
   color: var(--muted);
   margin: 6px 0 0;
   font-size: 12px;
 }
+.deployment-panel > .ui-button,
 .recovery-panel > .ui-button {
   flex: none;
 }
@@ -1332,5 +1336,20 @@ i.on {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.deployment-status {
+  display: inline-flex;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .deployment-panel,
+  .recovery-panel {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
   }
 }

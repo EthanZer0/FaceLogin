@@ -2,6 +2,8 @@
 #include "fl/storage.hpp"
 #include "fl/console_layout.hpp"
 #include "fl/console_recovery.hpp"
+#include "fl/console_deployment.hpp"
+#include "fl/deployment.hpp"
 #include <wrl.h>
 #include <WebView2.h>
 #include <wincred.h>
@@ -22,6 +24,8 @@ std::thread work;
 bool closing = false;
 bool settingsOnly = false;
 std::string previewToken;
+fl::Handle maintenanceProcess;
+std::string maintenanceAction;
 RECT ConsoleBounds(HMONITOR target, UINT dpi, std::optional<POINT> origin = std::nullopt)
 {
     MONITORINFO monitor{sizeof(monitor)};
@@ -136,7 +140,7 @@ void HandleMessage(const fl::Json &request)
                                   {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0}}}});
             return;
         }
-        if (action == "recover" && !fl::console::ConfirmedRecovery(body))
+        if ((action == "recover"||action=="deploy") && !fl::console::ConfirmedRecovery(body))
             throw std::runtime_error("ipc.denied");
         if (action == "commit" || action == "password")
         {
@@ -185,8 +189,26 @@ void HandleMessage(const fl::Json &request)
         (*r)["action"] = action;
         try
         {
-            if (action == "recover")
+            if (action == "deploymentStatus")
             {
+                auto status = fl::console::DeploymentStatus();
+                bool pending =
+                    maintenanceProcess && WaitForSingleObject(maintenanceProcess.get(), 0) == WAIT_TIMEOUT;
+                if (!pending)
+                    maintenanceProcess.reset();
+                status["operationPending"] = pending;
+                status["operation"] = maintenanceAction;
+                (*r)["ok"] = true;
+                (*r)["data"] = std::move(status);
+                if (!PostMessageW(window, WM_APP + 1, 0, reinterpret_cast<LPARAM>(r)))
+                    delete r;
+                return;
+            }
+            if (action == "recover" || action == "deploy")
+            {
+                if (maintenanceProcess && WaitForSingleObject(maintenanceProcess.get(), 0) == WAIT_TIMEOUT)
+                    throw std::runtime_error("deployment.busy");
+                maintenanceProcess.reset();
                 // The frontend cannot supply an executable path or command arguments.
                 auto exe = fl::ExeDir() / L"FaceLoginDeploy.exe";
                 CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -195,7 +217,7 @@ void HandleMessage(const fl::Json &request)
                 process.hwnd = window;
                 process.lpVerb = L"runas";
                 process.lpFile = exe.c_str();
-                process.lpParameters = fl::console::RecoveryParameters;
+                process.lpParameters = action == "deploy" ? L"deploy" : fl::console::RecoveryParameters;
                 process.nShow = SW_HIDE;
                 BOOL launched = ShellExecuteExW(&process);
                 DWORD launchError = launched ? ERROR_SUCCESS : GetLastError();
@@ -208,11 +230,21 @@ void HandleMessage(const fl::Json &request)
                     if (waitResult == WAIT_OBJECT_0 && !GetExitCodeProcess(handle.get(), &exitCode))
                         waitResult = WAIT_FAILED;
                 }
-                auto failure = fl::console::RecoveryError(launched != FALSE, launchError, waitResult, exitCode);
-                if (failure) throw std::runtime_error(failure);
+                auto failure =
+                    action == "deploy"
+                        ? fl::deployment::Error(launched != FALSE, launchError, waitResult, exitCode)
+                        : fl::console::RecoveryError(launched != FALSE, launchError, waitResult, exitCode);
+                if (waitResult == WAIT_TIMEOUT || (waitResult == WAIT_FAILED && handle))
+                {
+                    maintenanceProcess = std::move(handle);
+                    maintenanceAction = action;
+                }
+                if (failure)
+                    throw std::runtime_error(failure);
                 (*r)["ok"] = true;
-                (*r)["data"] = {{"recovered", true}};
-                if (!PostMessageW(window, WM_APP + 1, 0, reinterpret_cast<LPARAM>(r))) delete r;
+                (*r)["data"] = {{action == "deploy" ? "deployed" : "recovered", true}};
+                if (!PostMessageW(window, WM_APP + 1, 0, reinterpret_cast<LPARAM>(r)))
+                    delete r;
                 return;
             }
             if (action == "importModel")
