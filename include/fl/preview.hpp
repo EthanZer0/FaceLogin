@@ -71,10 +71,34 @@ inline void AttachOverlay(Json &visible, const Json &analysis, uint64_t id, uint
     visible["overlayAgeMs"] = captured && now >= captured ? now - captured : 10000;
     visible["overlayIntervalMs"] = interval;
     visible["overlayAnalysisMs"] = analysis.value("analysisMs", uint64_t(0));
+    visible["overlayCaptureWaitMs"] = analysis.value("captureToAnalysisMs", uint64_t(0));
+    visible["overlaySendWaitMs"] = analysis.value("analysisSendWaitMs", uint64_t(0));
+    visible["overlayTransportMs"] = analysis.value("transportMs", uint64_t(0));
+    visible["overlayBrokerAt"] = analysis.value("brokerAt", uint64_t(0));
     visible["overlayWidth"] = analysis.value("width", 0);
     visible["overlayHeight"] = analysis.value("height", 0);
     for (auto key : {"boxes", "landmarks"})
         visible[key] = analysis.value(key, Json::array());
+}
+inline Json PublicLatency(const Json &value)
+{
+    Json out = Json::object();
+    if (!value.is_object())
+        return out;
+    for (const std::string stage : {"captureToAnalysis", "overlayInference", "analysisSendWait",
+                                    "analysisTransport", "brokerToPoll", "previewQueue",
+                                    "previewRoundTrip", "overlayPresentWait", "overlayAgeUpper"})
+        for (const std::string percentile : {"P50Ms", "P95Ms", "Samples"})
+        {
+            auto key = stage + percentile;
+            if (value.contains(key) && value[key].is_number())
+            {
+                double number = value[key].get<double>();
+                if (std::isfinite(number) && number >= 0 && number <= (percentile == "Samples" ? 128 : 60000))
+                    out[key] = number;
+            }
+        }
+    return out;
 }
 inline bool EligibleSample(const Json &frame, uint64_t requested, uint64_t previous,
                            uint64_t now = GetTickCount64())

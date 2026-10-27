@@ -57,6 +57,7 @@ class Broker
         std::atomic_uint64_t captureRequested = 0;
         std::atomic<double> displayFps = 0;
         std::mutex mutex;
+        Json displayLatency = Json::object();
         Json latest{{"state", "preparing"}, {"status", "camera.warming"}, {"sequence", 0}};
     };
     std::mutex enrollmentMutex_;

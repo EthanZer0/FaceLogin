@@ -145,6 +145,10 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
     } finish{[&] {
         if (!metrics.empty())
         {
+            {
+                std::lock_guard lock(session->mutex);
+                metrics.update(session->displayLatency);
+            }
             std::lock_guard lock(enrollmentMutex_);
             metrics["displayFps"] = session->displayFps.load();
             previewPerformance_ = metrics;
@@ -198,6 +202,11 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                     analysisInterval = 0.65 * analysisInterval + 0.35 * double(captured - analysisCaptured);
                 analysisCaptured = captured;
                 overlay["analysisMs"] = frame.value("analysisMs", uint64_t(0));
+                overlay["captureToAnalysisMs"] = frame.value("captureToAnalysisMs", uint64_t(0));
+                overlay["analysisSendWaitMs"] = frame.value("analysisSendWaitMs", uint64_t(0));
+                auto sent = frame.value("analysisSentAt", now);
+                overlay["transportMs"] = now >= sent ? now - sent : 0;
+                overlay["brokerAt"] = now;
                 visible["status"] = overlay.value("status", "vision.noFace");
                 // Only post-click, distinct acquisition frames can advance enrollment.
                 if (preview::EligibleSample(frame, requested, lastSample))
@@ -324,6 +333,11 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
             if (std::isfinite(fps) && fps >= 0 && fps <= 240)
                 session->displayFps = fps;
         }
+        if (body.contains("previewLatency"))
+        {
+            std::lock_guard lock(session->mutex);
+            session->displayLatency = preview::PublicLatency(body["previewLatency"]);
+        }
         if (type == Message::CancelEnrollment)
         {
             StopEnrollment();
@@ -345,6 +359,8 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         auto captured = latest.value("overlayCapturedAt", uint64_t(0));
         auto now = GetTickCount64();
         latest["overlayAgeMs"] = captured && now >= captured ? now - captured : 10000;
+        auto received = latest.value("overlayBrokerAt", uint64_t(0));
+        latest["overlayBrokerWaitMs"] = received && now >= received ? now - received : 0;
         if (!session->compactPreview && latest.contains("previewUrl"))
         {
             auto result = latest;

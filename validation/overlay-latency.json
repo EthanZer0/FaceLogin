@@ -1,0 +1,67 @@
+{
+  "date": "2026-10-27",
+  "base_commit": "47894ca",
+  "scope": "Adaptive presentation smoothing and bounded local stage timing; first latency optimization stage",
+  "native_tests_passed": 77,
+  "frontend_tests_passed": 49,
+  "typescript_and_frontend_build": "passed",
+  "native_build": "passed",
+  "native_compiler_warnings": 0,
+  "packaging": "passed",
+  "synthetic_benchmark": {
+    "scope": "Synthetic presentation benchmark; no actual camera, model inference, DOM paint or Windows authentication",
+    "step_response_90_percent_ms": [
+      {
+        "fps": 30,
+        "move_pixels": 10,
+        "face_size_pixels": 100,
+        "baseline_fixed_45": 100,
+        "adaptive": 0
+      },
+      {
+        "fps": 60,
+        "move_pixels": 10,
+        "face_size_pixels": 100,
+        "baseline_fixed_45": 100,
+        "adaptive": 16.67
+      },
+      {
+        "fps": 120,
+        "move_pixels": 10,
+        "face_size_pixels": 100,
+        "baseline_fixed_45": 100,
+        "adaptive": 16.67
+      }
+    ],
+    "large_motion_90_percent_ms": {
+      "move_pixels": 20,
+      "baseline_fixed_45": 100,
+      "adaptive": 0
+    },
+    "continuous_motion_estimated_position_lag_ms": {
+      "assumed_inference_ms": 220,
+      "analysis_interval_ms": 240,
+      "display_fps": 60,
+      "motion_pixels_per_second": 50,
+      "baseline_fixed_45": 378,
+      "adaptive": 344
+    }
+  },
+  "metrics_max_samples_per_stage": 128,
+  "pipeline_motion_tracking_implemented": false,
+  "actual_camera_tested": false,
+  "actual_model_latency_measured": false,
+  "physical_display_latency_measured": false,
+  "visual_acceptance": "pending_user",
+  "installed_binaries_modified": false,
+  "existing_user_data_modified": false,
+  "production_installer_executed": false,
+  "models_bundled": [
+    "buffalo_l",
+    "antelopev2"
+  ],
+  "installer_bytes": 416039116,
+  "installer_sha256": "EE5F7E84874037EFA94396A4ECDD6E12C76F77ACE47CC9B89639930166426B33",
+  "installer_signature": "NotSigned",
+  "implementation": "docs/PREVIEW_LATENCY.md"
+}

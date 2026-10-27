@@ -21,9 +21,11 @@ describe("native request lifecycle", () => {
     });
     const { call } = await import("./bridge");
     const poll = call("previewPoll", { token: "test" });
-    const cancel = call("previewCancel", { token: "test" });
+    const dispatched = vi.fn();
+    const cancel = call("previewCancel", { token: "test" }, dispatched);
     await Promise.resolve();
     expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(dispatched).not.toHaveBeenCalled();
     receive({
       data: {
         id: postMessage.mock.calls[0][0].id,
@@ -34,6 +36,7 @@ describe("native request lifecycle", () => {
     await expect(poll).rejects.toThrow("enrollment.expired");
     await Promise.resolve();
     expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(dispatched).toHaveBeenCalledTimes(1);
     expect(postMessage.mock.calls[1][0].action).toBe("previewCancel");
     receive({
       data: {

@@ -14,6 +14,65 @@ const packet = (id = 1, extra: Partial<OverlayPacket> = {}): OverlayPacket => ({
 const sample = (o: PreviewOverlay, now: number, id = 100) =>
   o.sample(now, id, 640, 480);
 describe("preview display tracking", () => {
+  it("attenuates one-pixel jitter and scales motion thresholds with face size", () => {
+    const o = new PreviewOverlay();
+    o.update(packet(), 0);
+    for (let now = 0; now <= 160; now += 16) sample(o, now);
+    o.update(
+      packet(2, { boxes: [[101, 100, 100, 100]], landmarks: [[121, 120]] }),
+      160,
+    );
+    const first = sample(o, 176).boxes[0][0];
+    expect(first).toBeGreaterThan(100);
+    expect(first).toBeLessThan(100.7);
+    const scaled = new PreviewOverlay();
+    scaled.update(
+      packet(1, { boxes: [[100, 100, 200, 200]], landmarks: [[120, 120]] }),
+      0,
+    );
+    for (let now = 0; now <= 160; now += 16) sample(scaled, now);
+    scaled.update(
+      packet(2, { boxes: [[102, 100, 200, 200]], landmarks: [[122, 120]] }),
+      160,
+    );
+    expect((sample(scaled, 176).boxes[0][0] - 100) / 2).toBeCloseTo(
+      first - 100,
+      8,
+    );
+  });
+  it("follows a moderate step within 48 ms while preserving small-motion smoothing", () => {
+    const o = new PreviewOverlay();
+    o.update(packet(), 0);
+    for (let now = 0; now <= 160; now += 16) sample(o, now);
+    o.update(
+      packet(2, { boxes: [[110, 100, 100, 100]], landmarks: [[130, 120]] }),
+      160,
+    );
+    expect(sample(o, 192).boxes[0][0]).toBeGreaterThanOrEqual(109);
+    expect(110 - (100 + 10 * (1 - Math.exp(-32 / 45)))).toBeGreaterThan(4);
+    o.update(
+      packet(3, { boxes: [[111, 100, 100, 100]], landmarks: [[131, 120]] }),
+      192,
+    );
+    const x = sample(o, 208).boxes[0][0];
+    expect(x).toBeLessThan(111);
+    expect(x).toBeGreaterThan(109);
+  });
+  it("updates large motion immediately and responds to landmark motion on a stable box", () => {
+    const o = new PreviewOverlay();
+    o.update(packet(), 0);
+    sample(o, 16);
+    o.update(
+      packet(2, { boxes: [[120, 100, 100, 100]], landmarks: [[140, 120]] }),
+      32,
+    );
+    expect(sample(o, 32).boxes[0][0]).toBe(120);
+    o.update(
+      packet(3, { boxes: [[120, 100, 100, 100]], landmarks: [[150, 120]] }),
+      48,
+    );
+    expect(sample(o, 80).landmarks[0][0]).toBeGreaterThanOrEqual(149);
+  });
   it("keeps markers continuous between slow analyses and expires without a new result", () => {
     const o = new PreviewOverlay();
     o.update(

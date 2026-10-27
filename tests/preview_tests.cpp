@@ -86,6 +86,46 @@ TEST(AsyncPreview, AnalysisPresentationIsPublishedWithoutWaitingForAnotherImage)
     EXPECT_TRUE(visible["boxes"].empty());
     EXPECT_TRUE(visible["landmarks"].empty());
 }
+TEST(AsyncPreview, LatencyMetricsAcceptOnlyBoundedPublicAggregates)
+{
+    Json input{{"overlayInferenceP50Ms", 220}, {"analysisSendWaitP95Ms", 12},
+               {"overlayAgeUpperP95Ms", 350}, {"captureToAnalysisP50Ms", -1},
+               {"previewQueueP95Ms", 60001}, {"password", "secret"}, {"embedding", {1, 2}}};
+    auto safe = preview::PublicLatency(input);
+    EXPECT_EQ(safe.size(), 3);
+    EXPECT_EQ(safe["overlayInferenceP50Ms"], 220);
+    EXPECT_FALSE(safe.contains("password"));
+    EXPECT_TRUE(preview::PublicLatency(Json::array()).empty());
+}
+TEST(AsyncPreview, TimingSeparatesInferenceAndOutputChannelWaiting)
+{
+    uint64_t id = 0;
+    Json result;
+    RunPreviewEngine({{"timeoutMs", 2000}},
+                     {[&](std::atomic_bool &) {
+                          return PreviewInput{++id, GetTickCount64(),
+                                              cv::Mat(80, 80, CV_8UC3, cv::Scalar(1, 2, 3)), Json::object()};
+                      }, [] {},
+                      [](const cv::Mat &, const std::string &, bool) {
+                          Sleep(30);
+                          return Json{{"status", "vision.noFace"}};
+                      },
+                      [&](const Json &packet, std::atomic_bool &) {
+                          if (packet.at("kind") == "preview")
+                          {
+                              Sleep(120); // Controlled contention with the analysis sender.
+                              return Json{{"stop", false}};
+                          }
+                          result = packet;
+                          return Json{{"stop", true}};
+                      }});
+    ASSERT_FALSE(result.empty());
+    EXPECT_GE(result.at("analysisCompletedAt").get<uint64_t>(), result.at("capturedAt").get<uint64_t>());
+    EXPECT_EQ(result.at("analysisSentAt").get<uint64_t>() - result.at("analysisCompletedAt").get<uint64_t>(),
+              result.at("analysisSendWaitMs").get<uint64_t>());
+    EXPECT_GE(result.at("analysisMs").get<uint64_t>(), 25);
+    EXPECT_GE(result.at("analysisSendWaitMs").get<uint64_t>(), 50);
+}
 TEST(AsyncPreview, SlowModelLoadingAndInferenceDoNotBlockPreviewDelivery)
 {
     for (DWORD inference : {20u, 180u, 450u})

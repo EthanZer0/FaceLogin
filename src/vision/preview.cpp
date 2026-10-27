@@ -26,6 +26,13 @@ void RunPreviewEngine(const Json &config, const PreviewBackend &backend)
         std::lock_guard lock(outputMutex);
         if (stopped)
             return;
+        if (value.value("kind", "") == "analysis")
+        {
+            auto sent = GetTickCount64();
+            auto completed = value.value("analysisCompletedAt", sent);
+            value["analysisSentAt"] = sent;
+            value["analysisSendWaitMs"] = sent >= completed ? sent - completed : 0;
+        }
         auto command = backend.exchange(value, stopped);
         captureEpoch = command.value("captureEpoch", uint64_t(0));
         if (command.value("stop", false))
@@ -124,6 +131,8 @@ void RunPreviewEngine(const Json &config, const PreviewBackend &backend)
             analysis["captureEpoch"] = epoch;
             auto end = GetTickCount64();
             analysis["analysisMs"] = end - begin;
+            analysis["captureToAnalysisMs"] = begin >= frame->captured ? begin - frame->captured : 0;
+            analysis["analysisCompletedAt"] = end;
             {
                 std::lock_guard lock(metricsMutex);
                 timings.Analysis(double(end - begin),

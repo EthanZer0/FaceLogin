@@ -65,8 +65,15 @@ function send<T = any>(action: string, body: unknown = {}): Promise<T> {
 }
 
 let requests: Promise<unknown> = Promise.resolve();
-export function call<T = any>(action: string, body: unknown = {}): Promise<T> {
-  const result = requests.then(() => send<T>(action, body));
+export function call<T = any>(
+  action: string,
+  body: unknown = {},
+  dispatched?: () => void,
+): Promise<T> {
+  const result = requests.then(() => {
+    dispatched?.();
+    return send<T>(action, body);
+  });
   requests = result.then(
     () => undefined,
     () => undefined,

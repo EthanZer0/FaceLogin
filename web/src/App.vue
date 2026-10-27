@@ -15,6 +15,7 @@ import {
   previewPollDelay,
 } from "./preview-renderer";
 import { PreviewOverlay } from "./preview-overlay";
+import { PreviewLatency } from "./preview-latency";
 import UiIcon from "./components/UiIcon.vue";
 import UiButton from "./components/UiButton.vue";
 import UiSelect from "./components/UiSelect.vue";
@@ -176,6 +177,7 @@ async function refreshCameraList() {
 const previewError = ref("");
 const renderedFrame = ref<any>({});
 const previewOverlay = new PreviewOverlay();
+const previewLatency = new PreviewLatency();
 const overlaySlow = ref(false);
 let overlayAnimation = 0;
 function animateOverlay() {
@@ -189,12 +191,14 @@ function animateOverlay() {
       current.height || 0,
     ),
   };
+  previewLatency.present(previewOverlay.presentedFrameId, performance.now());
   overlayAnimation = requestAnimationFrame(animateOverlay);
 }
 function resetOverlay() {
   cancelAnimationFrame(overlayAnimation);
   overlayAnimation = 0;
   previewOverlay.reset();
+  previewLatency.reset();
   overlaySlow.value = false;
 }
 let lastRenderedId = -1,
@@ -218,6 +222,7 @@ const previewRenderer = new LatestImageRenderer<any>(
         metadata.height,
       ),
     };
+    previewLatency.present(previewOverlay.presentedFrameId, performance.now());
     if (!overlayAnimation) animateOverlay();
     if (lastRenderedId !== metadata.frameId) {
       ++renderedCount;
@@ -263,7 +268,11 @@ async function stopPreview(discard = true) {
   const token = session.value;
   session.value = "";
   try {
-    if (token) await call("previewCancel", { token });
+    if (token)
+      await call("previewCancel", {
+        token,
+        previewLatency: previewLatency.summary(),
+      });
   } finally {
     if (discard) {
       frame.value = { state: "idle" };
@@ -280,23 +289,32 @@ async function poll(epoch: number) {
   }
   try {
     const started = performance.now();
-    const result = await call<any>("previewPoll", {
-      token: session.value,
-      afterSequence: lastSequence,
-      displayFps,
-    });
+    let dispatched = started;
+    const result = await call<any>(
+      "previewPoll",
+      {
+        token: session.value,
+        afterSequence: lastSequence,
+        displayFps,
+        previewLatency: previewLatency.summary(),
+      },
+      () => {
+        dispatched = performance.now();
+      },
+    );
+    const received = performance.now();
     if (epoch !== generation) return;
     if (result.sequence !== lastSequence) {
       lastSequence = result.sequence;
       frame.value = result;
+      previewLatency.receive(result, started, dispatched, received);
       const previewUrl =
         result.previewUrl ||
         (result.preview ? legacyJpegUrl(result.preview) : undefined);
       previewOverlay.update(
         {
           ...result,
-          overlayAgeMs:
-            (result.overlayAgeMs ?? 10000) + performance.now() - started,
+          overlayAgeMs: (result.overlayAgeMs ?? 10000) + received - dispatched,
         },
         performance.now(),
       );
@@ -304,8 +322,7 @@ async function poll(epoch: number) {
       if (previewUrl && result.frameId !== lastRenderedId)
         setImage(previewUrl, {
           ...result,
-          overlayAgeMs:
-            (result.overlayAgeMs ?? 10000) + performance.now() - started,
+          overlayAgeMs: (result.overlayAgeMs ?? 10000) + received - dispatched,
         });
     }
     if (result.state === "failed" || result.state === "cancelled") {
