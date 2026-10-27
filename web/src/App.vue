@@ -7,6 +7,12 @@ import {
   onMounted,
   onBeforeUnmount,
 } from "vue";
+import UiIcon from "./components/UiIcon.vue";
+import UiButton from "./components/UiButton.vue";
+import UiSelect from "./components/UiSelect.vue";
+import UiSwitch from "./components/UiSwitch.vue";
+import UiHelp from "./components/UiHelp.vue";
+import UiDialog from "./components/UiDialog.vue";
 import { call, onSessionInvalidated } from "./bridge";
 import { translate } from "./i18n";
 import { mergeSettingsDraft, validFaceName, isErrorEvent } from "./ui-state";
@@ -82,7 +88,7 @@ const compatibleCount = computed(
   () => faces.value.filter((f) => f.compatible).length,
 );
 const modal = ref<any>(null),
-  dialog = ref<HTMLDialogElement>(),
+  dialogOpen = ref(false),
   nameInput = ref<HTMLInputElement>(),
   editName = ref(""),
   modalBusy = ref(false),
@@ -267,32 +273,62 @@ async function openModal(kind: string, data: any = {}) {
   modal.value = { kind, ...data };
   editName.value = data.face?.label || "";
   await nextTick();
-  dialog.value?.showModal();
-  if (kind === "rename") {
+  dialogOpen.value = true;
+}
+function focusModal() {
+  if (modal.value?.kind === "rename") {
     nameInput.value?.focus();
     nameInput.value?.select();
   }
 }
-function backdropClick(event: MouseEvent) {
-  if (event.target !== dialog.value || !dialog.value) return;
-  const rect = dialog.value.getBoundingClientRect();
-  if (
-    event.clientX < rect.left ||
-    event.clientX > rect.right ||
-    event.clientY < rect.top ||
-    event.clientY > rect.bottom
-  )
-    dismiss();
-}
 function dismiss() {
   if (modalBusy.value) return;
-  dialog.value?.close();
+  dialogOpen.value = false;
+}
+function finishDismiss() {
   modal.value = null;
   modalError.value = "";
   modalOpener?.focus();
 }
+const cameraOptions = computed(() => [
+  { value: "", label: t("camera.default") },
+  ...cameras.value.map((c) => ({ value: c.id, label: c.name })),
+  ...(settings.value.camera &&
+  !cameras.value.some((c) => c.id === settings.value.camera)
+    ? [{ value: settings.value.camera, label: t("ui.deviceDisconnected") }]
+    : []),
+]);
+const rotationOptions = [0, 90, 180, 270].map((value) => ({
+  value,
+  label: `${value}°`,
+}));
+const livenessOptions = computed(() =>
+  ["none", "blink", "antispoof"].map((value) => ({
+    value,
+    label: t("liveness." + value),
+  })),
+);
+const languageOptions = computed(() => [
+  { value: "auto", label: t("ui.followSystem") },
+  { value: "zh-CN", label: "简体中文" },
+  { value: "en-US", label: "English" },
+  { value: "ko-KR", label: "한국어" },
+]);
+const statusText = computed(() =>
+  t(
+    frame.value.state === "ready"
+      ? "ui.captureReady"
+      : frame.value.status || "ui.positionGuidance",
+  ),
+);
+const modalTitle = computed(() =>
+  modal.value?.kind === "about"
+    ? t("ui.about")
+    : t("ui.modal." + modal.value?.kind),
+);
 async function confirmModal() {
-  if (busy.value || modalBusy.value || !modal.value) return;
+  if (busy.value || modalBusy.value || !modal.value || !dialogOpen.value)
+    return;
   const item = modal.value;
   if (item.kind === "rename" && editName.value.trim() === item.face.label)
     return;
@@ -399,23 +435,22 @@ onBeforeUnmount(() => {
 <template>
   <div class="instrument">
     <header class="nameplate">
-      <div class="brand-mark" aria-hidden="true"><i /><i /><i /><i /></div>
-      <div class="brand">
-        <h1>FaceLogin <span>Console</span></h1>
-        <p>{{ t("ui.tagline") }}</p>
-      </div>
-      <button
+      <UiIcon name="brand" :size="32" class="brand-symbol" />
+      <h1>FaceLogin <span>Console</span></h1>
+      <UiButton
+        variant="ghost"
         class="version"
-        @click="openModal('about')"
+        :disabled="busy"
         :aria-label="t('ui.about')"
-      >
-        {{ info.version }} <span>↗</span>
-      </button>
+        @click="openModal('about')"
+        >{{ info.version }}<UiIcon name="info" :size="16"
+      /></UiButton>
     </header>
     <nav class="tabs" :aria-label="t('ui.navigation')">
       <button
         v-for="item in pages"
         :key="item"
+        type="button"
         :class="{ active: page === item }"
         :aria-current="page === item ? 'page' : undefined"
         :disabled="busy"
@@ -424,668 +459,719 @@ onBeforeUnmount(() => {
         {{ t("ui.nav." + item)
         }}<span v-if="item === 'faces' && faces.length" class="tab-count">{{
           faces.length
-        }}</span></button
-      ><span class="service-indicator"
-        ><i :class="{ on: health }" />{{
-          t(health ? "ui.connected" : "ui.offline")
-        }}</span
+        }}</span>
+      </button>
+      <span class="service-indicator" role="status"
+        ><UiIcon v-if="busy" name="spinner" :size="14" /><i
+          v-else
+          :class="{ on: health }"
+        /><span>{{
+          t(busy ? "status.working" : health ? "ui.connected" : "ui.offline")
+        }}</span></span
       >
     </nav>
-    <main>
-      <div v-if="error" class="banner error" role="alert">
-        <span>{{ error }}</span
-        ><button @click="error = ''" :aria-label="t('ui.close')">×</button>
-      </div>
-      <div v-if="notice" class="banner success" role="status">
-        <span>{{ notice }}</span
-        ><button @click="notice = ''" :aria-label="t('ui.close')">×</button>
-      </div>
-      <div v-if="busy" class="operation" role="status">
-        <span class="spinner" />{{ t("status.working") }}
-      </div>
-      <section v-if="page === 'enroll'" aria-labelledby="enroll-title">
-        <div class="section-heading">
-          <div>
-            <p class="kicker">01 / ENROLLMENT</p>
-            <h2 id="enroll-title">{{ t("ui.enrollTitle") }}</h2>
-          </div>
-          <span class="account-chip">{{ currentUser }}</span>
-        </div>
-        <div class="device-line">
-          <span><i class="device-dot" />{{ cameraName }}</span
-          ><span>{{
-            t(
-              settings.model === "antelopev2"
-                ? "ui.modelAccurate"
-                : "ui.modelStandard",
-            )
-          }}</span>
-        </div>
-        <div
-          class="viewfinder"
-          :class="{ live: running || frame.state === 'ready' }"
+    <Transition name="notice"
+      ><div
+        v-if="error || notice"
+        class="notification"
+        :class="{ error: !!error }"
+        :role="error ? 'alert' : 'status'"
+      >
+        <UiIcon :name="error ? 'warning' : 'check'" /><span>{{
+          error || notice
+        }}</span
+        ><UiButton
+          variant="ghost"
+          :disabled="busy"
+          @click="openModal('message', { message: error || notice })"
+          >{{ t("ui.details") }}</UiButton
+        ><UiButton
+          variant="ghost"
+          icon="close"
+          :aria-label="t('ui.close')"
+          @click="
+            error = '';
+            notice = '';
+          "
+        /></div
+    ></Transition>
+    <main class="page-host">
+      <Transition name="page" mode="out-in">
+        <section
+          :key="page"
+          class="page"
+          :class="'page-' + page"
+          :aria-labelledby="page + '-title'"
         >
-          <img v-if="image" :src="image" :alt="t('enrollment.preview')" /><svg
-            v-if="image && renderedFrame.width && renderedFrame.height"
-            class="overlay"
-            :viewBox="`0 0 ${renderedFrame.width} ${renderedFrame.height}`"
-            preserveAspectRatio="xMidYMid meet"
-            aria-hidden="true"
-          >
-            <rect
-              v-for="(box, index) in renderedFrame.boxes || []"
-              :key="index"
-              :x="box[0]"
-              :y="box[1]"
-              :width="box[2]"
-              :height="box[3]"
-            />
-            <circle
-              v-for="(point, index) in renderedFrame.landmarks || []"
-              :key="'p' + index"
-              :cx="point[0]"
-              :cy="point[1]"
-              r="3"
-            /></svg
-          ><i class="corner tl" /><i class="corner tr" /><i
-            class="corner bl"
-          /><i class="corner br" />
-          <div v-if="!image" class="viewfinder-placeholder">
-            <div class="face-outline" aria-hidden="true">
-              <div />
-              <span />
+          <template v-if="page === 'enroll'">
+            <div class="section-heading">
+              <h2 id="enroll-title">{{ t("ui.enrollTitle") }}</h2>
+              <span class="account-chip">{{ currentUser }}</span>
             </div>
-            <p>
-              {{
+            <div class="device-line">
+              <span :title="cameraName">{{ cameraName }}</span
+              ><span>{{
                 t(
-                  frame.state === "preparing"
-                    ? "ui.preparing"
-                    : frame.state === "failed"
-                      ? "ui.previewFailed"
-                      : "ui.previewOff",
+                  settings.model === "antelopev2"
+                    ? "ui.modelAccurate"
+                    : "ui.modelStandard",
                 )
-              }}
-            </p>
-            <span>{{ t("ui.previewPrivacy") }}</span>
-          </div>
-          <div v-if="frame.state === 'preparing'" class="preview-loading">
-            <span class="spinner" />{{ t(frame.status || "ui.preparing") }}
-          </div>
-          <span v-if="image" class="viewport-label">{{
-            frame.state === "ready" ? "CAPTURE / REVIEW" : "CAMERA / LIVE"
-          }}</span>
-        </div>
-        <div class="metric-strip">
-          <span
-            ><i :class="{ on: running && image }" /><small>LIVE</small
-            >{{ t(running && image ? "ui.live" : "ui.standby") }}</span
-          ><span
-            ><small>RES</small
-            >{{ frame.width ? `${frame.width} × ${frame.height}` : "—" }}</span
-          ><span
-            ><small>CHECK</small>{{ frame.accepted || 0 }} /
-            {{ frame.target || 2 }}</span
-          >
-        </div>
-        <div class="capture-status" aria-live="polite">
-          <span
-            class="status-pip"
-            :class="{
-              on: frame.state === 'ready' || frame.status === 'vision.ready',
-            }"
-          />
-          <p>
-            {{
-              t(
-                frame.state === "ready"
-                  ? "ui.captureReady"
-                  : frame.status || "ui.positionGuidance",
-              )
-            }}
-          </p>
-        </div>
-        <div v-if="frame.state === 'capturing'" class="progress">
-          <progress
-            :max="frame.target || 2"
-            :value="frame.accepted || 0"
-          /><span
-            >{{ t("ui.frameConfirmation") }} · {{ frame.accepted || 0 }} /
-            {{ frame.target || 2 }}</span
-          >
-        </div>
-        <div v-if="frame.state === 'ready'" class="review-panel">
-          <label for="face-label">{{ t("face.label") }}</label
-          ><input
-            id="face-label"
-            v-model="label"
-            maxlength="80"
-            :placeholder="t('ui.labelExample')"
-          />
-          <p class="help">{{ t("ui.passwordNative") }}</p>
-          <div class="actions">
-            <button :disabled="busy" @click="run(startPreview)">
-              {{ t("ui.retake") }}</button
-            ><button class="primary" :disabled="busy" @click="run(commit)">
-              {{ t("action.verifySave") }} <span>→</span>
-            </button>
-          </div>
-        </div>
-        <div v-else class="actions capture-actions">
-          <button
-            v-if="running"
-            :disabled="busy"
-            @click="run(() => stopPreview())"
-          >
-            {{ t("ui.stopCamera") }}</button
-          ><button
-            v-if="!running"
-            class="primary"
-            :disabled="busy || !health?.modelReady || faces.length >= 10"
-            @click="run(startPreview)"
-          >
-            {{ t(frame.state === "failed" ? "ui.retry" : "ui.openCamera") }}
-            <span>→</span></button
-          ><button
-            v-else
-            class="primary"
-            :disabled="busy || frame.state !== 'preview'"
-            @click="run(capture)"
-          >
-            {{ t("ui.startCapture") }} <span>→</span>
-          </button>
-        </div>
-        <p v-if="faces.length >= 10" class="help" role="status">
-          {{ t("ui.profileLimit") }}
-        </p>
-        <div v-if="!health?.modelReady" class="setup-note">
-          <p>{{ t(health ? "ui.modelNeeded" : "service.unavailable") }}</p>
-          <button
-            class="text-button"
-            @click="
-              health
-                ? navigate('settings')
-                : run(async () => {
-                    await refresh();
-                    await refreshCameras();
-                  })
-            "
-          >
-            {{ t(health ? "ui.configureModel" : "ui.reconnect") }} →
-          </button>
-        </div>
-        <div class="guidance">
-          <span>i</span>
-          <p>{{ t("ui.captureGuidance") }}</p>
-        </div>
-      </section>
-      <section v-else-if="page === 'faces'" aria-labelledby="faces-title">
-        <div class="section-heading">
-          <div>
-            <p class="kicker">02 / FACE LIBRARY</p>
-            <h2 id="faces-title">{{ t("ui.facesTitle") }}</h2>
-          </div>
-          <span class="mono">{{ faces.length }} / 10</span>
-        </div>
-        <div class="library-summary">
-          <div>
-            <span class="label">{{ t("account.current") }}</span
-            ><strong>{{ currentUser }}</strong>
-          </div>
-          <div>
-            <span class="label">{{ t("ui.usableProfiles") }}</span
-            ><strong
-              >{{ compatibleCount }} <small>/ {{ faces.length }}</small></strong
-            >
-          </div>
-          <button
-            class="primary compact"
-            :disabled="busy || faces.length >= 10"
-            @click="navigate('enroll')"
-          >
-            + {{ t("action.enroll") }}
-          </button>
-        </div>
-        <div v-if="!faces.length" class="empty-state">
-          <div class="empty-symbol" aria-hidden="true">＋</div>
-          <h3>{{ t("ui.noProfiles") }}</h3>
-          <p>{{ t("face.empty") }}</p>
-          <button class="primary compact" @click="navigate('enroll')">
-            {{ t("ui.enrollFirst") }} →
-          </button>
-        </div>
-        <div v-else class="face-list">
-          <article
-            v-for="(face, index) in faces"
-            :key="face.id"
-            class="face-row"
-          >
-            <span class="face-index">{{
-              String(index + 1).padStart(2, "0")
-            }}</span>
-            <div class="face-information">
-              <h3>{{ face.label }}</h3>
-              <p>
-                <span
-                  :class="face.compatible ? 'state-good' : 'state-warning'"
-                  >{{
-                    t(face.compatible ? "face.compatible" : "face.reenroll")
-                  }}</span
-                ><span class="separator">·</span
-                >{{ displayDate(face.createdAt) }}
-              </p>
+              }}</span>
             </div>
-            <button
-              class="text-button"
-              :disabled="busy"
-              @click="openModal('rename', { face })"
-            >
-              {{ t("ui.rename") }}</button
-            ><button
-              class="text-button danger-text"
-              :disabled="busy"
-              @click="openModal('delete', { face })"
-            >
-              {{ t("action.delete") }}
-            </button>
-          </article>
-        </div>
-        <div class="credential-row">
-          <div>
-            <h3>{{ t("ui.credentialTitle") }}</h3>
-            <p>{{ t("ui.credentialHelp") }}</p>
-          </div>
-          <button
-            :disabled="busy || !faces.length"
-            @click="
-              run(async () => {
-                await call('password');
-                notice = t('status.saved');
-              })
-            "
-          >
-            {{ t("ui.updatePassword") }}
-          </button>
-        </div>
-      </section>
-      <section v-else-if="page === 'settings'" aria-labelledby="settings-title">
-        <div class="section-heading">
-          <div>
-            <p class="kicker">03 / CONFIGURATION</p>
-            <h2 id="settings-title">{{ t("ui.settingsTitle") }}</h2>
-          </div>
-          <span class="badge">{{
-            t(info.admin ? "ui.admin" : "ui.personal")
-          }}</span>
-        </div>
-        <div v-if="!info.admin" class="permission-note">
-          <span>{{ t("settings.admin") }}</span
-          ><button
-            :disabled="busy"
-            @click="
-              run(async () => {
-                await call('admin');
-              })
-            "
-          >
-            {{ t("ui.openAdmin") }} ↗
-          </button>
-        </div>
-        <fieldset :disabled="busy || !info.admin">
-          <legend>{{ t("settings.camera") }}</legend>
-          <div class="setting-row">
-            <div>
-              <label for="camera">{{ t("ui.cameraDevice") }}</label>
-              <p>{{ t("ui.cameraHelp") }}</p>
-            </div>
-            <div class="inline-field">
-              <select id="camera" v-model="settings.camera">
-                <option value="">{{ t("camera.default") }}</option>
-                <option
-                  v-for="camera in cameras"
-                  :key="camera.id"
-                  :value="camera.id"
-                >
-                  {{ camera.name }}
-                </option>
-                <option
-                  v-if="
-                    settings.camera &&
-                    !cameras.some((c) => c.id === settings.camera)
-                  "
-                  :value="settings.camera"
-                >
-                  {{ t("ui.deviceDisconnected") }}
-                </option></select
-              ><button
-                class="icon-button"
-                :aria-label="t('ui.refreshDevices')"
-                @click="run(refreshCameras)"
+            <div class="viewfinder" :class="{ live: !!image }">
+              <img v-if="image" :src="image" :alt="t('enrollment.preview')" />
+              <svg
+                v-if="image && renderedFrame.width && renderedFrame.height"
+                class="overlay"
+                :viewBox="`0 0 ${renderedFrame.width} ${renderedFrame.height}`"
+                preserveAspectRatio="xMidYMid meet"
+                aria-hidden="true"
               >
-                ↻
-              </button>
-            </div>
-          </div>
-          <div class="setting-row">
-            <div>
-              <label for="rotation">{{ t("camera.rotation") }}</label>
-              <p>{{ t("ui.rotationHelp") }}</p>
-            </div>
-            <select id="rotation" v-model="settings.rotation">
-              <option
-                v-for="angle in [0, 90, 180, 270]"
-                :key="angle"
-                :value="angle"
+                <rect
+                  v-for="(box, index) in renderedFrame.boxes || []"
+                  :key="index"
+                  :x="box[0]"
+                  :y="box[1]"
+                  :width="box[2]"
+                  :height="box[3]"
+                />
+                <circle
+                  v-for="(point, index) in renderedFrame.landmarks || []"
+                  :key="'p' + index"
+                  :cx="point[0]"
+                  :cy="point[1]"
+                  r="3"
+                />
+              </svg>
+              <Transition name="preview"
+                ><div v-if="!image" class="viewfinder-placeholder">
+                  <UiIcon name="brand" :size="88" class="preview-brand" />
+                  <p>
+                    {{
+                      t(
+                        frame.state === "preparing"
+                          ? "ui.preparing"
+                          : frame.state === "failed"
+                            ? "ui.previewFailed"
+                            : "ui.previewOff",
+                      )
+                    }}
+                  </p>
+                  <span>{{ t("ui.previewPrivacy") }}</span>
+                </div></Transition
               >
-                {{ angle }}°
-              </option>
-            </select>
-          </div>
-        </fieldset>
-        <fieldset :disabled="busy || !info.admin">
-          <legend>{{ t("model.title") }}</legend>
-          <div class="model-options">
-            <label
-              v-for="id in ['buffalo_l', 'antelopev2']"
-              :key="id"
-              class="model-option"
-              :class="{ selected: model === id }"
-              ><input
-                v-model="model"
-                type="radio"
-                :value="id"
-                name="model"
-              /><span
-                ><strong>{{
-                  t(
-                    id === "buffalo_l"
-                      ? "ui.modelStandard"
-                      : "ui.modelAccurate",
-                  )
-                }}</strong
-                ><small
-                  >{{ id }} ·
-                  {{ id === "buffalo_l" ? "ResNet50" : "ResNet100" }}</small
+              <Transition name="popover"
+                ><div
+                  v-if="frame.state === 'preparing'"
+                  class="preview-loading"
+                >
+                  <UiIcon name="spinner" :size="18" /><span>{{
+                    t(frame.status || "ui.preparing")
+                  }}</span>
+                </div></Transition
+              >
+              <span v-if="image" class="viewport-label"
+                ><i :class="{ on: running }" />{{
+                  t(frame.state === "ready" ? "ui.captureReady" : "ui.live")
+                }}</span
+              >
+            </div>
+            <div class="capture-status" aria-live="polite">
+              <i
+                class="status-pip"
+                :class="{
+                  on:
+                    frame.state === 'ready' || frame.status === 'vision.ready',
+                }"
+              /><span class="status-message">{{ statusText }}</span
+              ><UiHelp :text="statusText" :label="t('ui.details')" /><span
+                class="capture-metrics"
+                ><span v-if="frame.width"
+                  >{{ frame.width }} × {{ frame.height }}</span
+                ><span
+                  >{{ frame.accepted || 0 }} / {{ frame.target || 2 }}</span
                 ></span
-              ><span
-                v-if="health?.model === id && health?.modelReady"
-                class="model-active"
-                >{{ t("ui.activeModel") }}</span
-              ></label
-            >
-          </div>
-          <p class="help">{{ t("model.switchWarning") }}</p>
-          <div class="actions">
-            <button @click="run(importModel)">
-              {{ t("ui.importModel") }} ↗</button
-            ><button
-              :disabled="model === health?.model && health?.modelReady"
-              @click="openModal('model')"
-            >
-              {{ t("action.activate") }} →
-            </button>
-          </div>
-        </fieldset>
-        <fieldset :disabled="busy || !info.admin">
-          <legend>{{ t("ui.authentication") }}</legend>
-          <div class="setting-row">
-            <div>
-              <label for="liveness">{{ t("liveness.title") }}</label>
-              <p>{{ t("ui.livenessHelp") }}</p>
-            </div>
-            <select id="liveness" v-model="settings.liveness">
-              <option value="none">{{ t("liveness.none") }}</option>
-              <option value="blink">{{ t("liveness.blink") }}</option>
-              <option value="antispoof">{{ t("liveness.antispoof") }}</option>
-            </select>
-          </div>
-          <p v-if="settings.liveness === 'none'" class="security-note">
-            {{ t("liveness.notice") }}
-          </p>
-          <label class="toggle-row"
-            ><span
-              ><strong>{{ t("settings.coldBootAuto") }}</strong
-              ><small>{{ t("ui.coldBootHelp") }}</small></span
-            ><input
-              v-model="settings.coldBootAuto"
-              type="checkbox"
-              role="switch"
-          /></label>
-        </fieldset>
-        <fieldset>
-          <legend>{{ t("ui.appearance") }}</legend>
-          <div class="setting-row">
-            <div>
-              <label for="language">{{ t("settings.language") }}</label>
-              <p>{{ t("ui.languageHelp") }}</p>
-            </div>
-            <select id="language" v-model="language">
-              <option value="auto">{{ t("ui.followSystem") }}</option>
-              <option value="zh-CN">简体中文</option>
-              <option value="en-US">English</option>
-              <option value="ko-KR">한국어</option>
-            </select>
-          </div>
-        </fieldset>
-        <div v-if="info.admin" class="save-bar">
-          <span>{{ t(dirty ? "ui.unsaved" : "ui.settingsSaved") }}</span>
-          <div class="save-actions">
-            <button
-              :disabled="busy || !dirty"
-              @click="settings = JSON.parse(savedSettings)"
-            >
-              {{ t("ui.resetChanges") }}</button
-            ><button
-              class="primary"
-              :disabled="busy || !dirty"
-              @click="run(saveSettings)"
-            >
-              {{ t("action.save") }} →
-            </button>
-          </div>
-        </div>
-      </section>
-      <section v-else aria-labelledby="diagnostics-title">
-        <div class="section-heading">
-          <div>
-            <p class="kicker">04 / DIAGNOSTICS</p>
-            <h2 id="diagnostics-title">{{ t("ui.diagnosticsTitle") }}</h2>
-          </div>
-          <button :disabled="busy" @click="run(loadDiagnostics)">
-            ↻ {{ t("ui.runCheck") }}
-          </button>
-        </div>
-        <div class="health-grid">
-          <div>
-            <span>{{ t("ui.broker") }}</span
-            ><strong :class="health ? 'state-good' : 'state-warning'">{{
-              t(health ? "ui.connected" : "ui.offline")
-            }}</strong>
-          </div>
-          <div>
-            <span>{{ t("model.title") }}</span
-            ><strong
-              :class="health?.modelReady ? 'state-good' : 'state-warning'"
-              >{{
-                t(health?.modelReady ? "ui.verified" : "ui.needsSetup")
-              }}</strong
-            >
-          </div>
-          <div>
-            <span>{{ t("ui.faceProfiles") }}</span
-            ><strong>{{ compatibleCount }} / {{ faces.length }}</strong>
-          </div>
-        </div>
-        <div v-if="diagnostic" class="check-result">
-          <span
-            class="status-pip"
-            :class="{ on: diagnostic.workerInferenceReady }"
-          />
-          <p>
-            {{
-              t(
-                diagnostic.workerInferenceReady
-                  ? "ui.inferenceChecked"
-                  : "ui.checkIncomplete",
-              )
-            }}
-          </p>
-          <span v-if="diagnostic.cameraError" class="state-warning">{{
-            t(diagnostic.cameraError)
-          }}</span>
-        </div>
-        <div class="log-heading">
-          <h3>{{ t("ui.events") }}</h3>
-          <select v-model="logFilter" :aria-label="t('ui.logFilter')">
-            <option value="all">{{ t("ui.allEvents") }}</option>
-            <option value="errors">{{ t("ui.errorsOnly") }}</option>
-          </select>
-        </div>
-        <div class="log-viewer" role="log" :aria-label="t('ui.events')">
-          <p v-if="!filteredLogs.length" class="log-empty">
-            {{ t(diagnostic ? "ui.noEvents" : "ui.checkPrompt") }}
-          </p>
-          <div
-            v-for="(entry, index) in filteredLogs"
-            :key="index"
-            class="log-entry"
-            :class="{ failure: isErrorEvent(entry) }"
-          >
-            <time>{{ entry.timestamp || "—" }}</time
-            ><span class="log-source">BROKER</span>
-            <div>
-              <strong>{{ eventTitle(entry.event) }}</strong>
-              <p v-if="entry.code">{{ t(entry.code) }}</p>
-              <small v-if="typeof entry.status === 'number'"
-                >NTSTATUS 0x{{
-                  (entry.status >>> 0).toString(16).padStart(8, "0")
-                }}
-                / 0x{{
-                  ((entry.substatus || 0) >>> 0).toString(16).padStart(8, "0")
-                }}</small
               >
             </div>
-          </div>
-        </div>
-        <div class="actions">
-          <button :disabled="!diagnostic" @click="exportDiagnostics">
-            {{ t("action.export") }} ↓
-          </button>
-        </div>
-        <details v-if="diagnostic" class="technical">
-          <summary>{{ t("ui.technicalDetails") }}</summary>
-          <pre>{{ JSON.stringify(diagnostic, null, 2) }}</pre>
-        </details>
-        <div class="recovery-panel">
-          <h3>{{ t("recovery.title") }}</h3>
-          <p>{{ t("recovery.description") }}</p>
-          <code>FaceLoginDeploy.exe recover</code>
-        </div>
-      </section>
-    </main>
-    <footer>
-      <span><i />{{ t("ui.localProcessing") }}</span
-      ><span>FACELOGIN · WINDOWS</span>
-    </footer>
-    <dialog
-      aria-labelledby="modal-title"
-      ref="dialog"
-      class="modal"
-      :aria-busy="modalBusy"
-      @cancel.prevent="dismiss"
-      @click="backdropClick"
-    >
-      <template v-if="modal"
-        ><div class="modal-header">
-          <p class="kicker">
-            FACELOGIN / {{ modal.kind === "about" ? "ABOUT" : "CONFIRM" }}
-          </p>
-          <button
-            class="icon-button"
-            :disabled="modalBusy"
-            @click="dismiss"
-            :aria-label="t('ui.close')"
-          >
-            ×
-          </button>
-        </div>
-        <template v-if="modal.kind === 'about'"
-          ><div class="about-brand">
-            <div class="brand-mark" aria-hidden="true">
-              <i /><i /><i /><i />
+            <div v-if="frame.state === 'ready'" class="review-panel">
+              <div class="name-field">
+                <input
+                  id="face-label"
+                  v-model="label"
+                  maxlength="80"
+                  :aria-label="t('face.label')"
+                  :placeholder="t('ui.labelExample')"
+                  :disabled="busy"
+                  @keydown.enter.prevent="!busy && run(commit)"
+                /><UiHelp
+                  :text="t('ui.passwordNative')"
+                  :label="t('ui.help')"
+                />
+              </div>
+              <UiButton
+                :disabled="busy"
+                icon="refresh"
+                @click="run(startPreview)"
+                >{{ t("ui.retake") }}</UiButton
+              ><UiButton
+                variant="primary"
+                :disabled="busy"
+                @click="run(commit)"
+                >{{ t("action.verifySave") }}</UiButton
+              >
             </div>
-            <h2 id="modal-title">FaceLogin <span>Console</span></h2>
+            <div v-else class="capture-actions">
+              <UiButton
+                v-if="running"
+                :disabled="busy"
+                icon="stop"
+                @click="run(() => stopPreview())"
+                >{{ t("ui.stopCamera") }}</UiButton
+              >
+              <UiButton
+                v-if="!running"
+                variant="primary"
+                icon="camera"
+                :disabled="busy || !health?.modelReady || faces.length >= 10"
+                @click="run(startPreview)"
+                >{{
+                  t(frame.state === "failed" ? "ui.retry" : "ui.openCamera")
+                }}</UiButton
+              >
+              <UiButton
+                v-else
+                variant="primary"
+                icon="camera"
+                :disabled="busy || frame.state !== 'preview'"
+                @click="run(capture)"
+                >{{ t("ui.startCapture") }}</UiButton
+              >
+              <UiHelp
+                v-if="faces.length >= 10"
+                :text="t('ui.profileLimit')"
+                :label="t('ui.details')"
+              />
+              <UiButton
+                v-if="!health?.modelReady"
+                variant="ghost"
+                :disabled="busy"
+                @click="
+                  health
+                    ? navigate('settings')
+                    : run(async () => {
+                        await refresh();
+                        await refreshCameras();
+                      })
+                "
+                >{{
+                  t(health ? "ui.configureModel" : "ui.reconnect")
+                }}</UiButton
+              >
+              <UiHelp
+                v-if="!health?.modelReady"
+                :text="t(health ? 'ui.modelNeeded' : 'service.unavailable')"
+                :label="t('ui.details')"
+              />
+            </div>
+          </template>
+          <template v-else-if="page === 'faces'">
+            <div class="section-heading">
+              <h2 id="faces-title">{{ t("ui.facesTitle") }}</h2>
+              <span class="count-badge">{{ faces.length }} / 10</span>
+            </div>
+            <div class="scroll-content">
+              <div class="library-summary">
+                <div>
+                  <span>{{ t("account.current") }}</span
+                  ><strong>{{ currentUser }}</strong>
+                </div>
+                <div>
+                  <span>{{ t("ui.usableProfiles") }}</span
+                  ><strong>{{ compatibleCount }} / {{ faces.length }}</strong>
+                </div>
+                <UiButton
+                  variant="primary"
+                  icon="plus"
+                  :disabled="busy || faces.length >= 10"
+                  @click="navigate('enroll')"
+                  >{{ t("action.enroll") }}</UiButton
+                >
+              </div>
+              <div v-if="!faces.length" class="empty-state">
+                <UiIcon name="brand" :size="48" />
+                <h3>{{ t("ui.noProfiles") }}</h3>
+                <p>{{ t("face.empty") }}</p>
+                <UiButton
+                  variant="primary"
+                  icon="plus"
+                  @click="navigate('enroll')"
+                  >{{ t("ui.enrollFirst") }}</UiButton
+                >
+              </div>
+              <div v-else class="face-list">
+                <article
+                  v-for="(face, index) in faces"
+                  :key="face.id"
+                  class="face-row"
+                >
+                  <span class="face-index">{{
+                    String(index + 1).padStart(2, "0")
+                  }}</span>
+                  <div class="face-information">
+                    <h3>{{ face.label }}</h3>
+                    <p>
+                      <span
+                        :class="
+                          face.compatible ? 'state-good' : 'state-warning'
+                        "
+                        >{{
+                          t(
+                            face.compatible
+                              ? "face.compatible"
+                              : "face.reenroll",
+                          )
+                        }}</span
+                      ><span class="separator">·</span
+                      >{{ displayDate(face.createdAt) }}
+                    </p>
+                  </div>
+                  <UiButton
+                    variant="ghost"
+                    icon="edit"
+                    :disabled="busy"
+                    @click="openModal('rename', { face })"
+                    >{{ t("ui.rename") }}</UiButton
+                  ><UiButton
+                    variant="ghost"
+                    class="danger-text"
+                    icon="trash"
+                    :disabled="busy"
+                    @click="openModal('delete', { face })"
+                    >{{ t("action.delete") }}</UiButton
+                  >
+                </article>
+              </div>
+              <div class="credential-row">
+                <div class="setting-label">
+                  <h3>{{ t("ui.credentialTitle") }}</h3>
+                  <UiHelp
+                    :text="t('ui.credentialHelp')"
+                    :label="t('ui.help')"
+                  />
+                </div>
+                <UiButton
+                  :disabled="busy"
+                  @click="
+                    run(async () => {
+                      await call('password');
+                      notice = t('status.saved');
+                    })
+                  "
+                  >{{ t("ui.updatePassword") }}</UiButton
+                >
+              </div>
+            </div>
+          </template>
+          <template v-else-if="page === 'settings'">
+            <div class="section-heading">
+              <h2 id="settings-title">{{ t("ui.settingsTitle") }}</h2>
+              <span class="badge">{{
+                t(info.admin ? "ui.admin" : "ui.personal")
+              }}</span>
+            </div>
+            <div class="scroll-content settings-content">
+              <div v-if="!info.admin" class="permission-note">
+                <span>{{ t("settings.admin") }}</span
+                ><UiButton
+                  :disabled="busy"
+                  icon="external"
+                  @click="
+                    run(async () => {
+                      await call('admin');
+                    })
+                  "
+                  >{{ t("ui.openAdmin") }}</UiButton
+                >
+              </div>
+              <section
+                class="settings-group"
+                :aria-label="t('settings.camera')"
+              >
+                <h3>{{ t("settings.camera") }}</h3>
+                <div class="setting-row">
+                  <div class="setting-label">
+                    <label for="camera">{{ t("ui.cameraDevice") }}</label
+                    ><UiHelp :text="t('ui.cameraHelp')" :label="t('ui.help')" />
+                  </div>
+                  <div class="inline-field">
+                    <UiSelect
+                      id="camera"
+                      v-model="settings.camera"
+                      :options="cameraOptions"
+                      :label="t('ui.cameraDevice')"
+                      :disabled="busy || !info.admin"
+                    /><UiButton
+                      icon="refresh"
+                      :aria-label="t('ui.refreshDevices')"
+                      :disabled="busy || !info.admin"
+                      @click="run(refreshCameras)"
+                    />
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-label">
+                    <label for="rotation">{{ t("camera.rotation") }}</label
+                    ><UiHelp
+                      :text="t('ui.rotationHelp')"
+                      :label="t('ui.help')"
+                    />
+                  </div>
+                  <UiSelect
+                    id="rotation"
+                    v-model="settings.rotation"
+                    :options="rotationOptions"
+                    :label="t('camera.rotation')"
+                    :disabled="busy || !info.admin"
+                  />
+                </div>
+              </section>
+              <section class="settings-group" :aria-label="t('model.title')">
+                <div class="setting-label group-heading">
+                  <h3>{{ t("model.title") }}</h3>
+                  <UiHelp
+                    :text="t('model.switchWarning')"
+                    :label="t('ui.help')"
+                  />
+                </div>
+                <div class="model-options">
+                  <label
+                    v-for="id in ['buffalo_l', 'antelopev2']"
+                    :key="id"
+                    class="model-option"
+                    :class="{
+                      selected: model === id,
+                      disabled: busy || !info.admin,
+                    }"
+                    ><input
+                      v-model="model"
+                      type="radio"
+                      :value="id"
+                      name="model"
+                      :disabled="busy || !info.admin"
+                    /><span
+                      ><strong>{{
+                        t(
+                          id === "buffalo_l"
+                            ? "ui.modelStandard"
+                            : "ui.modelAccurate",
+                        )
+                      }}</strong
+                      ><small
+                        >{{ id }} ·
+                        {{
+                          id === "buffalo_l" ? "ResNet50" : "ResNet100"
+                        }}</small
+                      ></span
+                    ><span
+                      v-if="health?.model === id && health?.modelReady"
+                      class="model-active"
+                      ><UiIcon name="check" :size="14" />{{
+                        t("ui.activeModel")
+                      }}</span
+                    ></label
+                  >
+                </div>
+                <div class="actions">
+                  <UiButton
+                    icon="external"
+                    :disabled="busy || !info.admin"
+                    @click="run(importModel)"
+                    >{{ t("ui.importModel") }}</UiButton
+                  ><UiButton
+                    :disabled="
+                      busy ||
+                      !info.admin ||
+                      (model === health?.model && health?.modelReady)
+                    "
+                    @click="openModal('model')"
+                    >{{ t("action.activate") }}</UiButton
+                  >
+                </div>
+              </section>
+              <section
+                class="settings-group"
+                :aria-label="t('ui.authentication')"
+              >
+                <h3>{{ t("ui.authentication") }}</h3>
+                <div class="setting-row">
+                  <div class="setting-label">
+                    <label for="liveness">{{ t("liveness.title") }}</label
+                    ><UiHelp
+                      :text="t('ui.livenessHelp') + ' ' + t('liveness.notice')"
+                      :label="t('ui.help')"
+                    /><span
+                      v-if="settings.liveness === 'none'"
+                      class="state-tag"
+                      >{{ t("ui.livenessOff") }}</span
+                    >
+                  </div>
+                  <UiSelect
+                    id="liveness"
+                    v-model="settings.liveness"
+                    :options="livenessOptions"
+                    :label="t('liveness.title')"
+                    :disabled="busy || !info.admin"
+                  />
+                </div>
+                <div class="setting-row">
+                  <div class="setting-label">
+                    <label id="coldboot-label">{{
+                      t("ui.autoRecognize")
+                    }}</label
+                    ><UiHelp
+                      :text="t('ui.coldBootHelp')"
+                      :label="t('ui.help')"
+                    />
+                  </div>
+                  <UiSwitch
+                    v-model="settings.coldBootAuto"
+                    :label="t('ui.autoRecognize')"
+                    :disabled="busy || !info.admin"
+                  />
+                </div>
+              </section>
+              <section class="settings-group" :aria-label="t('ui.appearance')">
+                <h3>{{ t("ui.appearance") }}</h3>
+                <div class="setting-row">
+                  <div class="setting-label">
+                    <label for="language">{{ t("settings.language") }}</label
+                    ><UiHelp
+                      :text="t('ui.languageHelp')"
+                      :label="t('ui.help')"
+                    />
+                  </div>
+                  <UiSelect
+                    id="language"
+                    v-model="language"
+                    :options="languageOptions"
+                    :label="t('settings.language')"
+                  />
+                </div>
+              </section>
+            </div>
+            <div v-if="info.admin" class="save-bar">
+              <span :class="{ unsaved: dirty }">{{
+                t(dirty ? "ui.unsaved" : "ui.settingsSaved")
+              }}</span>
+              <div class="save-actions">
+                <UiButton
+                  :disabled="busy || !dirty"
+                  @click="settings = JSON.parse(savedSettings)"
+                  >{{ t("ui.resetChanges") }}</UiButton
+                ><UiButton
+                  variant="primary"
+                  :disabled="busy || !dirty"
+                  @click="run(saveSettings)"
+                  >{{ t("action.save") }}</UiButton
+                >
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <div class="section-heading">
+              <h2 id="diagnostics-title">{{ t("ui.diagnosticsTitle") }}</h2>
+              <UiButton
+                icon="refresh"
+                :disabled="busy"
+                @click="run(loadDiagnostics)"
+                >{{ t("ui.runCheck") }}</UiButton
+              >
+            </div>
+            <div class="scroll-content">
+              <div class="health-grid">
+                <div>
+                  <span>{{ t("ui.broker") }}</span
+                  ><strong :class="health ? 'state-good' : 'state-warning'">{{
+                    t(health ? "ui.connected" : "ui.offline")
+                  }}</strong>
+                </div>
+                <div>
+                  <span>{{ t("model.title") }}</span
+                  ><strong
+                    :class="health?.modelReady ? 'state-good' : 'state-warning'"
+                    >{{
+                      t(health?.modelReady ? "ui.verified" : "ui.needsSetup")
+                    }}</strong
+                  >
+                </div>
+                <div>
+                  <span>{{ t("ui.faceProfiles") }}</span
+                  ><strong>{{ compatibleCount }} / {{ faces.length }}</strong>
+                </div>
+              </div>
+              <div v-if="diagnostic" class="check-result">
+                <UiIcon
+                  :name="diagnostic.workerInferenceReady ? 'check' : 'warning'"
+                /><span>{{
+                  t(
+                    diagnostic.workerInferenceReady
+                      ? "ui.inferenceChecked"
+                      : "ui.checkIncomplete",
+                  )
+                }}</span
+                ><span v-if="diagnostic.cameraError" class="state-warning">{{
+                  t(diagnostic.cameraError)
+                }}</span>
+              </div>
+              <div class="log-heading">
+                <h3>{{ t("ui.events") }}</h3>
+                <UiSelect
+                  v-model="logFilter"
+                  :label="t('ui.logFilter')"
+                  :options="[
+                    { value: 'all', label: t('ui.allEvents') },
+                    { value: 'errors', label: t('ui.errorsOnly') },
+                  ]"
+                />
+              </div>
+              <div class="log-viewer" role="log" :aria-label="t('ui.events')">
+                <p v-if="!filteredLogs.length" class="log-empty">
+                  {{ t(diagnostic ? "ui.noEvents" : "ui.checkPrompt") }}
+                </p>
+                <div
+                  v-for="(entry, index) in filteredLogs"
+                  :key="index"
+                  class="log-entry"
+                  :class="{ failure: isErrorEvent(entry) }"
+                >
+                  <time>{{ entry.timestamp || "—" }}</time>
+                  <div>
+                    <strong>{{ eventTitle(entry.event) }}</strong>
+                    <p v-if="entry.code">{{ t(entry.code) }}</p>
+                    <small v-if="typeof entry.status === 'number'"
+                      >NTSTATUS 0x{{
+                        (entry.status >>> 0).toString(16).padStart(8, "0")
+                      }}
+                      / 0x{{
+                        ((entry.substatus || 0) >>> 0)
+                          .toString(16)
+                          .padStart(8, "0")
+                      }}</small
+                    >
+                  </div>
+                </div>
+              </div>
+              <div class="actions">
+                <UiButton
+                  icon="download"
+                  :disabled="!diagnostic || busy"
+                  @click="exportDiagnostics"
+                  >{{ t("action.export") }}</UiButton
+                >
+              </div>
+              <details v-if="diagnostic" class="technical">
+                <summary>{{ t("ui.technicalDetails") }}</summary>
+                <pre>{{ JSON.stringify(diagnostic, null, 2) }}</pre>
+              </details>
+              <div class="recovery-panel">
+                <h3>{{ t("recovery.title") }}</h3>
+                <p>{{ t("recovery.description") }}</p>
+                <code>FaceLoginDeploy.exe recover</code>
+              </div>
+            </div>
+          </template>
+        </section>
+      </Transition>
+    </main>
+    <footer>{{ t("ui.localProcessing") }}</footer>
+    <UiDialog
+      :open="dialogOpen"
+      :busy="modalBusy"
+      :title="modalTitle"
+      :close-label="t('ui.close')"
+      @request-close="dismiss"
+      @opened="focusModal"
+      @closed="finishDismiss"
+    >
+      <template v-if="modal">
+        <template v-if="modal.kind === 'rename'"
+          ><div class="dialog-name-field">
+            <input
+              ref="nameInput"
+              v-model="editName"
+              maxlength="80"
+              :aria-label="t('face.label')"
+              :placeholder="t('face.label')"
+              :disabled="modalBusy"
+              :aria-invalid="!!modalError"
+              :aria-describedby="modalError ? 'modal-error' : undefined"
+              @keydown.enter.prevent="confirmModal"
+            /><UiHelp :text="t('ui.renameHelp')" :label="t('ui.help')" /></div
+        ></template>
+        <template v-else-if="modal.kind === 'about'"
+          ><div class="about-brand">
+            <UiIcon name="brand" :size="48" /><span
+              >FaceLogin Console<small>{{ info.version }}</small></span
+            >
           </div>
-          <p class="mono">{{ info.version }}</p>
           <p>{{ t("ui.aboutDescription") }}</p>
-          <div class="about-details">
-            <span>{{ t("ui.localProcessing") }}</span
-            ><span>{{ t("privacy.noPhotos") }}</span>
-          </div>
-          <button class="primary full-width" @click="dismiss">
-            {{ t("ui.close") }}
-          </button></template
-        ><template v-else
-          ><h2 id="modal-title">{{ t("ui.modal." + modal.kind) }}</h2>
-          <p v-if="modal.kind === 'rename'">{{ t("ui.renameHelp") }}</p>
-          <p v-else-if="modal.kind === 'delete'">
-            {{ t("ui.deleteHelp") }} <strong>“{{ modal.face.label }}”</strong>
-          </p>
-          <p v-else-if="modal.kind === 'model'">
-            {{ t("model.switchWarning") }}
-          </p>
-          <p v-else>{{ t("ui.discardHelp") }}</p>
-          <label
-            v-if="modal.kind === 'rename'"
-            for="rename-label"
-            class="field-label"
-            >{{ t("face.label") }}</label
-          >
-          <input
-            id="rename-label"
-            v-if="modal.kind === 'rename'"
-            ref="nameInput"
-            v-model="editName"
-            maxlength="80"
-            :aria-label="t('face.label')"
-            :disabled="modalBusy"
-            :aria-invalid="!!modalError"
-            :aria-describedby="modalError ? 'modal-error' : undefined"
-            @keydown.enter.prevent="confirmModal"
-          />
-          <p
+          <p>{{ t("privacy.noPhotos") }}</p></template
+        >
+        <p v-else-if="modal.kind === 'message'" class="message-details">
+          {{ modal.message }}
+        </p>
+        <p v-else-if="modal.kind === 'delete'">
+          {{ t("ui.deleteHelp") }} <strong>“{{ modal.face.label }}”</strong>
+        </p>
+        <p v-else-if="modal.kind === 'model'">
+          {{ t("model.switchWarning") }} <strong>{{ model }}</strong>
+        </p>
+        <p v-else>{{ t("ui.discardHelp") }}</p>
+        <Transition name="notice"
+          ><p
             v-if="modalError"
             id="modal-error"
             class="modal-error"
             role="alert"
           >
             {{ modalError }}
-          </p>
-          <div class="actions">
-            <button autofocus :disabled="modalBusy" @click="dismiss">
-              {{ t("action.cancel") }}</button
-            ><button
-              :class="modal.kind === 'delete' ? 'danger' : 'primary'"
+          </p></Transition
+        >
+      </template>
+      <template #actions
+        ><template v-if="modal"
+          ><UiButton
+            v-if="modal.kind === 'about' || modal.kind === 'message'"
+            variant="primary"
+            autofocus
+            @click="dismiss"
+            >{{ t("ui.close") }}</UiButton
+          ><template v-else
+            ><UiButton autofocus :disabled="modalBusy" @click="dismiss">{{
+              t("action.cancel")
+            }}</UiButton
+            ><UiButton
+              :variant="modal.kind === 'delete' ? 'danger' : 'primary'"
+              :loading="modalBusy"
               :disabled="
-                modalBusy ||
-                (modal.kind === 'rename' &&
-                  (!validFaceName(editName) ||
-                    editName.trim() === modal.face.label))
+                modal.kind === 'rename' &&
+                (!validFaceName(editName) ||
+                  editName.trim() === modal.face.label)
               "
               @click="confirmModal"
-            >
-              <span v-if="modalBusy" class="spinner" />{{
+              >{{
                 t(
-                  modalBusy
-                    ? "status.working"
+                  modal.kind === "rename"
+                    ? "ui.saveName"
                     : modal.kind === "delete"
                       ? "action.delete"
                       : "ui.confirm",
                 )
-              }}
-            </button>
-          </div></template
+              }}</UiButton
+            ></template
+          ></template
         ></template
       >
-    </dialog>
+    </UiDialog>
   </div>
 </template>

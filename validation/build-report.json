@@ -1,10 +1,10 @@
 {
-  "date": "2026-10-25",
+  "date": "2026-10-27",
   "version": "3.0.0-development",
   "os": "Windows 11 Pro 10.0.26200",
   "compiler": "MSVC 19.44.35228.0 x64",
-  "native_tests_passed": 29,
-  "frontend_tests_passed": 8,
+  "native_tests_passed": 32,
+  "frontend_tests_passed": 13,
   "npm_audit": {
     "info": 0,
     "low": 0,
@@ -15,8 +15,8 @@
   },
   "installer": {
     "path": "dist/FaceLogin3Setup-dev-unsigned.exe",
-    "sha256": "89104A97A4F67AD74D958180AB85E347394491E2A34ED9571EF9069D44AE9EBF",
-    "bytes": 7833643,
+    "sha256": "6CF80BF0F250EFA40D92887DE8874A5D9B93B576E315CAA508FFF21176215F15",
+    "bytes": 7844278,
     "signed": false
   },
   "models": [
@@ -27,11 +27,11 @@
   "provider_registered": false,
   "actual_windows_authentication_tested": false,
   "ad_tested": false,
-  "scope": "Build, native UI and real-camera preview/cancellation; current iteration does not independently retest Windows sign-in",
+  "scope": "Console redesign; builds and automated logic tests only. Visual acceptance delegated to user.",
   "worker_private_store_access": "denied and verified in SYSTEM-service smoke test",
   "worker_inference": "model loading and blank-frame inference passed under restricted token/private desktop",
-  "native_ui": "Four-page Console inspected in real WebView2; full language/DPI matrix pending",
-  "physical_camera_capture": "1280x720, three frames per diagnostic, three repeated runs plus final installed-binary check; no photographs saved",
+  "native_ui": "2026-10-27 redesign: pending user visual acceptance; no automated window inspection.",
+  "physical_camera_capture": "Historical validation on 2026-10-25; not repeated in this Console-only iteration.",
   "capture_architecture": "Trusted device-only SYSTEM capture host with privileges disabled; SID-restricted inference worker receives read-only pixels; no ONNX import in capture host",
   "user_reported_unlock": "User reported lock-screen face test passed on 2026-10-19; account type and repetition count not specified",
   "npm_audit_date": "2026-10-25"

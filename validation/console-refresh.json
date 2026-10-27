@@ -1,0 +1,20 @@
+{
+  "date": "2026-10-27",
+  "scope": "Console frontend and native host only",
+  "native_tests_passed": 32,
+  "frontend_tests_passed": 13,
+  "typescript_and_vite": "passed",
+  "msvc_release_build": "passed",
+  "visual_acceptance": "pending_user",
+  "automated_window_visual_testing": false,
+  "screenshots_taken": false,
+  "dpi_geometry_unit_tests": "passed; not a substitute for actual display acceptance",
+  "actual_dpi_display_matrix": "pending_user",
+  "enrollment_no_scroll_visual_acceptance": "pending_user",
+  "installed_console_updated": true,
+  "console_credentials_or_profiles_modified": false,
+  "broker_provider_and_vision_modified": false,
+  "actual_windows_authentication_retested": false,
+  "installer_signed": false,
+  "checklist": "docs/CONSOLE_REDESIGN_20261027.md"
+}

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "fl/console_layout.hpp"
 #include "fl/credentials.hpp"
 #include "fl/vision.hpp"
 #include "fl/capture.hpp"
@@ -198,4 +199,40 @@ TEST(ProviderCom, LoadsWithoutRegistrationAndRejectsUnsupportedScenarios)
     factory->Release();
     EXPECT_EQ(unloadFn(), S_OK);
     FreeLibrary(module);
+}
+TEST(ConsoleLayout, DefaultSizeAndFixedWindowStyle)
+{
+    auto r = fl::console::WindowBounds({0, 0, 1920, 1040}, 96, {16, 40});
+    EXPECT_EQ(r.right-r.left, 896);
+    EXPECT_EQ(r.bottom-r.top, 840);
+    EXPECT_EQ(r.left, (1920-896)/2);
+    EXPECT_EQ(fl::console::WindowStyle & (WS_THICKFRAME | WS_MAXIMIZEBOX), 0u);
+    EXPECT_NE(fl::console::WindowStyle & WS_MINIMIZEBOX, 0u);
+}
+TEST(ConsoleLayout, DpiAndConstrainedWorkAreasStayInsideMargin)
+{
+    for (UINT dpi : {96u, 120u, 144u, 192u, 240u})
+    {
+        for (RECT work : {RECT{0,0,1920,1040}, RECT{-1366,0,0,728}})
+        {
+            LONG margin = MulDiv(12, dpi, 96);
+            auto r = fl::console::WindowBounds(work, dpi, {16,40}, POINT{3000,-3000});
+            EXPECT_GE(r.left, work.left+margin);
+            EXPECT_GE(r.top, work.top+margin);
+            EXPECT_LE(r.right, work.right-margin);
+            EXPECT_LE(r.bottom, work.bottom-margin);
+            EXPECT_GT(r.right,r.left);
+            EXPECT_GT(r.bottom,r.top);
+        }
+    }
+}
+TEST(ConsoleLayout, MonitorMoveAndDegenerateWorkArea)
+{
+    auto r = fl::console::WindowBounds({-2560,-100,0,1340},144,{24,60},POINT{-2000,100});
+    EXPECT_EQ(r.left,-2000);
+    EXPECT_EQ(r.top,62); // Bottom edge is constrained to 1340 - 18 DIP-scaled margin.
+    EXPECT_EQ(r.right-r.left,1344);
+    auto tiny = fl::console::WindowBounds({10,20,11,21},0,{0,0});
+    EXPECT_EQ(tiny.left,10); EXPECT_EQ(tiny.right,11);
+    EXPECT_EQ(tiny.top,20); EXPECT_EQ(tiny.bottom,21);
 }

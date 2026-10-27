@@ -146,7 +146,7 @@
   "ui.importModel": "导入离线模型包",
   "ui.authentication": "登录与验证",
   "ui.livenessHelp": "选择真人检查方式。眨眼与反欺诈需要相应模型。",
-  "ui.coldBootHelp": "开机登录界面自动开始识别；关闭后等待手动触发。",
+  "ui.coldBootHelp": "开机或注销后的登录界面自动开始识别，每次登录入口仅一次；关闭后等待手动触发。",
   "ui.appearance": "界面",
   "ui.languageHelp": "仅影响此账户的控制台显示，立即生效。",
   "ui.followSystem": "跟随系统",
@@ -190,5 +190,11 @@
   "ui.event.auth.submissionReported": "Windows 已返回认证结果",
   "ui.event.auth.submissionUnreported": "未收到 Windows 认证结果",
   "ui.profileLimit": "已达到 10 个档案上限，请在人脸页面删除不再使用的档案后继续录入。",
-  "ui.resetChanges": "撤销修改"
+  "ui.resetChanges": "撤销修改",
+  "ui.help": "查看说明",
+  "ui.details": "详情",
+  "ui.livenessOff": "已关闭",
+  "ui.saveName": "保存名称",
+  "ui.modal.message": "详细信息",
+  "ui.autoRecognize": "自动开始识别"
 }

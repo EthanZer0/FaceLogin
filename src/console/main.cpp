@@ -1,5 +1,6 @@
 #include "fl/protocol.hpp"
 #include "fl/storage.hpp"
+#include "fl/console_layout.hpp"
 #include <wrl.h>
 #include <WebView2.h>
 #include <wincred.h>
@@ -20,6 +21,23 @@ std::thread work;
 bool closing = false;
 bool settingsOnly = false;
 std::string previewToken;
+RECT ConsoleBounds(HMONITOR target, UINT dpi, std::optional<POINT> origin = std::nullopt)
+{
+    MONITORINFO monitor{sizeof(monitor)};
+    GetMonitorInfoW(target, &monitor);
+    RECT frame{};
+    AdjustWindowRectExForDpi(&frame, fl::console::WindowStyle, FALSE, 0, dpi);
+    return fl::console::WindowBounds(monitor.rcWork, dpi, {frame.right-frame.left, frame.bottom-frame.top}, origin);
+}
+void FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr)
+{
+    RECT current{};
+    GetWindowRect(h, &current);
+    const RECT &anchor = suggested ? *suggested : current;
+    RECT bounds = ConsoleBounds(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), dpi, POINT{anchor.left, anchor.top});
+    SetWindowPos(h, nullptr, bounds.left, bounds.top, bounds.right-bounds.left, bounds.bottom-bounds.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
 fl::Json CredentialDialog()
 {
     CREDUI_INFOW info{};
@@ -227,9 +245,16 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     if (msg == WM_DPICHANGED)
     {
         auto rect = reinterpret_cast<RECT *>(l);
-        SetWindowPos(h, nullptr, rect->left, rect->top, rect->right - rect->left, rect->bottom - rect->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        FitWindow(h, LOWORD(w), rect);
         return 0;
     }
+    if (msg == WM_DISPLAYCHANGE || (msg == WM_SETTINGCHANGE && w == SPI_SETWORKAREA))
+    {
+        if (!IsIconic(h)) FitWindow(h, GetDpiForWindow(h));
+        return 0;
+    }
+    if (msg == WM_NCLBUTTONDBLCLK && w == HTCAPTION) return 0;
+    if (msg == WM_SYSCOMMAND && ((w & 0xfff0) == SC_SIZE || (w & 0xfff0) == SC_MAXIMIZE)) return 0;
     if (msg == WM_SIZE && controller)
     {
         RECT bounds;
@@ -244,11 +269,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     if (msg == WM_GETMINMAXINFO)
     {
         auto limits = reinterpret_cast<MINMAXINFO *>(l);
-        UINT dpi = GetDpiForWindow(h);
-        MONITORINFO monitor{sizeof(monitor)};
-        GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &monitor);
-        limits->ptMinTrackSize = {std::min<LONG>(MulDiv(640, dpi, 96), monitor.rcWork.right-monitor.rcWork.left),
-                                 std::min<LONG>(MulDiv(600, dpi, 96), monitor.rcWork.bottom-monitor.rcWork.top)};
+        RECT bounds = ConsoleBounds(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), GetDpiForWindow(h));
+        limits->ptMinTrackSize = limits->ptMaxTrackSize = {bounds.right-bounds.left, bounds.bottom-bounds.top};
         return 0;
     }
     if (msg == WM_CLOSE)
@@ -302,17 +324,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
     RegisterClassW(&wc);
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = GetDpiForSystem();
-    RECT initial{0, 0, MulDiv(780, dpi, 96), MulDiv(790, dpi, 96)};
-    AdjustWindowRectExForDpi(&initial, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
-    RECT area{};
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
-    int width = std::min(initial.right - initial.left, area.right - area.left - 32L);
-    int height = std::min(initial.bottom - initial.top, area.bottom - area.top - 32L);
-    window = CreateWindowExW(0, wc.lpszClassName, L"FaceLogin 3", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
-                             CW_USEDEFAULT, width, height, nullptr, nullptr, instance, nullptr);
+    UINT dpiY = dpi;
+    // Resolve the target monitor before creating the window; WM_DPICHANGED handles later moves.
+    HMODULE scaling = LoadLibraryExW(L"shcore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (scaling)
+    {
+        using MonitorDpi = HRESULT(WINAPI *)(HMONITOR, int, UINT *, UINT *);
+        auto getDpi = reinterpret_cast<MonitorDpi>(GetProcAddress(scaling, "GetDpiForMonitor"));
+        if (getDpi) getDpi(monitor, 0, &dpi, &dpiY);
+        FreeLibrary(scaling);
+    }
+    RECT initial = ConsoleBounds(monitor, dpi);
+    window = CreateWindowExW(0, wc.lpszClassName, L"FaceLogin 3", fl::console::WindowStyle, initial.left,
+                             initial.top, initial.right-initial.left, initial.bottom-initial.top,
+                             nullptr, nullptr, instance, nullptr);
     WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
-    ShowWindow(window, show);
+    ShowWindow(window, show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL);
+    FitWindow(window, GetDpiForWindow(window));
     auto data = std::filesystem::temp_directory_path() / L"FaceLogin3.WebView";
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, data.c_str(), nullptr,
@@ -344,6 +376,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                     view->get_Settings(&settings);
                     settings->put_AreDevToolsEnabled(FALSE);
                     settings->put_AreDefaultContextMenusEnabled(FALSE);
+                    settings->put_IsZoomControlEnabled(FALSE);
+                    controller->put_ZoomFactor(1.0);
+                    ComPtr<ICoreWebView2Settings5> settings5;
+                    if (SUCCEEDED(settings.As(&settings5))) settings5->put_IsPinchZoomEnabled(FALSE);
                     ComPtr<ICoreWebView2_3> v3;
                     view.As(&v3);
                     if (!v3)

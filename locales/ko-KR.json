@@ -146,7 +146,7 @@
   "ui.importModel": "오프라인 모델 팩 가져오기",
   "ui.authentication": "로그인 및 확인",
   "ui.livenessHelp": "생체 확인 방식을 선택하세요. 눈 깜박임 및 위조 방지에는 해당 모델이 필요합니다.",
-  "ui.coldBootHelp": "최초 로그인 화면에서 인식을 자동 시작합니다. 끄면 수동 시작을 기다립니다.",
+  "ui.coldBootHelp": "부팅 또는 로그아웃 후 로그인 화면에서 한 번 자동 인식합니다. 끄면 수동 시작을 기다립니다.",
   "ui.appearance": "화면",
   "ui.languageHelp": "이 계정의 콘솔에만 즉시 적용됩니다.",
   "ui.followSystem": "시스템 설정 따르기",
@@ -190,5 +190,11 @@
   "ui.event.auth.submissionReported": "Windows 인증 결과 수신됨",
   "ui.event.auth.submissionUnreported": "Windows 인증 결과를 받지 못함",
   "ui.profileLimit": "프로필은 최대 10개입니다. 얼굴 페이지에서 사용하지 않는 프로필을 삭제한 후 등록하세요.",
-  "ui.resetChanges": "변경 취소"
+  "ui.resetChanges": "변경 취소",
+  "ui.help": "설명 보기",
+  "ui.details": "상세 정보",
+  "ui.livenessOff": "꺼짐",
+  "ui.saveName": "이름 저장",
+  "ui.modal.message": "상세 정보",
+  "ui.autoRecognize": "자동 인식 시작"
 }

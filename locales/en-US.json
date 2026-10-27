@@ -146,7 +146,7 @@
   "ui.importModel": "Import offline model pack",
   "ui.authentication": "Sign-in & verification",
   "ui.livenessHelp": "Choose a liveness method. Blink and anti-spoofing require their respective models.",
-  "ui.coldBootHelp": "Start recognition on the initial sign-in screen; otherwise wait for a manual trigger.",
+  "ui.coldBootHelp": "Start recognition automatically after boot or sign-out, once per sign-in entry. When off, wait for a manual trigger.",
   "ui.appearance": "Appearance",
   "ui.languageHelp": "Applies immediately to this account’s console only.",
   "ui.followSystem": "Follow system",
@@ -190,5 +190,11 @@
   "ui.event.auth.submissionReported": "Windows authentication result received",
   "ui.event.auth.submissionUnreported": "Windows authentication result not received",
   "ui.profileLimit": "You have reached the 10-profile limit. Remove an unused profile on the Faces page to enroll another.",
-  "ui.resetChanges": "Discard changes"
+  "ui.resetChanges": "Discard changes",
+  "ui.help": "More information",
+  "ui.details": "Details",
+  "ui.livenessOff": "Off",
+  "ui.saveName": "Save name",
+  "ui.modal.message": "Details",
+  "ui.autoRecognize": "Start recognition automatically"
 }
