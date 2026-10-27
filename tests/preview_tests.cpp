@@ -42,9 +42,6 @@ TEST(AsyncPreview, StaleOrPreClickAnalysisCannotCountAsNewSample)
     EXPECT_FALSE(preview::EligibleSample(sample, 200, 3));
     sample["capturedAt"] = 199;
     EXPECT_FALSE(preview::EligibleSample(sample, 200, 3));
-    EXPECT_TRUE(preview::Fresh(100, 450));
-    EXPECT_FALSE(preview::Fresh(100, 451));
-    EXPECT_FALSE(preview::Fresh(451, 450));
 }
 TEST(AsyncPreview, CompactImageAndMetricsKeepPrivateDataOutOfConsole)
 {
@@ -67,6 +64,27 @@ TEST(AsyncPreview, CompactImageAndMetricsKeepPrivateDataOutOfConsole)
     EXPECT_EQ(preview::InferenceThreads(2), 1);
     EXPECT_EQ(preview::InferenceThreads(4), 2);
     EXPECT_EQ(preview::InferenceThreads(64), 2);
+}
+TEST(AsyncPreview, AnalysisPresentationIsPublishedWithoutWaitingForAnotherImage)
+{
+    Json visible{{"frameId", 10}, {"width", 640}, {"height", 480}, {"previewUrl", "image"}};
+    Json analysis{{"width", 640}, {"height", 480}, {"boxes", {{1, 2, 30, 40}}},
+                  {"landmarks", {{5, 6}}}, {"analysisMs", 450}, {"embedding", {1, 2, 3}}};
+    preview::AttachOverlay(visible, analysis, 9, 100, 450, 550);
+    EXPECT_EQ(visible["frameId"], 10);
+    EXPECT_EQ(visible["previewUrl"], "image");
+    EXPECT_EQ(visible["overlayFrameId"], 9);
+    EXPECT_EQ(visible["overlayAgeMs"], 450);
+    EXPECT_EQ(visible["overlayAnalysisMs"], 450);
+    EXPECT_EQ(visible["boxes"], analysis["boxes"]);
+    EXPECT_FALSE(visible.contains("embedding"));
+    preview::AttachOverlay(visible, analysis, 9, 100, 450, 900);
+    EXPECT_EQ(visible["overlayAgeMs"], 800); // Re-publication never renews capture time.
+    analysis.erase("landmarks");
+    analysis["boxes"] = Json::array();
+    preview::AttachOverlay(visible, analysis, 11, 800, 450, 900);
+    EXPECT_TRUE(visible["boxes"].empty());
+    EXPECT_TRUE(visible["landmarks"].empty());
 }
 TEST(AsyncPreview, SlowModelLoadingAndInferenceDoNotBlockPreviewDelivery)
 {

@@ -12,9 +12,9 @@ import {
   decodePreviewImage,
   previewPlaceholderKey,
   legacyJpegUrl,
-  overlayRemaining,
   previewPollDelay,
 } from "./preview-renderer";
+import { PreviewOverlay } from "./preview-overlay";
 import UiIcon from "./components/UiIcon.vue";
 import UiButton from "./components/UiButton.vue";
 import UiSelect from "./components/UiSelect.vue";
@@ -175,7 +175,28 @@ async function refreshCameraList() {
 }
 const previewError = ref("");
 const renderedFrame = ref<any>({});
-let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+const previewOverlay = new PreviewOverlay();
+const overlaySlow = ref(false);
+let overlayAnimation = 0;
+function animateOverlay() {
+  const current = renderedFrame.value;
+  renderedFrame.value = {
+    ...current,
+    ...previewOverlay.sample(
+      performance.now(),
+      current.frameId || 0,
+      current.width || 0,
+      current.height || 0,
+    ),
+  };
+  overlayAnimation = requestAnimationFrame(animateOverlay);
+}
+function resetOverlay() {
+  cancelAnimationFrame(overlayAnimation);
+  overlayAnimation = 0;
+  previewOverlay.reset();
+  overlaySlow.value = false;
+}
 let lastRenderedId = -1,
   displayFps = 0;
 let renderedCount = 0,
@@ -187,26 +208,17 @@ const previewRenderer = new LatestImageRenderer<any>(
       error.value = "";
     previewError.value = "";
     image.value = url;
-    const age = Number(metadata.overlayAgeMs ?? 10000);
-    const remaining = overlayRemaining(
-      age,
-      metadata.receivedAt,
-      performance.now(),
-    );
+    // Image decoding must not roll the independently updated analysis back.
     renderedFrame.value = {
       ...metadata,
-      boxes: remaining ? metadata.boxes : [],
-      landmarks: remaining ? metadata.landmarks : [],
+      ...previewOverlay.sample(
+        performance.now(),
+        metadata.frameId,
+        metadata.width,
+        metadata.height,
+      ),
     };
-    clearTimeout(overlayTimer);
-    if (remaining)
-      overlayTimer = setTimeout(() => {
-        renderedFrame.value = {
-          ...renderedFrame.value,
-          boxes: [],
-          landmarks: [],
-        };
-      }, remaining);
+    if (!overlayAnimation) animateOverlay();
     if (lastRenderedId !== metadata.frameId) {
       ++renderedCount;
       lastRenderedId = metadata.frameId;
@@ -219,7 +231,7 @@ const previewRenderer = new LatestImageRenderer<any>(
     if (!previewError.value) {
       image.value = "";
       renderedFrame.value = {};
-      clearTimeout(overlayTimer);
+      resetOverlay();
       previewError.value = t("camera.previewDecodeFailed");
       showError(new Error("camera.previewDecodeFailed"));
     }
@@ -229,7 +241,7 @@ function setImage(source?: string, metadata: any = {}) {
   if (!source) {
     previewRenderer.reset();
     previewError.value = "";
-    clearTimeout(overlayTimer);
+    resetOverlay();
     image.value = "";
     renderedFrame.value = {};
     renderedCount = 0;
@@ -280,7 +292,16 @@ async function poll(epoch: number) {
       const previewUrl =
         result.previewUrl ||
         (result.preview ? legacyJpegUrl(result.preview) : undefined);
-      if (previewUrl)
+      previewOverlay.update(
+        {
+          ...result,
+          overlayAgeMs:
+            (result.overlayAgeMs ?? 10000) + performance.now() - started,
+        },
+        performance.now(),
+      );
+      overlaySlow.value = previewOverlay.slow;
+      if (previewUrl && result.frameId !== lastRenderedId)
         setImage(previewUrl, {
           ...result,
           overlayAgeMs:
@@ -407,7 +428,13 @@ const statusText = computed(
     t(
       frame.value.state === "ready"
         ? "ui.captureReady"
-        : frame.value.status || "ui.positionGuidance",
+        : overlaySlow.value &&
+            frame.value.state === "preview" &&
+            ["enrollment.previewReady", "vision.noFace"].includes(
+              frame.value.status,
+            )
+          ? "ui.previewAnalysisSlow"
+          : frame.value.status || "ui.positionGuidance",
     ),
 );
 const modalTitle = computed(() =>

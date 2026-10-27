@@ -1,0 +1,30 @@
+{
+  "date": "2026-10-27",
+  "base_commit": "d1ef7d5",
+  "scope": "Bounded independent presentation of asynchronous enrollment markers",
+  "native_tests_passed": 75,
+  "frontend_tests_passed": 43,
+  "new_overlay_logic_tests": 10,
+  "native_build": "passed",
+  "typescript_and_frontend_build": "passed",
+  "packaging": "passed",
+  "native_compiler_warnings": 0,
+  "source_frame_lifetime_min_ms": 450,
+  "source_frame_lifetime_max_ms": 1200,
+  "smoothing_time_constant_ms": 45,
+  "models_bundled": [
+    "buffalo_l",
+    "antelopev2"
+  ],
+  "installer_bytes": 416055187,
+  "installer_sha256": "EAA6871CC0CF74FA50D31607934540BF7C5263BA168D696E4A64077040BC6864",
+  "installer_signature": "NotSigned",
+  "production_installer_executed": false,
+  "installed_binaries_modified": false,
+  "actual_camera_tested": false,
+  "actual_face_enrollment_tested": false,
+  "actual_windows_authentication_tested": false,
+  "existing_user_data_modified": false,
+  "visual_acceptance": "pending_user",
+  "implementation": "docs/OVERLAY_STABILITY.md"
+}

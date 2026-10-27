@@ -7,7 +7,7 @@
 #include <wincrypt.h>
 namespace fl::preview
 {
-inline constexpr uint64_t FrameIntervalMs = 40, AnalysisIntervalMs = 160, OverlayMaxAgeMs = 350;
+inline constexpr uint64_t FrameIntervalMs = 40, AnalysisIntervalMs = 160;
 template <class T> class Latest
 {
     mutable std::mutex mutex_;
@@ -63,9 +63,18 @@ inline Json PublicPerformance(const Json &value)
         }
     return out;
 }
-inline bool Fresh(uint64_t captured, uint64_t now, uint64_t age = OverlayMaxAgeMs)
+inline void AttachOverlay(Json &visible, const Json &analysis, uint64_t id, uint64_t captured,
+                          double interval, uint64_t now)
 {
-    return captured && now >= captured && now - captured <= age;
+    visible["overlayFrameId"] = id;
+    visible["overlayCapturedAt"] = captured;
+    visible["overlayAgeMs"] = captured && now >= captured ? now - captured : 10000;
+    visible["overlayIntervalMs"] = interval;
+    visible["overlayAnalysisMs"] = analysis.value("analysisMs", uint64_t(0));
+    visible["overlayWidth"] = analysis.value("width", 0);
+    visible["overlayHeight"] = analysis.value("height", 0);
+    for (auto key : {"boxes", "landmarks"})
+        visible[key] = analysis.value(key, Json::array());
 }
 inline bool EligibleSample(const Json &frame, uint64_t requested, uint64_t previous,
                            uint64_t now = GetTickCount64())

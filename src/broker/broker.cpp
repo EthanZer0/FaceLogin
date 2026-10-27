@@ -131,6 +131,7 @@ void Broker::StopEnrollment()
 void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Json config, uint64_t epoch)
 {
     uint64_t sequence = 0, lastSample = 0, analysisFrame = 0, analysisCaptured = 0, displayedFrame = 0;
+    double analysisInterval = 160;
     Json visible{{"status", "model.loading"}}, overlay = Json::object(), metrics = Json::object();
     bool analysisReady = false;
     int good = 0;
@@ -183,17 +184,6 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                         visible[key] = std::move(display[key]);
                 visible["frameId"] = displayedFrame;
                 visible["capturedAt"] = frame.value("capturedAt", uint64_t(0));
-                // A frame's capture time, not its arrival time, determines whether markers are usable.
-                visible["boxes"] = Json::array();
-                visible["landmarks"] = Json::array();
-                if (analysisFrame <= displayedFrame && preview::Fresh(analysisCaptured, now) &&
-                    overlay.value("width", 0) == visible.value("width", 0) &&
-                    overlay.value("height", 0) == visible.value("height", 0))
-                    for (auto key : {"boxes", "landmarks"})
-                        if (overlay.contains(key))
-                            visible[key] = overlay[key];
-                visible["overlayAgeMs"] =
-                    analysisCaptured && now >= analysisCaptured ? now - analysisCaptured : 10000;
                 if (frame.contains("performance"))
                     metrics = preview::PublicPerformance(frame["performance"]);
                 visible["performance"] = metrics;
@@ -203,7 +193,11 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                 analysisReady = true;
                 overlay = PreviewPresentation(frame);
                 analysisFrame = frame.value("frameId", uint64_t(0));
-                analysisCaptured = frame.value("capturedAt", uint64_t(0));
+                auto captured = frame.value("capturedAt", uint64_t(0));
+                if (analysisCaptured && captured > analysisCaptured)
+                    analysisInterval = 0.65 * analysisInterval + 0.35 * double(captured - analysisCaptured);
+                analysisCaptured = captured;
+                overlay["analysisMs"] = frame.value("analysisMs", uint64_t(0));
                 visible["status"] = overlay.value("status", "vision.noFace");
                 // Only post-click, distinct acquisition frames can advance enrollment.
                 if (preview::EligibleSample(frame, requested, lastSample))
@@ -228,6 +222,8 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                                 now + 120000,           epoch};
                             session->nonce = nonce;
                         }
+                        preview::AttachOverlay(visible, overlay, analysisFrame, analysisCaptured,
+                                               analysisInterval, now);
                         visible.update({{"state", "ready"},
                                         {"nonce", nonce},
                                         {"accepted", good},
@@ -246,6 +242,9 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
             }
             else
                 throw std::runtime_error("ipc.message");
+            // Raw display geometry is independent of preview delivery. The Console alone
+            // retains/smooths it; enrollment above only consumes the original analysis.
+            preview::AttachOverlay(visible, overlay, analysisFrame, analysisCaptured, analysisInterval, now);
             visible.update({{"state", !analysisReady ? "preparing"
                                       : requested    ? "capturing"
                                                      : "preview"},
@@ -342,14 +341,18 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         if (body.value("afterSequence", int64_t(-1)) == session->latest.value("sequence", int64_t(0)))
             return {{"sequence", session->latest.value("sequence", 0)},
                     {"state", session->latest.value("state", "")}};
-        if (!session->compactPreview && session->latest.contains("previewUrl"))
+        auto latest = session->latest;
+        auto captured = latest.value("overlayCapturedAt", uint64_t(0));
+        auto now = GetTickCount64();
+        latest["overlayAgeMs"] = captured && now >= captured ? now - captured : 10000;
+        if (!session->compactPreview && latest.contains("previewUrl"))
         {
-            auto result = session->latest;
+            auto result = latest;
             result["preview"] = preview::JpegBytes(result.at("previewUrl").get<std::string>());
             result.erase("previewUrl");
             return result;
         }
-        return session->latest;
+        return latest;
     }
     if (type == Message::Health || type == Message::Diagnostics)
     {

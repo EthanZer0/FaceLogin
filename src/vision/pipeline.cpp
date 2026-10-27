@@ -242,6 +242,10 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
     if (faces.size() != 1)
         return status("vision.multipleFaces");
     auto &d = faces[0];
+    Json previewPoints = Json::array();
+    for (const auto &p : d.points)
+        previewPoints.push_back({p.x, p.y});
+    display["landmarks"] = std::move(previewPoints);
     auto bounds = d.box & cv::Rect2f(0, 0, static_cast<float>(image.cols), static_cast<float>(image.rows));
     if (bounds.width < 80 || bounds.height < 80)
         return status("vision.tooSmall");
@@ -255,10 +259,6 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
         return status("vision.lighting");
     if (stddev[0] * stddev[0] < 25)
         return status("vision.blurry");
-    Json previewPoints = Json::array();
-    for (const auto &p : d.points)
-        previewPoints.push_back({p.x, p.y});
-    display["landmarks"] = std::move(previewPoints);
     if (!extractIdentity)
         return status("enrollment.previewReady");
     bool live = true;

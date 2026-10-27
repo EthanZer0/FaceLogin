@@ -245,5 +245,6 @@
   "ui.event.enrollment.performance": "미리보기 성능",
   "ui.previewWaiting": "미리보기 화면을 수신하고 디코딩하는 중",
   "ui.previewLoading": "카메라 화면을 불러오는 중",
-  "camera.previewDecodeFailed": "미리보기 화면을 불러올 수 없습니다. 카메라를 다시 시작하세요."
+  "camera.previewDecodeFailed": "미리보기 화면을 불러올 수 없습니다. 카메라를 다시 시작하세요.",
+  "ui.previewAnalysisSlow": "분석이 느려 지연된 표시를 숨겼습니다."
 }

@@ -245,5 +245,6 @@
   "ui.event.enrollment.performance": "Preview performance",
   "ui.previewWaiting": "Receiving and decoding preview frames",
   "ui.previewLoading": "Loading camera preview",
-  "camera.previewDecodeFailed": "Unable to display the preview. Restart the camera."
+  "camera.previewDecodeFailed": "Unable to display the preview. Restart the camera.",
+  "ui.previewAnalysisSlow": "Analysis is slow; delayed markers are hidden."
 }

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import html from "../index.html?raw";
 import {
   LatestImageRenderer,
-  overlayRemaining,
   previewPollDelay,
   legacyJpegUrl,
   decodePreviewImage,
@@ -67,10 +66,7 @@ describe("asynchronous preview", () => {
     await tick();
     expect(shown).toEqual([2]);
   });
-  it("expires markers using transport and decode age and budgets the polling interval", () => {
-    expect(overlayRemaining(100, 50, 100)).toBe(200);
-    expect(overlayRemaining(351, 50, 50)).toBe(0);
-    expect(overlayRemaining(340, 50, 80)).toBe(0);
+  it("budgets the polling interval", () => {
     expect(previewPollDelay(10, 20)).toBe(30);
     expect(previewPollDelay(10, 100)).toBe(0);
   });

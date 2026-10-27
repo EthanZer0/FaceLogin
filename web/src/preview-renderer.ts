@@ -73,9 +73,6 @@ export function previewPlaceholderKey(state: string, error: boolean) {
     return "ui.previewLoading";
   return state === "failed" ? "ui.previewFailed" : "ui.previewOff";
 }
-export function overlayRemaining(age: number, received: number, now: number) {
-  return Math.max(0, 350 - age - Math.max(0, now - received));
-}
 export function previewPollDelay(start: number, now: number) {
   return Math.max(0, 40 - (now - start));
 }

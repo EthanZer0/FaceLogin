@@ -245,5 +245,6 @@
   "ui.event.enrollment.performance": "预览性能统计",
   "ui.previewWaiting": "正在接收并解码预览画面",
   "ui.previewLoading": "正在加载摄像头画面",
-  "camera.previewDecodeFailed": "预览画面加载失败，请重新开启摄像头。"
+  "camera.previewDecodeFailed": "预览画面加载失败，请重新开启摄像头。",
+  "ui.previewAnalysisSlow": "分析速度较慢，已暂停显示延迟标记。"
 }
