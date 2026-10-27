@@ -211,5 +211,9 @@
   "provider.preparing": "Preparing face recognition…",
   "provider.ready": "Face verified. Submitting credentials…",
   "provider.submitted": "Waiting for Windows to validate sign-in…",
-  "provider.completed": "Windows sign-in validation completed"
+  "provider.completed": "Windows sign-in validation completed",
+  "provider.cancelled": "Recognition cancelled. Press any key to retry",
+  "provider.expired": "Verification expired. Press any key to retry",
+  "provider.keyboardWaiting": "Press any key to start face recognition",
+  "provider.startFailed": "Unable to start recognition. Use your password or PIN"
 }

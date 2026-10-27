@@ -321,6 +321,7 @@ class FallbackEvents final : public ICredentialProviderCredentialEvents2
 
   public:
     int strings = 0, batches = 0;
+    bool failStates = false;
     std::wstring status;
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **out) override
     {
@@ -349,7 +350,7 @@ class FallbackEvents final : public ICredentialProviderCredentialEvents2
     HRESULT STDMETHODCALLTYPE SetFieldState(ICredentialProviderCredential *, DWORD,
                                             CREDENTIAL_PROVIDER_FIELD_STATE) override
     {
-        return S_OK;
+        return failStates ? E_FAIL : S_OK;
     }
     HRESULT STDMETHODCALLTYPE SetFieldInteractiveState(ICredentialProviderCredential *, DWORD,
                                                        CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE) override
@@ -543,4 +544,57 @@ TEST_F(ProviderUiTest, RepeatedSelectionDoesNotRepublishUnchangedFields)
     EXPECT_FALSE(automatic);
 }
 
+TEST_F(ProviderUiTest, SameSessionScenarioRetainsCredentialAcrossReenumeration)
+{
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = TRUE;
+    ASSERT_EQ(credential->SetSelected(&automatic), S_OK);
+    ASSERT_EQ(provider->SetUsageScenario(CPUS_UNLOCK_WORKSTATION, 0), S_OK);
+    ICredentialProviderCredential *again = nullptr;
+    ASSERT_EQ(provider->GetCredentialAt(0, &again), S_OK);
+    EXPECT_EQ(again, credential);
+    again->Release();
+    credential->UnAdvise();
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    EXPECT_EQ(credential->SetSelected(&automatic), S_OK);
+    EXPECT_FALSE(automatic);
+}
+TEST_F(ProviderUiTest, FailedFieldCallbacksKeepNativeFallbackAndDeselectHidesFields)
+{
+    events->failStates = true;
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = FALSE;
+    credential->SetSelected(&automatic);
+    for (DWORD id = 0; id < 4; ++id)
+    {
+        CREDENTIAL_PROVIDER_FIELD_STATE state;
+        CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE interactive;
+        ASSERT_EQ(credential->GetFieldState(id, &state, &interactive), S_OK);
+        EXPECT_EQ(state, CPFS_DISPLAY_IN_SELECTED_TILE);
+    }
+    events->failStates = false;
+    credential->SetDeselected();
+    for (DWORD id = 0; id < 4; ++id)
+    {
+        CREDENTIAL_PROVIDER_FIELD_STATE state;
+        CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE interactive;
+        ASSERT_EQ(credential->GetFieldState(id, &state, &interactive), S_OK);
+        EXPECT_EQ(state, CPFS_HIDDEN);
+    }
+}
+TEST_F(ProviderUiTest, DeselectedConnectCannotStartAuthenticationOrReselectTile)
+{
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = FALSE;
+    credential->SetSelected(&automatic);
+    credential->SetDeselected();
+    IConnectableCredentialProviderCredential *connectable = nullptr;
+    ASSERT_EQ(credential->QueryInterface(IID_PPV_ARGS(&connectable)), S_OK);
+    EXPECT_EQ(connectable->Connect(nullptr), E_ABORT);
+    connectable->Release();
+    CREDENTIAL_PROVIDER_FIELD_STATE state;
+    CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE interactive;
+    ASSERT_EQ(credential->GetFieldState(2, &state, &interactive), S_OK);
+    EXPECT_EQ(state, CPFS_HIDDEN);
+}
 } // namespace

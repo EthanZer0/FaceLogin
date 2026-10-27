@@ -3,6 +3,7 @@
 #include <credentialprovider.h>
 #include <wrl/client.h>
 #include <mutex>
+#include <atomic>
 
 namespace fl::provider
 {
@@ -22,6 +23,7 @@ class StatusOverlay
     }
     bool Create(HWND owner);
     bool Update(const Presentation &presentation);
+    void Reveal();
     void Hide();
     void Destroy();
     bool Created() const
@@ -38,25 +40,28 @@ class StatusSurface
     Microsoft::WRL::ComPtr<IGlobalInterfaceTable> git_;
     DWORD cookie_ = 0;
     HWND owner_ = nullptr;
-    bool bound_ = false, selected_ = false, fallback_ = true;
+    std::atomic_bool publishing_ = false, dirty_ = false;
+    bool callbacksHealthy_ = true;
+    void PublishOnce(ICredentialProviderCredential *credential);
+    bool bound_ = false, selected_ = false;
     Presentation presentation_;
-    bool nativeValid_ = false, nativeFallback_ = false, nativeBusy_ = false;
+    SurfaceMode mode_ = SurfaceMode::NativeFallback;
+    bool nativeValid_ = false, nativeBusy_ = false;
     std::wstring nativeText_;
-    std::wstring actionText_, titleText_;
     unsigned long long binding_ = 0;
     void Publish(ICredentialProviderCredential *credential);
 
   public:
-    StatusSurface();
+    StatusSurface() = default;
     ~StatusSurface()
     {
         Unbind();
     }
-    HRESULT Bind(ICredentialProviderCredentialEvents *events, ICredentialProviderCredential *credential);
+    HRESULT Bind(ICredentialProviderCredentialEvents *events);
     void Unbind();
-    void Select(bool selected, ICredentialProviderCredential *credential);
+    void Select(bool selected);
     void Show(Presentation presentation, ICredentialProviderCredential *credential);
-    bool Fallback() const;
-    std::wstring FieldText(std::wstring_view fallback) const;
+    SurfaceMode Mode() const;
+    HWND Owner() const;
 };
 } // namespace fl::provider

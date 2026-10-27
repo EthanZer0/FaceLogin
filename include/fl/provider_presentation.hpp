@@ -24,12 +24,26 @@ enum class Tone
     Success,
     Error
 };
+enum class SurfaceMode
+{
+    Hidden,
+    OverlayOnly,
+    NativeFallback
+};
+inline SurfaceMode ResolveSurfaceMode(bool visible, bool input, bool rendered, bool callbacks)
+{
+    return !visible                         ? SurfaceMode::Hidden
+           : input && rendered && callbacks ? SurfaceMode::OverlayOnly
+                                            : SurfaceMode::NativeFallback;
+}
 struct Presentation
 {
+    uint64_t serial = 0;
     std::wstring text;
     Tone tone = Tone::Neutral;
     bool visible = false;
     bool busy = false;
+    bool overlayAllowed = false;
 };
 inline bool IsVisible(DisplayState state, bool selected, bool advised)
 {

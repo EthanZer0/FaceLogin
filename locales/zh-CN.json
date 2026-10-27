@@ -211,5 +211,9 @@
   "provider.preparing": "正在准备人脸识别…",
   "provider.ready": "人脸验证通过，正在提交凭据…",
   "provider.submitted": "正在等待 Windows 验证登录…",
-  "provider.completed": "Windows 已完成登录验证"
+  "provider.completed": "Windows 已完成登录验证",
+  "provider.cancelled": "已取消识别，按任意键重试",
+  "provider.expired": "验证结果已超时，按任意键重新识别",
+  "provider.keyboardWaiting": "按任意键开始人脸识别",
+  "provider.startFailed": "无法启动识别，请使用密码或 PIN 登录"
 }

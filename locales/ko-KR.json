@@ -211,5 +211,9 @@
   "provider.preparing": "얼굴 인식 준비 중…",
   "provider.ready": "얼굴 확인 완료. 자격 증명 제출 중…",
   "provider.submitted": "Windows 로그인 확인을 기다리는 중…",
-  "provider.completed": "Windows 로그인 확인 완료"
+  "provider.completed": "Windows 로그인 확인 완료",
+  "provider.cancelled": "인식이 취소되었습니다. 아무 키나 눌러 다시 시도",
+  "provider.expired": "인증 시간이 만료되었습니다. 아무 키나 눌러 다시 시도",
+  "provider.keyboardWaiting": "아무 키나 눌러 얼굴 인식 시작",
+  "provider.startFailed": "인식을 시작할 수 없습니다. 암호 또는 PIN을 사용하세요"
 }

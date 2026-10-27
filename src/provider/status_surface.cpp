@@ -71,6 +71,11 @@ bool StatusOverlay::Create(HWND owner)
     previous_ = {};
     return true;
 }
+void StatusOverlay::Reveal()
+{
+    if (Created())
+        ShowWindowAsync(window_, SW_SHOWNOACTIVATE);
+}
 void StatusOverlay::Hide()
 {
     if (Created())
@@ -169,19 +174,13 @@ bool StatusOverlay::Update(const Presentation &value)
                              ULW_ALPHA))
         return false;
     SetWindowPos(window_, HWND_TOPMOST, bounds.left, bounds.top, width, height,
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
+                 SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
     previous_ = value;
     previousMonitor_ = monitor.rcMonitor;
     previousDpi_ = dpi;
     return true;
 }
-StatusSurface::StatusSurface()
-    : actionText_(fl::Wide(fl::Locale("action.recognize"))),
-      titleText_(fl::Wide(fl::Locale("provider.title")))
-{
-}
-HRESULT StatusSurface::Bind(ICredentialProviderCredentialEvents *events,
-                            ICredentialProviderCredential *credential)
+HRESULT StatusSurface::Bind(ICredentialProviderCredentialEvents *events)
 {
     Unbind();
     if (!events)
@@ -199,11 +198,11 @@ HRESULT StatusSurface::Bind(ICredentialProviderCredentialEvents *events,
         cookie_ = cookie;
         owner_ = cookie ? owner : nullptr;
         bound_ = true;
-        fallback_ = true;
+        callbacksHealthy_ = true;
+        mode_ = SurfaceMode::NativeFallback;
         if (selected_ && owner_)
             overlay_.Create(owner_);
     }
-    Publish(credential);
     // Rendering and Events2 failures must not prevent native password/PIN fallback.
     return S_OK;
 }
@@ -217,7 +216,7 @@ void StatusSurface::Unbind()
         nativeValid_ = false;
         nativeText_.clear();
         bound_ = false;
-        fallback_ = true;
+        mode_ = SurfaceMode::Hidden;
         owner_ = nullptr;
         overlay_.Destroy();
         git = std::move(git_);
@@ -227,7 +226,7 @@ void StatusSurface::Unbind()
     if (git && cookie)
         git->RevokeInterfaceFromGlobal(cookie);
 }
-void StatusSurface::Select(bool selected, ICredentialProviderCredential *credential)
+void StatusSurface::Select(bool selected)
 {
     {
         std::lock_guard lock(mutex_);
@@ -237,46 +236,70 @@ void StatusSurface::Select(bool selected, ICredentialProviderCredential *credent
         if (!selected)
             overlay_.Destroy();
     }
-    Publish(credential);
 }
 void StatusSurface::Show(Presentation presentation, ICredentialProviderCredential *credential)
 {
     {
         std::lock_guard lock(mutex_);
+        if (presentation.serial < presentation_.serial)
+            return;
         presentation_ = std::move(presentation);
     }
     Publish(credential);
 }
-bool StatusSurface::Fallback() const
+SurfaceMode StatusSurface::Mode() const
 {
     std::lock_guard lock(mutex_);
-    return fallback_;
+    return mode_;
 }
-std::wstring StatusSurface::FieldText(std::wstring_view fallback) const
+HWND StatusSurface::Owner() const
 {
     std::lock_guard lock(mutex_);
-    return fallback_ ? std::wstring(fallback) : presentation_.busy ? titleText_ : actionText_;
+    return owner_;
 }
 void StatusSurface::Publish(ICredentialProviderCredential *credential)
+{
+    dirty_ = true;
+    if (publishing_.exchange(true))
+        return;
+    try
+    {
+        do
+        {
+            dirty_ = false;
+            PublishOnce(credential);
+        } while (dirty_.exchange(false));
+    }
+    catch (...)
+    {
+        publishing_ = false;
+        throw;
+    }
+    publishing_ = false;
+    if (dirty_.exchange(false))
+        Publish(credential);
+}
+void StatusSurface::PublishOnce(ICredentialProviderCredential *credential)
 {
     Presentation p;
     Microsoft::WRL::ComPtr<IGlobalInterfaceTable> git;
     DWORD cookie = 0;
     unsigned long long binding;
-    bool fallback = false;
-    std::wstring nativeText;
+    SurfaceMode mode;
     {
         std::lock_guard lock(mutex_);
         p = presentation_;
         p.visible = p.visible && selected_ && bound_;
-        const bool rendered = overlay_.Update(p);
-        if (!rendered)
+        const bool rendered = p.visible && p.overlayAllowed && callbacksHealthy_ && overlay_.Update(p);
+        mode = ResolveSurfaceMode(p.visible, p.overlayAllowed, rendered, cookie_ != 0 && callbacksHealthy_);
+        if (mode != SurfaceMode::OverlayOnly)
             overlay_.Hide();
-        fallback_ = fallback = (bound_ && !cookie_) || (p.visible && !rendered);
-        nativeText = fallback ? p.text : p.busy ? titleText_ : actionText_;
         if (!bound_)
+        {
+            mode_ = SurfaceMode::Hidden;
             return;
-        if (nativeValid_ && nativeText_ == nativeText && nativeFallback_ == fallback && nativeBusy_ == p.busy)
+        }
+        if (nativeValid_ && mode_ == mode && nativeText_ == p.text && nativeBusy_ == p.busy)
             return;
         git = git_;
         cookie = cookie_;
@@ -284,7 +307,12 @@ void StatusSurface::Publish(ICredentialProviderCredential *credential)
     }
     Microsoft::WRL::ComPtr<ICredentialProviderCredentialEvents> events;
     if (!git || !cookie || FAILED(git->GetInterfaceFromGlobal(cookie, IID_PPV_ARGS(&events))))
+    {
+        std::lock_guard lock(mutex_);
+        overlay_.Hide();
+        mode_ = SurfaceMode::NativeFallback;
         return;
+    }
     {
         std::lock_guard lock(mutex_);
         if (!bound_ || binding_ != binding)
@@ -292,25 +320,52 @@ void StatusSurface::Publish(ICredentialProviderCredential *credential)
     }
     Microsoft::WRL::ComPtr<ICredentialProviderCredentialEvents2> events2;
     events.As(&events2);
-    HRESULT grouped = events2 ? events2->BeginFieldUpdates() : E_NOINTERFACE;
-    const auto textResult = events->SetFieldString(credential, 1, nativeText.c_str());
-    const auto titleResult =
-        events->SetFieldState(credential, 0, fallback ? CPFS_DISPLAY_IN_SELECTED_TILE : CPFS_HIDDEN);
-    // Field 1 anchors the native submit button. It must remain in the selected tile.
-    const auto stateResult = events->SetFieldState(credential, 1, CPFS_DISPLAY_IN_SELECTED_TILE);
-    const auto buttonResult =
-        events->SetFieldInteractiveState(credential, 2, p.busy ? CPFIS_DISABLED : CPFIS_NONE);
-    if (SUCCEEDED(grouped))
-        events2->EndFieldUpdates();
-    if (SUCCEEDED(textResult) && SUCCEEDED(titleResult) && SUCCEEDED(stateResult) && SUCCEEDED(buttonResult))
+    auto apply = [&](SurfaceMode target) {
+        HRESULT grouped = events2 ? events2->BeginFieldUpdates() : E_NOINTERFACE;
+        bool ok = !events2 || SUCCEEDED(grouped);
+        ok = SUCCEEDED(events->SetFieldString(credential, 1, p.text.c_str())) && ok;
+        for (DWORD id = 0; id < 4; ++id)
+            ok = SUCCEEDED(events->SetFieldState(
+                     credential, id,
+                     target == SurfaceMode::NativeFallback ? CPFS_DISPLAY_IN_SELECTED_TILE : CPFS_HIDDEN)) &&
+                 ok;
+        ok = SUCCEEDED(
+                 events->SetFieldInteractiveState(credential, 2, p.busy ? CPFIS_DISABLED : CPFIS_NONE)) &&
+             ok;
+        if (SUCCEEDED(grouped))
+            ok = SUCCEEDED(events2->EndFieldUpdates()) && ok;
+        return ok;
+    };
+    bool ok = apply(mode);
+    if (!ok)
+    {
+        // Never display the overlay alongside partially hidden native controls.
+        {
+            std::lock_guard lock(mutex_);
+            overlay_.Hide();
+            callbacksHealthy_ = false;
+        }
+        mode = SurfaceMode::NativeFallback;
+        apply(mode);
+    }
     {
         std::lock_guard lock(mutex_);
         if (bound_ && binding_ == binding)
         {
-            nativeValid_ = true;
-            nativeText_ = nativeText;
-            nativeFallback_ = fallback;
+            if (presentation_.serial != p.serial)
+            {
+                overlay_.Hide();
+                dirty_ = true;
+                return;
+            }
+            mode_ = mode;
+            nativeValid_ = ok;
+            nativeText_ = p.text;
             nativeBusy_ = p.busy;
+            if (mode == SurfaceMode::OverlayOnly && ok)
+                overlay_.Reveal();
+            else
+                overlay_.Hide();
         }
     }
 }
