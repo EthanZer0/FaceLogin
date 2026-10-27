@@ -1,6 +1,7 @@
 #include "fl/protocol.hpp"
 #include "fl/storage.hpp"
 #include "fl/console_layout.hpp"
+#include "fl/console_recovery.hpp"
 #include <wrl.h>
 #include <WebView2.h>
 #include <wincred.h>
@@ -135,6 +136,8 @@ void HandleMessage(const fl::Json &request)
                                   {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0}}}});
             return;
         }
+        if (action == "recover" && !fl::console::ConfirmedRecovery(body))
+            throw std::runtime_error("ipc.denied");
         if (action == "commit" || action == "password")
         {
             auto secret = CredentialDialog();
@@ -182,6 +185,36 @@ void HandleMessage(const fl::Json &request)
         (*r)["action"] = action;
         try
         {
+            if (action == "recover")
+            {
+                // The frontend cannot supply an executable path or command arguments.
+                auto exe = fl::ExeDir() / L"FaceLoginDeploy.exe";
+                CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                SHELLEXECUTEINFOW process{sizeof(process)};
+                process.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+                process.hwnd = window;
+                process.lpVerb = L"runas";
+                process.lpFile = exe.c_str();
+                process.lpParameters = fl::console::RecoveryParameters;
+                process.nShow = SW_HIDE;
+                BOOL launched = ShellExecuteExW(&process);
+                DWORD launchError = launched ? ERROR_SUCCESS : GetLastError();
+                CoUninitialize();
+                fl::Handle handle(process.hProcess);
+                DWORD waitResult = WAIT_FAILED, exitCode = 1;
+                if (launched && handle)
+                {
+                    waitResult = WaitForSingleObject(handle.get(), 120000);
+                    if (waitResult == WAIT_OBJECT_0 && !GetExitCodeProcess(handle.get(), &exitCode))
+                        waitResult = WAIT_FAILED;
+                }
+                auto failure = fl::console::RecoveryError(launched != FALSE, launchError, waitResult, exitCode);
+                if (failure) throw std::runtime_error(failure);
+                (*r)["ok"] = true;
+                (*r)["data"] = {{"recovered", true}};
+                if (!PostMessageW(window, WM_APP + 1, 0, reinterpret_cast<LPARAM>(r))) delete r;
+                return;
+            }
             if (action == "importModel")
             {
                 CoInitializeEx(nullptr, COINIT_MULTITHREADED);

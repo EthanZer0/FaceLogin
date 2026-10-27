@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "fl/console_layout.hpp"
+#include "fl/console_recovery.hpp"
 #include "fl/credentials.hpp"
 #include "fl/vision.hpp"
 #include "fl/capture.hpp"
@@ -235,4 +236,25 @@ TEST(ConsoleLayout, MonitorMoveAndDegenerateWorkArea)
     auto tiny = fl::console::WindowBounds({10,20,11,21},0,{0,0});
     EXPECT_EQ(tiny.left,10); EXPECT_EQ(tiny.right,11);
     EXPECT_EQ(tiny.top,20); EXPECT_EQ(tiny.bottom,21);
+}
+
+TEST(ConsoleRecovery, RequiresAnExplicitBooleanConfirmation)
+{
+    EXPECT_FALSE(fl::console::ConfirmedRecovery(Json::object()));
+    EXPECT_FALSE(fl::console::ConfirmedRecovery({{"confirmed", false}}));
+    EXPECT_FALSE(fl::console::ConfirmedRecovery({{"confirmed", "true"}}));
+    EXPECT_FALSE(fl::console::ConfirmedRecovery(Json::array()));
+    EXPECT_TRUE(fl::console::ConfirmedRecovery({{"confirmed", true}}));
+}
+TEST(ConsoleRecovery, DistinguishesCancelledApprovalFromLaunchFailure)
+{
+    EXPECT_STREQ(fl::console::RecoveryError(false, ERROR_CANCELLED, WAIT_FAILED, 1), "recovery.cancelled");
+    EXPECT_STREQ(fl::console::RecoveryError(false, ERROR_FILE_NOT_FOUND, WAIT_FAILED, 1), "recovery.failed");
+}
+TEST(ConsoleRecovery, OnlySuccessfulExitReportsRecovery)
+{
+    EXPECT_STREQ(fl::console::RecoveryError(true, 0, WAIT_TIMEOUT, 0), "recovery.timeout");
+    EXPECT_STREQ(fl::console::RecoveryError(true, 0, WAIT_FAILED, 0), "recovery.failed");
+    EXPECT_STREQ(fl::console::RecoveryError(true, 0, WAIT_OBJECT_0, 1), "recovery.failed");
+    EXPECT_EQ(fl::console::RecoveryError(true, 0, WAIT_OBJECT_0, 0), nullptr);
 }

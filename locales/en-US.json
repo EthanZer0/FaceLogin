@@ -55,7 +55,7 @@
   "diagnostics.title": "Runtime status",
   "diagnostics.description": "Export version, model and runtime status without account names, SIDs, passwords, embeddings or photos.",
   "recovery.title": "Recover sign-in",
-  "recovery.description": "If FaceLogin fails, sign in using Windows password/PIN, then run this command as administrator to disable the new provider.",
+  "recovery.description": "Disable FaceLogin 3 face sign-in while keeping Windows password and PIN sign-in available.",
   "credential.prompt": "Enter your current Windows account password, not your PIN. The web UI never receives it.",
   "credential.rejected": "Windows rejected sign-in. Use password/PIN and update your saved password.",
   "credential.cancelled": "Credential prompt cancelled",
@@ -196,5 +196,13 @@
   "ui.livenessOff": "Off",
   "ui.saveName": "Save name",
   "ui.modal.message": "Details",
-  "ui.autoRecognize": "Start recognition automatically"
+  "ui.autoRecognize": "Start recognition automatically",
+  "recovery.action": "Recover sign-in",
+  "recovery.completed": "Sign-in recovered",
+  "ui.modal.recover": "Recover Windows sign-in?",
+  "recovery.confirm": "This disables the FaceLogin 3 provider and stops its service. A saved legacy configuration will be restored if available. Face profiles are retained; Windows password and PIN sign-in remain available. Administrator approval is required.",
+  "recovery.success": "FaceLogin 3 provider and service disabled. Legacy settings restored from any available backup.",
+  "recovery.cancelled": "Administrator approval cancelled. Recovery was not started.",
+  "recovery.failed": "Recovery did not complete. Sign in with your Windows password or PIN, check service status, then retry.",
+  "recovery.timeout": "Recovery may still be running. Check service status later. This window prevents another attempt to avoid duplicate operations."
 }

@@ -15,6 +15,7 @@ import UiHelp from "./components/UiHelp.vue";
 import UiDialog from "./components/UiDialog.vue";
 import { call, onSessionInvalidated } from "./bridge";
 import { translate } from "./i18n";
+import { useAutoDismiss } from "./auto-dismiss";
 import { mergeSettingsDraft, validFaceName, isErrorEvent } from "./ui-state";
 type Page = "enroll" | "faces" | "settings" | "diagnostics";
 const settingsOnly =
@@ -26,6 +27,15 @@ const page = ref<Page>(settingsOnly ? "settings" : "enroll"),
   busy = ref(false),
   error = ref(""),
   notice = ref("");
+const notification = useAutoDismiss(
+  computed(() => error.value || notice.value),
+  computed(() => !!error.value),
+  () => {
+    error.value = notice.value = "";
+  },
+);
+const recoveryDone = ref(false),
+  recoveryPending = ref(false);
 const language = ref(localStorage.getItem("facelogin.language") || "auto");
 const resolvedLanguage = computed(() =>
   language.value === "auto"
@@ -342,6 +352,8 @@ async function confirmModal() {
   if (busy.value || modalBusy.value || !modal.value || !dialogOpen.value)
     return;
   const item = modal.value;
+  if (item.kind === "recover" && (recoveryDone.value || recoveryPending.value))
+    return;
   if (item.kind === "rename" && editName.value.trim() === item.face.label)
     return;
   if (item.kind === "rename" && !validFaceName(editName.value)) {
@@ -357,6 +369,15 @@ async function confirmModal() {
       await call("rename", { id: item.face.id, label: editName.value.trim() });
     if (item.kind === "delete") await call("delete", { id: item.face.id });
     if (item.kind === "model") await call("activate", { model: model.value });
+    if (item.kind === "recover") {
+      await call("recover", { confirmed: true });
+      recoveryDone.value = true;
+      health.value = diagnostic.value = null;
+      logs.value = [];
+      notice.value = t("recovery.success");
+      completed = true;
+      return;
+    }
     if (item.kind === "discard" || item.kind === "discardCapture") {
       await stopPreview();
       if (item.kind === "discard")
@@ -370,10 +391,18 @@ async function confirmModal() {
       notice.value = t("status.saved");
     }
   } catch (reason) {
+    const failure = reason instanceof Error ? reason.message : String(reason);
+    if (
+      item.kind === "recover" &&
+      ["recovery.timeout", "ipc.timeout"].includes(failure)
+    )
+      recoveryPending.value = true;
     if (completed) showError(reason);
     else
       modalError.value = t(
-        reason instanceof Error ? reason.message : String(reason),
+        item.kind === "recover" && failure === "ipc.timeout"
+          ? "recovery.timeout"
+          : failure,
       );
   } finally {
     busy.value = modalBusy.value = false;
@@ -436,6 +465,7 @@ const removeSessionListener = onSessionInvalidated(() => {
   notice.value = t("enrollment.sessionChanged");
 });
 onBeforeUnmount(() => {
+  notification.dispose();
   removeSessionListener();
   ++generation;
   clearTimeout(timer);
@@ -445,7 +475,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <div class="instrument" :class="{ 'without-footer': page === 'enroll' }">
+  <div class="instrument">
     <header class="nameplate">
       <UiIcon name="brand" :size="32" class="brand-symbol" />
       <h1>FaceLogin <span>Console</span></h1>
@@ -488,6 +518,8 @@ onBeforeUnmount(() => {
         class="notification"
         :class="{ error: !!error }"
         :role="error ? 'alert' : 'status'"
+        @mouseenter="notification.setHovered(true)"
+        @mouseleave="notification.setHovered(false)"
       >
         <UiIcon :name="error ? 'warning' : 'check'" /><span>{{
           error || notice
@@ -1092,16 +1124,24 @@ onBeforeUnmount(() => {
                 <pre>{{ JSON.stringify(diagnostic, null, 2) }}</pre>
               </details>
               <div class="recovery-panel">
-                <h3>{{ t("recovery.title") }}</h3>
-                <p>{{ t("recovery.description") }}</p>
-                <code>FaceLoginDeploy.exe recover</code>
+                <div>
+                  <h3>{{ t("recovery.title") }}</h3>
+                  <p>{{ t("recovery.description") }}</p>
+                </div>
+                <UiButton
+                  icon="shield"
+                  :disabled="busy || recoveryDone || recoveryPending"
+                  @click="openModal('recover')"
+                  >{{
+                    t(recoveryDone ? "recovery.completed" : "recovery.action")
+                  }}</UiButton
+                >
               </div>
             </div>
           </template>
         </section>
       </Transition>
     </main>
-    <footer v-if="page !== 'enroll'">{{ t("ui.localProcessing") }}</footer>
     <UiDialog
       :open="dialogOpen"
       :busy="modalBusy"
@@ -1141,6 +1181,7 @@ onBeforeUnmount(() => {
         <p v-else-if="modal.kind === 'delete'">
           {{ t("ui.deleteHelp") }} <strong>“{{ modal.face.label }}”</strong>
         </p>
+        <p v-else-if="modal.kind === 'recover'">{{ t("recovery.confirm") }}</p>
         <p v-else-if="modal.kind === 'model'">
           {{ t("model.switchWarning") }} <strong>{{ model }}</strong>
         </p>
@@ -1169,12 +1210,17 @@ onBeforeUnmount(() => {
               t("action.cancel")
             }}</UiButton
             ><UiButton
-              :variant="modal.kind === 'delete' ? 'danger' : 'primary'"
+              :variant="
+                ['delete', 'recover'].includes(modal.kind)
+                  ? 'danger'
+                  : 'primary'
+              "
               :loading="modalBusy"
               :disabled="
-                modal.kind === 'rename' &&
-                (!validFaceName(editName) ||
-                  editName.trim() === modal.face.label)
+                (modal.kind === 'recover' && recoveryPending) ||
+                (modal.kind === 'rename' &&
+                  (!validFaceName(editName) ||
+                    editName.trim() === modal.face.label))
               "
               @click="confirmModal"
               >{{
@@ -1183,7 +1229,9 @@ onBeforeUnmount(() => {
                     ? "ui.saveName"
                     : modal.kind === "delete"
                       ? "action.delete"
-                      : "ui.confirm",
+                      : modal.kind === "recover"
+                        ? "recovery.action"
+                        : "ui.confirm",
                 )
               }}</UiButton
             ></template

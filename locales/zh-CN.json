@@ -55,7 +55,7 @@
   "diagnostics.title": "运行状态",
   "diagnostics.description": "导出版本、模型及运行状态；导出文件不含账户名称、SID、密码、人脸向量或照片。",
   "recovery.title": "恢复系统登录",
-  "recovery.description": "若 FaceLogin 出现故障，先使用 Windows 密码/PIN 登录，再以管理员身份运行以下命令停用新版登录组件。",
+  "recovery.description": "停用 FaceLogin 3 人脸登录，保留 Windows 密码和 PIN 登录。",
   "credential.prompt": "请输入当前 Windows 账户密码（不是 PIN）。密码不会传入网页界面。",
   "credential.rejected": "Windows 拒绝了登录，请使用系统密码/PIN，并更新保存的密码。",
   "credential.cancelled": "已取消密码验证",
@@ -196,5 +196,13 @@
   "ui.livenessOff": "已关闭",
   "ui.saveName": "保存名称",
   "ui.modal.message": "详细信息",
-  "ui.autoRecognize": "自动开始识别"
+  "ui.autoRecognize": "自动开始识别",
+  "recovery.action": "恢复系统登录",
+  "recovery.completed": "已恢复系统登录",
+  "ui.modal.recover": "恢复系统登录？",
+  "recovery.confirm": "这将停用 FaceLogin 3 登录组件并停止其后台服务。如有旧版配置备份，将尝试恢复。人脸档案会保留，Windows 密码和 PIN 登录不受影响。此操作需要管理员权限。",
+  "recovery.success": "已停用 FaceLogin 3 登录组件和服务，并按现有备份恢复旧版配置。",
+  "recovery.cancelled": "已取消管理员授权，未执行恢复操作。",
+  "recovery.failed": "恢复未完成。请使用 Windows 密码或 PIN 登录后检查服务状态，再重试。",
+  "recovery.timeout": "操作可能仍在进行。请稍后检查服务状态；为避免重复操作，本窗口暂不允许再次执行。"
 }

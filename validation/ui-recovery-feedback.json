@@ -1,0 +1,16 @@
+{
+  "date": "2026-10-27",
+  "scope": "All footers removed; transient notifications; native recovery button; icon and model-card refinement",
+  "native_tests_passed": 35,
+  "frontend_tests_passed": 22,
+  "typescript_and_vite": "passed",
+  "msvc_release_build": "passed",
+  "recovery_confirmation_and_error_mapping_tests": "passed",
+  "actual_recovery_executed": false,
+  "actual_uac_flow_tested": false,
+  "notification_seconds": {"success":4,"error":8,"pause_on_hover":true},
+  "visual_acceptance": "pending_user",
+  "automated_window_visual_testing": false,
+  "profiles_modified": false,
+  "installer_signed": false
+}
