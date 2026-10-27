@@ -1,0 +1,317 @@
+#include "status_surface.hpp"
+#include "fl/base.hpp"
+#include <cstdint>
+#include <vector>
+
+namespace fl::provider
+{
+namespace
+{
+BYTE Coverage(int x, int y, int width, int height, int radius)
+{
+    if ((x >= radius && x < width - radius) || (y >= radius && y < height - radius))
+        return 255;
+    const double cx = x < radius ? radius : width - radius, cy = y < radius ? radius : height - radius;
+    int count = 0;
+    for (int sy = 0; sy < 4; ++sy)
+        for (int sx = 0; sx < 4; ++sx)
+        {
+            const double dx = x + (sx + .5) / 4 - cx, dy = y + (sy + .5) / 4 - cy;
+            if (dx * dx + dy * dy <= double(radius) * radius)
+                ++count;
+        }
+    return BYTE((count * 255 + 8) / 16);
+}
+BYTE Premultiply(BYTE value, BYTE alpha)
+{
+    return BYTE((unsigned(value) * alpha + 127) / 255);
+}
+struct Canvas
+{
+    HDC screen = GetDC(nullptr), memory = nullptr;
+    HBITMAP bitmap = nullptr;
+    HFONT font = nullptr;
+    HGDIOBJ oldBitmap = nullptr, oldFont = nullptr;
+    Canvas()
+    {
+        if (screen)
+            memory = CreateCompatibleDC(screen);
+    }
+    ~Canvas()
+    {
+        if (oldBitmap)
+            SelectObject(memory, oldBitmap);
+        if (oldFont)
+            SelectObject(memory, oldFont);
+        if (bitmap)
+            DeleteObject(bitmap);
+        if (font)
+            DeleteObject(font);
+        if (memory)
+            DeleteDC(memory);
+        if (screen)
+            ReleaseDC(nullptr, screen);
+    }
+};
+} // namespace
+bool StatusOverlay::Create(HWND owner)
+{
+    if (Created())
+        return owner_ == owner;
+    if (!owner || !IsWindow(owner))
+        return false;
+    // Created only by Advise/SetSelected on the LogonUI binding thread.
+    window_ = CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT, L"STATIC",
+        L"", WS_POPUP | WS_DISABLED, 0, 0, 1, 1, owner, nullptr, nullptr, nullptr);
+    if (!window_)
+        return false;
+    owner_ = owner;
+    thread_ = GetCurrentThreadId();
+    previous_ = {};
+    return true;
+}
+void StatusOverlay::Hide()
+{
+    if (Created())
+        ShowWindowAsync(window_, SW_HIDE);
+    previous_.visible = false;
+}
+void StatusOverlay::Destroy()
+{
+    HWND old = window_;
+    window_ = nullptr;
+    owner_ = nullptr;
+    previous_ = {};
+    if (!old || !IsWindow(old))
+        return;
+    ShowWindowAsync(old, SW_HIDE);
+    if (thread_ == GetCurrentThreadId())
+        DestroyWindow(old);
+    else
+        PostMessageW(old, WM_CLOSE, 0, 0);
+    thread_ = 0;
+}
+bool StatusOverlay::Update(const Presentation &value)
+{
+    if (!Created() || !IsWindow(owner_))
+        return false;
+    if (!value.visible || value.text.empty())
+    {
+        Hide();
+        return true;
+    }
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!GetMonitorInfoW(MonitorFromWindow(owner_, MONITOR_DEFAULTTONEAREST), &monitor))
+        return false;
+    UINT dpi = GetDpiForWindow(owner_);
+    if (!dpi)
+        dpi = 96;
+    if (previous_.visible && previous_.text == value.text && previous_.tone == value.tone &&
+        previousDpi_ == dpi && EqualRect(&previousMonitor_, &monitor.rcMonitor))
+        return true;
+    Canvas canvas;
+    if (!canvas.screen || !canvas.memory)
+        return false;
+    canvas.font =
+        CreateFontW(-MulDiv(14, dpi, 72), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    if (!canvas.font)
+        return false;
+    canvas.oldFont = SelectObject(canvas.memory, canvas.font);
+    RECT measured{};
+    DrawTextW(canvas.memory, value.text.c_str(), -1, &measured, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+    RECT bounds = OverlayBounds(monitor.rcMonitor, dpi, measured.right - measured.left);
+    int width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
+    // Bound allocation even on malformed/extreme display metrics.
+    if (width <= 0 || height <= 0 || width > 8192 || height > 2048)
+        return false;
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void *pixels = nullptr;
+    canvas.bitmap = CreateDIBSection(canvas.memory, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+    if (!canvas.bitmap || !pixels)
+        return false;
+    canvas.oldBitmap = SelectObject(canvas.memory, canvas.bitmap);
+    auto *argb = static_cast<std::uint32_t *>(pixels);
+    const int radius = std::min({MulDiv(10, dpi, 96), width / 2, height / 2});
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            argb[size_t(y) * width + x] = (unsigned(Coverage(x, y, width, height, radius)) << 24) | 0x1f242c;
+    auto accent = CreateSolidBrush(Accent(value.tone));
+    if (!accent)
+        return false;
+    RECT line{MulDiv(18, dpi, 96), MulDiv(15, dpi, 96), MulDiv(22, dpi, 96), height - MulDiv(15, dpi, 96)};
+    FillRect(canvas.memory, &line, accent);
+    DeleteObject(accent);
+    SetBkMode(canvas.memory, TRANSPARENT);
+    SetTextColor(canvas.memory, RGB(248, 250, 252));
+    RECT text{MulDiv(38, dpi, 96), 0, width - MulDiv(20, dpi, 96), height};
+    DrawTextW(canvas.memory, value.text.c_str(), -1, &text,
+              DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+        {
+            auto &p = argb[size_t(y) * width + x];
+            const BYTE a = Coverage(x, y, width, height, radius);
+            p = (unsigned(a) << 24) | (unsigned(Premultiply(BYTE(p >> 16), a)) << 16) |
+                (unsigned(Premultiply(BYTE(p >> 8), a)) << 8) | Premultiply(BYTE(p), a);
+        }
+    POINT destination{bounds.left, bounds.top}, source{};
+    SIZE size{width, height};
+    BLENDFUNCTION blend{AC_SRC_OVER, 0, 226, AC_SRC_ALPHA};
+    if (!UpdateLayeredWindow(window_, canvas.screen, &destination, &size, canvas.memory, &source, 0, &blend,
+                             ULW_ALPHA))
+        return false;
+    SetWindowPos(window_, HWND_TOPMOST, bounds.left, bounds.top, width, height,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
+    previous_ = value;
+    previousMonitor_ = monitor.rcMonitor;
+    previousDpi_ = dpi;
+    return true;
+}
+StatusSurface::StatusSurface()
+    : actionText_(fl::Wide(fl::Locale("action.recognize"))),
+      titleText_(fl::Wide(fl::Locale("provider.title")))
+{
+}
+HRESULT StatusSurface::Bind(ICredentialProviderCredentialEvents *events,
+                            ICredentialProviderCredential *credential)
+{
+    Unbind();
+    if (!events)
+        return E_POINTER;
+    HWND owner = nullptr;
+    events->OnCreatingWindow(&owner);
+    Microsoft::WRL::ComPtr<IGlobalInterfaceTable> git;
+    DWORD cookie = 0;
+    if (SUCCEEDED(CoCreateInstance(CLSID_StdGlobalInterfaceTable, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&git))))
+        git->RegisterInterfaceInGlobal(events, IID_ICredentialProviderCredentialEvents, &cookie);
+    {
+        std::lock_guard lock(mutex_);
+        git_ = git;
+        cookie_ = cookie;
+        owner_ = cookie ? owner : nullptr;
+        bound_ = true;
+        fallback_ = true;
+        if (selected_ && owner_)
+            overlay_.Create(owner_);
+    }
+    Publish(credential);
+    // Rendering and Events2 failures must not prevent native password/PIN fallback.
+    return S_OK;
+}
+void StatusSurface::Unbind()
+{
+    Microsoft::WRL::ComPtr<IGlobalInterfaceTable> git;
+    DWORD cookie = 0;
+    {
+        std::lock_guard lock(mutex_);
+        ++binding_;
+        nativeValid_ = false;
+        nativeText_.clear();
+        bound_ = false;
+        fallback_ = true;
+        owner_ = nullptr;
+        overlay_.Destroy();
+        git = std::move(git_);
+        cookie = cookie_;
+        cookie_ = 0;
+    }
+    if (git && cookie)
+        git->RevokeInterfaceFromGlobal(cookie);
+}
+void StatusSurface::Select(bool selected, ICredentialProviderCredential *credential)
+{
+    {
+        std::lock_guard lock(mutex_);
+        selected_ = selected;
+        if (selected && bound_ && owner_)
+            overlay_.Create(owner_);
+        if (!selected)
+            overlay_.Destroy();
+    }
+    Publish(credential);
+}
+void StatusSurface::Show(Presentation presentation, ICredentialProviderCredential *credential)
+{
+    {
+        std::lock_guard lock(mutex_);
+        presentation_ = std::move(presentation);
+    }
+    Publish(credential);
+}
+bool StatusSurface::Fallback() const
+{
+    std::lock_guard lock(mutex_);
+    return fallback_;
+}
+std::wstring StatusSurface::FieldText(std::wstring_view fallback) const
+{
+    std::lock_guard lock(mutex_);
+    return fallback_ ? std::wstring(fallback) : presentation_.busy ? titleText_ : actionText_;
+}
+void StatusSurface::Publish(ICredentialProviderCredential *credential)
+{
+    Presentation p;
+    Microsoft::WRL::ComPtr<IGlobalInterfaceTable> git;
+    DWORD cookie = 0;
+    unsigned long long binding;
+    bool fallback = false;
+    std::wstring nativeText;
+    {
+        std::lock_guard lock(mutex_);
+        p = presentation_;
+        p.visible = p.visible && selected_ && bound_;
+        const bool rendered = overlay_.Update(p);
+        if (!rendered)
+            overlay_.Hide();
+        fallback_ = fallback = (bound_ && !cookie_) || (p.visible && !rendered);
+        nativeText = fallback ? p.text : p.busy ? titleText_ : actionText_;
+        if (!bound_)
+            return;
+        if (nativeValid_ && nativeText_ == nativeText && nativeFallback_ == fallback && nativeBusy_ == p.busy)
+            return;
+        git = git_;
+        cookie = cookie_;
+        binding = binding_;
+    }
+    Microsoft::WRL::ComPtr<ICredentialProviderCredentialEvents> events;
+    if (!git || !cookie || FAILED(git->GetInterfaceFromGlobal(cookie, IID_PPV_ARGS(&events))))
+        return;
+    {
+        std::lock_guard lock(mutex_);
+        if (!bound_ || binding_ != binding)
+            return;
+    }
+    Microsoft::WRL::ComPtr<ICredentialProviderCredentialEvents2> events2;
+    events.As(&events2);
+    HRESULT grouped = events2 ? events2->BeginFieldUpdates() : E_NOINTERFACE;
+    const auto textResult = events->SetFieldString(credential, 1, nativeText.c_str());
+    const auto titleResult =
+        events->SetFieldState(credential, 0, fallback ? CPFS_DISPLAY_IN_SELECTED_TILE : CPFS_HIDDEN);
+    // Field 1 anchors the native submit button. It must remain in the selected tile.
+    const auto stateResult = events->SetFieldState(credential, 1, CPFS_DISPLAY_IN_SELECTED_TILE);
+    const auto buttonResult =
+        events->SetFieldInteractiveState(credential, 2, p.busy ? CPFIS_DISABLED : CPFIS_NONE);
+    if (SUCCEEDED(grouped))
+        events2->EndFieldUpdates();
+    if (SUCCEEDED(textResult) && SUCCEEDED(titleResult) && SUCCEEDED(stateResult) && SUCCEEDED(buttonResult))
+    {
+        std::lock_guard lock(mutex_);
+        if (bound_ && binding_ == binding)
+        {
+            nativeValid_ = true;
+            nativeText_ = nativeText;
+            nativeFallback_ = fallback;
+            nativeBusy_ = p.busy;
+        }
+    }
+}
+} // namespace fl::provider

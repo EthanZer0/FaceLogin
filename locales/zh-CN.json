@@ -204,5 +204,12 @@
   "recovery.success": "已停用 FaceLogin 3 登录组件和服务，并按现有备份恢复旧版配置。",
   "recovery.cancelled": "已取消管理员授权，未执行恢复操作。",
   "recovery.failed": "恢复未完成。请使用 Windows 密码或 PIN 登录后检查服务状态，再重试。",
-  "recovery.timeout": "操作可能仍在进行。请稍后检查服务状态；为避免重复操作，本窗口暂不允许再次执行。"
+  "recovery.timeout": "操作可能仍在进行。请稍后检查服务状态；为避免重复操作，本窗口暂不允许再次执行。",
+  "provider.title": "人脸登录",
+  "provider.field.status": "识别状态",
+  "provider.waiting": "点击“开始识别”以使用人脸登录",
+  "provider.preparing": "正在准备人脸识别…",
+  "provider.ready": "人脸验证通过，正在提交凭据…",
+  "provider.submitted": "正在等待 Windows 验证登录…",
+  "provider.completed": "Windows 已完成登录验证"
 }

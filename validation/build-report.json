@@ -3,7 +3,7 @@
   "version": "3.0.0-development",
   "os": "Windows 11 Pro 10.0.26200",
   "compiler": "MSVC 19.44.35228.0 x64",
-  "native_tests_passed": 35,
+  "native_tests_passed": 43,
   "frontend_tests_passed": 22,
   "npm_audit": {
     "info": 0,
@@ -15,8 +15,8 @@
   },
   "installer": {
     "path": "dist/FaceLogin3Setup-dev-unsigned.exe",
-    "sha256": "F796C4FA61D16507D40BFAA1DA80EC683BBA89AE79DA70149001BD8E2A2DAFE6",
-    "bytes": 7841961,
+    "sha256": "95777D8A86D82C844CA90564EA62042E7AC0A8F3F53F14DD1057D909BFB8A6FC",
+    "bytes": 7846304,
     "signed": false
   },
   "models": [
@@ -27,10 +27,10 @@
   "provider_registered": false,
   "actual_windows_authentication_tested": false,
   "ad_tested": false,
-  "scope": "Console refinement and native recovery UI. Automated confirmation/error-mapping tests only; actual recovery and UAC flow were not run. Visual acceptance delegated to user.",
+  "scope": "Credential Provider UI alignment with original. COM fallback/state/DPI unit tests passed; actual secure-desktop display and Windows authentication were not run. Provider registration unchanged.",
   "worker_private_store_access": "denied and verified in SYSTEM-service smoke test",
   "worker_inference": "model loading and blank-frame inference passed under restricted token/private desktop",
-  "native_ui": "2026-10-27 redesign: pending user visual acceptance; no automated window inspection.",
+  "native_ui": "Provider UI: pending user secure-desktop visual acceptance. No automated lock-screen interaction.",
   "physical_camera_capture": "Historical validation on 2026-10-25; not repeated in this Console-only iteration.",
   "capture_architecture": "Trusted device-only SYSTEM capture host with privileges disabled; SID-restricted inference worker receives read-only pixels; no ONNX import in capture host",
   "user_reported_unlock": "User reported lock-screen face test passed on 2026-10-19; account type and repetition count not specified",

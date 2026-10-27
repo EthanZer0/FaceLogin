@@ -1,6 +1,8 @@
 #include "fl/credentials.hpp"
 #include "fl/protocol.hpp"
 #include "fl/storage.hpp"
+#include "status_surface.hpp"
+#include <mutex>
 #include <shlwapi.h>
 #include <wtsapi32.h>
 #include <atomic>
@@ -34,7 +36,51 @@ class Credential : public IConnectableCredentialProviderCredential
     fl::Envelope request_;
     fl::Identity identity_;
     fl::Secret password_;
-    std::wstring status_ = L"FaceLogin";
+    mutable std::mutex uiMutex_;
+    std::wstring status_ = fl::Wide(fl::Locale("provider.waiting"));
+    std::string statusKey_ = "provider.waiting";
+    fl::provider::DisplayState displayState_ = fl::provider::DisplayState::Waiting;
+    bool selected_ = false, advised_ = false;
+    fl::provider::StatusSurface surface_;
+    std::wstring StatusText() const
+    {
+        std::lock_guard lock(uiMutex_);
+        return status_;
+    }
+    void PublishUi() noexcept
+    {
+        try
+        {
+            fl::provider::Presentation value;
+            {
+                std::lock_guard lock(uiMutex_);
+                value.text = status_;
+                value.tone = fl::provider::StatusTone(displayState_, statusKey_);
+                value.visible = fl::provider::IsVisible(displayState_, selected_, advised_);
+                value.busy = displayState_ == fl::provider::DisplayState::Recognizing ||
+                             displayState_ == fl::provider::DisplayState::Ready ||
+                             displayState_ == fl::provider::DisplayState::Submitted;
+            }
+            surface_.Show(std::move(value), this);
+        }
+        catch (...)
+        {
+            surface_.Unbind();
+        }
+    }
+    void Display(fl::provider::DisplayState state, const std::string &key)
+    {
+        {
+            std::lock_guard lock(uiMutex_);
+            displayState_ = state;
+            if (statusKey_ != key)
+            {
+                statusKey_ = key;
+                status_ = fl::Wide(fl::Locale(key));
+            }
+        }
+        PublishUi();
+    }
     bool ready_ = false;
     bool automatic_ = false;
     std::function<void()> switchToPassword_;
@@ -79,6 +125,7 @@ class Credential : public IConnectableCredentialProviderCredential
     }
     ~Credential()
     {
+        surface_.Unbind();
         objects--;
     }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **out) override
@@ -105,12 +152,33 @@ class Credential : public IConnectableCredentialProviderCredential
             delete this;
         return n;
     }
-    HRESULT STDMETHODCALLTYPE Advise(ICredentialProviderCredentialEvents *) override
+    HRESULT STDMETHODCALLTYPE Advise(ICredentialProviderCredentialEvents *events) override
     {
-        return S_OK;
+        if (!events)
+            return E_POINTER;
+        try
+        {
+            {
+                std::lock_guard lock(uiMutex_);
+                advised_ = true;
+            }
+            surface_.Bind(events, this);
+            PublishUi();
+            return S_OK;
+        }
+        catch (...)
+        {
+            surface_.Unbind();
+            return S_OK;
+        }
     }
     HRESULT STDMETHODCALLTYPE UnAdvise() override
     {
+        {
+            std::lock_guard lock(uiMutex_);
+            advised_ = false;
+        }
+        surface_.Unbind();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE SetSelected(BOOL *autologon) override
@@ -118,14 +186,38 @@ class Credential : public IConnectableCredentialProviderCredential
         if (!autologon)
             return E_POINTER;
         *autologon = automatic_ ? TRUE : FALSE;
+        bool reset = false;
+        {
+            std::lock_guard lock(uiMutex_);
+            selected_ = true;
+            reset = displayState_ == fl::provider::DisplayState::Cancelled ||
+                    displayState_ == fl::provider::DisplayState::Completed;
+        }
+        if (reset)
+            Display(fl::provider::DisplayState::Waiting, "provider.waiting");
+        surface_.Select(true, this);
+        PublishUi();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE SetDeselected() override
     {
         cancelled_ = true;
+        automatic_ = false;
+        {
+            std::lock_guard lock(uiMutex_);
+            selected_ = false;
+        }
+        surface_.Select(false, this);
         ready_ = false;
         password_ = fl::Secret{};
         pipe_.reset();
+        bool preserveFailure = false;
+        {
+            std::lock_guard lock(uiMutex_);
+            preserveFailure = displayState_ == fl::provider::DisplayState::Failed;
+        }
+        if (!preserveFailure)
+            Display(fl::provider::DisplayState::Waiting, "provider.waiting");
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetFieldState(DWORD id, CREDENTIAL_PROVIDER_FIELD_STATE *state,
@@ -133,16 +225,24 @@ class Credential : public IConnectableCredentialProviderCredential
     {
         if (id >= 4 || !state || !interactive)
             return E_INVALIDARG;
-        *state = CPFS_DISPLAY_IN_SELECTED_TILE;
+        *state = id == 0 && !surface_.Fallback() ? CPFS_HIDDEN : CPFS_DISPLAY_IN_SELECTED_TILE;
         *interactive = CPFIS_NONE;
+        if (id == 2)
+        {
+            std::lock_guard lock(uiMutex_);
+            if (displayState_ == fl::provider::DisplayState::Recognizing ||
+                displayState_ == fl::provider::DisplayState::Ready ||
+                displayState_ == fl::provider::DisplayState::Submitted)
+                *interactive = CPFIS_DISABLED;
+        }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetStringValue(DWORD id, PWSTR *out) override
     {
         if (id >= 4)
             return E_INVALIDARG;
-        return Copy(id == 0   ? L"FaceLogin 3"
-                    : id == 1 ? status_
+        return Copy(id == 0   ? fl::Wide(fl::Locale("provider.title"))
+                    : id == 1 ? surface_.FieldText(StatusText())
                     : id == 2 ? fl::Wide(fl::Locale("action.recognize"))
                               : fl::Wide(fl::Locale("action.password")),
                     out);
@@ -193,11 +293,24 @@ class Credential : public IConnectableCredentialProviderCredential
     }
     HRESULT STDMETHODCALLTYPE Connect(IQueryContinueWithStatus *query) override
     {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        struct ComLifetime
+        {
+            HRESULT result;
+            ~ComLifetime()
+            {
+                if (SUCCEEDED(result))
+                    CoUninitialize();
+            }
+        } apartment{com};
         try
         {
             ready_ = false;
             automatic_ = false;
             cancelled_ = false;
+            Display(fl::provider::DisplayState::Recognizing, "provider.preparing");
+            if (query)
+                query->SetStatusMessage(StatusText().c_str());
             pipe_ = fl::Connect(fl::AuthPipe);
             request_.type = fl::Message::BeginAuthentication;
             request_.request = GetTickCount64();
@@ -218,9 +331,9 @@ class Credential : public IConnectableCredentialProviderCredential
                 auto body = fl::Body(response);
                 if (response.type == fl::Message::Progress)
                 {
-                    status_ = fl::Wide(fl::Locale(body.value("status", "vision.noFace")));
+                    Display(fl::provider::DisplayState::Recognizing, body.value("status", "vision.noFace"));
                     if (query)
-                        query->SetStatusMessage(status_.c_str());
+                        query->SetStatusMessage(StatusText().c_str());
                     fl::Envelope ack = request_;
                     ack.type = fl::Message::Progress;
                     fl::SetBody(ack, fl::Json::object());
@@ -266,21 +379,30 @@ class Credential : public IConnectableCredentialProviderCredential
                 password_ = fl::Secret(
                     std::wstring_view(reinterpret_cast<const wchar_t *>(bytes.data()), bytes.size() / 2 - 1));
                 fl::Wipe(bytes);
+                if (cancelled_)
+                    throw std::runtime_error("auth.cancelled");
                 ready_ = true;
+                Display(fl::provider::DisplayState::Ready, "provider.ready");
                 return S_OK;
             }
         }
         catch (const std::exception &e)
         {
-            status_ = fl::Wide(fl::Locale(e.what()));
+            ready_ = false;
             password_ = fl::Secret{};
             pipe_.reset();
+            const bool cancelled = cancelled_ || std::string_view(e.what()) == "auth.cancelled";
+            Display(cancelled ? fl::provider::DisplayState::Cancelled : fl::provider::DisplayState::Failed,
+                    e.what());
+            if (query)
+                query->SetStatusMessage(StatusText().c_str());
             return E_FAIL;
         }
     }
     HRESULT STDMETHODCALLTYPE Disconnect() override
     {
         cancelled_ = true;
+        Display(fl::provider::DisplayState::Cancelled, "auth.cancelled");
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetSerialization(CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE *response,
@@ -295,9 +417,14 @@ class Credential : public IConnectableCredentialProviderCredential
         *icon = CPSI_NONE;
         try
         {
-            if (!ready_)
+            if (!ready_ || cancelled_)
             {
-                Copy(status_, text);
+                if (cancelled_)
+                {
+                    ready_ = false;
+                    password_ = fl::Secret{};
+                }
+                Copy(StatusText(), text);
                 return S_OK;
             }
             fl::CredentialApis apis;
@@ -313,6 +440,7 @@ class Credential : public IConnectableCredentialProviderCredential
             serialization->ulAuthenticationPackage = packed.package;
             serialization->clsidCredentialProvider = fl::ProviderGuid;
             *response = CPGSR_RETURN_CREDENTIAL_FINISHED;
+            Display(fl::provider::DisplayState::Submitted, "provider.submitted");
             return S_OK;
         }
         catch (const std::exception &e)
@@ -320,8 +448,8 @@ class Credential : public IConnectableCredentialProviderCredential
             password_ = fl::Secret{};
             ready_ = false;
             pipe_.reset();
-            status_ = fl::Wide(fl::Locale(e.what()));
-            Copy(status_, text);
+            Display(fl::provider::DisplayState::Failed, e.what());
+            Copy(StatusText(), text);
             *icon = CPSI_ERROR;
             return S_OK;
         }
@@ -351,10 +479,11 @@ class Credential : public IConnectableCredentialProviderCredential
         pipe_.reset();
         if (result < 0)
         {
-            status_ = fl::Wide(fl::Locale("credential.rejected"));
+            Display(fl::provider::DisplayState::Failed, "credential.rejected");
             *icon = CPSI_ERROR;
-            return Copy(status_, text);
+            return Copy(StatusText(), text);
         }
+        Display(fl::provider::DisplayState::Completed, "provider.completed");
         return S_OK;
     }
 };
@@ -377,6 +506,7 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
     {
         if (credential_)
         {
+            credential_->UnAdvise();
             credential_->SetSwitch({});
             credential_->Release();
         }
@@ -413,6 +543,7 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
             return E_NOTIMPL;
         if (credential_)
         {
+            credential_->UnAdvise();
             credential_->SetSwitch({});
             credential_->Release();
         }
@@ -443,6 +574,8 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
     HRESULT STDMETHODCALLTYPE UnAdvise() override
     {
         events_.Reset();
+        if (credential_)
+            credential_->UnAdvise();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetFieldDescriptorCount(DWORD *n) override
@@ -463,7 +596,9 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
         **out = {};
         (*out)->dwFieldID = id;
         (*out)->cpft = fields[id];
-        HRESULT hr = Copy(L"FaceLogin", &(*out)->pszLabel);
+        const char *labelKeys[] = {"provider.title", "provider.field.status", "action.recognize",
+                                   "action.password"};
+        HRESULT hr = Copy(fl::Wide(fl::Locale(labelKeys[id])), &(*out)->pszLabel);
         if (FAILED(hr))
         {
             CoTaskMemFree(*out);

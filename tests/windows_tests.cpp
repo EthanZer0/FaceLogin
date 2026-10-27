@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
+#include <atomic>
 #include "fl/console_layout.hpp"
 #include "fl/console_recovery.hpp"
+#include "fl/provider_presentation.hpp"
 #include "fl/credentials.hpp"
 #include "fl/vision.hpp"
 #include "fl/capture.hpp"
@@ -29,8 +31,8 @@ TEST(CaptureTransport, InferenceMappingCannotBeOpenedForWriting)
     HANDLE readOnly = nullptr;
     ASSERT_TRUE(DuplicateHandle(GetCurrentProcess(), mapping.get(), GetCurrentProcess(), &readOnly,
                                 FILE_MAP_READ, FALSE, 0));
-    CapturedFrames frames({{"capturePipe", uintptr_t(0)},
-                           {"captureFrame", reinterpret_cast<uintptr_t>(readOnly)}});
+    CapturedFrames frames(
+        {{"capturePipe", uintptr_t(0)}, {"captureFrame", reinterpret_cast<uintptr_t>(readOnly)}});
     EXPECT_TRUE(frames.ReadOnly());
 }
 std::wstring PackedString(const PackedCredential &p, const UNICODE_STRING &s)
@@ -204,9 +206,9 @@ TEST(ProviderCom, LoadsWithoutRegistrationAndRejectsUnsupportedScenarios)
 TEST(ConsoleLayout, DefaultSizeAndFixedWindowStyle)
 {
     auto r = fl::console::WindowBounds({0, 0, 1920, 1040}, 96, {16, 40});
-    EXPECT_EQ(r.right-r.left, 896);
-    EXPECT_EQ(r.bottom-r.top, 840);
-    EXPECT_EQ(r.left, (1920-896)/2);
+    EXPECT_EQ(r.right - r.left, 896);
+    EXPECT_EQ(r.bottom - r.top, 840);
+    EXPECT_EQ(r.left, (1920 - 896) / 2);
     EXPECT_EQ(fl::console::WindowStyle & (WS_THICKFRAME | WS_MAXIMIZEBOX), 0u);
     EXPECT_NE(fl::console::WindowStyle & WS_MINIMIZEBOX, 0u);
 }
@@ -214,28 +216,30 @@ TEST(ConsoleLayout, DpiAndConstrainedWorkAreasStayInsideMargin)
 {
     for (UINT dpi : {96u, 120u, 144u, 192u, 240u})
     {
-        for (RECT work : {RECT{0,0,1920,1040}, RECT{-1366,0,0,728}})
+        for (RECT work : {RECT{0, 0, 1920, 1040}, RECT{-1366, 0, 0, 728}})
         {
             LONG margin = MulDiv(12, dpi, 96);
-            auto r = fl::console::WindowBounds(work, dpi, {16,40}, POINT{3000,-3000});
-            EXPECT_GE(r.left, work.left+margin);
-            EXPECT_GE(r.top, work.top+margin);
-            EXPECT_LE(r.right, work.right-margin);
-            EXPECT_LE(r.bottom, work.bottom-margin);
-            EXPECT_GT(r.right,r.left);
-            EXPECT_GT(r.bottom,r.top);
+            auto r = fl::console::WindowBounds(work, dpi, {16, 40}, POINT{3000, -3000});
+            EXPECT_GE(r.left, work.left + margin);
+            EXPECT_GE(r.top, work.top + margin);
+            EXPECT_LE(r.right, work.right - margin);
+            EXPECT_LE(r.bottom, work.bottom - margin);
+            EXPECT_GT(r.right, r.left);
+            EXPECT_GT(r.bottom, r.top);
         }
     }
 }
 TEST(ConsoleLayout, MonitorMoveAndDegenerateWorkArea)
 {
-    auto r = fl::console::WindowBounds({-2560,-100,0,1340},144,{24,60},POINT{-2000,100});
-    EXPECT_EQ(r.left,-2000);
-    EXPECT_EQ(r.top,62); // Bottom edge is constrained to 1340 - 18 DIP-scaled margin.
-    EXPECT_EQ(r.right-r.left,1344);
-    auto tiny = fl::console::WindowBounds({10,20,11,21},0,{0,0});
-    EXPECT_EQ(tiny.left,10); EXPECT_EQ(tiny.right,11);
-    EXPECT_EQ(tiny.top,20); EXPECT_EQ(tiny.bottom,21);
+    auto r = fl::console::WindowBounds({-2560, -100, 0, 1340}, 144, {24, 60}, POINT{-2000, 100});
+    EXPECT_EQ(r.left, -2000);
+    EXPECT_EQ(r.top, 62); // Bottom edge is constrained to 1340 - 18 DIP-scaled margin.
+    EXPECT_EQ(r.right - r.left, 1344);
+    auto tiny = fl::console::WindowBounds({10, 20, 11, 21}, 0, {0, 0});
+    EXPECT_EQ(tiny.left, 10);
+    EXPECT_EQ(tiny.right, 11);
+    EXPECT_EQ(tiny.top, 20);
+    EXPECT_EQ(tiny.bottom, 21);
 }
 
 TEST(ConsoleRecovery, RequiresAnExplicitBooleanConfirmation)
@@ -258,3 +262,285 @@ TEST(ConsoleRecovery, OnlySuccessfulExitReportsRecovery)
     EXPECT_STREQ(fl::console::RecoveryError(true, 0, WAIT_OBJECT_0, 1), "recovery.failed");
     EXPECT_EQ(fl::console::RecoveryError(true, 0, WAIT_OBJECT_0, 0), nullptr);
 }
+
+TEST(ProviderPresentation, MapsRecognitionGuidanceAndTerminalColors)
+{
+    using namespace fl::provider;
+    EXPECT_EQ(StatusTone(DisplayState::Recognizing, "model.loading"), Tone::Progress);
+    for (const char *key : {"vision.noFace", "vision.noMatch", "vision.tooSmall", "vision.lighting",
+                            "vision.blurry", "vision.multipleFaces", "liveness.waiting"})
+        EXPECT_EQ(StatusTone(DisplayState::Recognizing, key), Tone::Guidance);
+    EXPECT_EQ(StatusTone(DisplayState::Failed, "vision.noMatch"), Tone::Error);
+    EXPECT_EQ(StatusTone(DisplayState::Ready, "provider.ready"), Tone::Success);
+    EXPECT_EQ(StatusTone(DisplayState::Waiting, "provider.waiting"), Tone::Neutral);
+    EXPECT_EQ(Accent(Tone::Error), RGB(225, 93, 93));
+}
+TEST(ProviderPresentation, HidesOutsideActiveTileAndAfterCredentialHandoff)
+{
+    using namespace fl::provider;
+    EXPECT_TRUE(IsVisible(DisplayState::Waiting, true, true));
+    EXPECT_TRUE(IsVisible(DisplayState::Failed, true, true));
+    EXPECT_FALSE(IsVisible(DisplayState::Recognizing, false, true));
+    EXPECT_FALSE(IsVisible(DisplayState::Ready, true, false));
+    for (auto state : {DisplayState::Cancelled, DisplayState::Submitted, DisplayState::Completed})
+        EXPECT_FALSE(IsVisible(state, true, true));
+}
+TEST(ProviderPresentation, ScalesAndCentersOnNegativeCoordinateMonitors)
+{
+    using namespace fl::provider;
+    RECT screen{-2560, -1440, 0, 0};
+    for (UINT dpi : {96u, 120u, 144u, 192u, 240u})
+    {
+        auto r = OverlayBounds(screen, dpi, 0);
+        EXPECT_EQ(r.right - r.left, MulDiv(260, dpi, 96));
+        EXPECT_EQ(r.bottom - r.top, MulDiv(52, dpi, 96));
+        EXPECT_LE(std::abs((r.left + r.right) - (screen.left + screen.right)), 1);
+        EXPECT_LE(std::abs((r.top + r.bottom) - (screen.top + screen.bottom)), 1);
+    }
+}
+TEST(ProviderPresentation, BoundsLongMessagesOnSmallDisplays)
+{
+    using namespace fl::provider;
+    auto r = OverlayBounds({0, 0, 640, 360}, 240, 4000);
+    EXPECT_GE(r.left, 0);
+    EXPECT_LE(r.right, 640);
+    EXPECT_LE(r.bottom, 360);
+    EXPECT_EQ(r.right - r.left, 520);
+    auto tiny = OverlayBounds({10, 20, 11, 21}, 0, 0);
+    EXPECT_EQ(tiny.left, 10);
+    EXPECT_EQ(tiny.right, 11);
+    EXPECT_EQ(tiny.top, 20);
+    EXPECT_EQ(tiny.bottom, 21);
+}
+
+namespace
+{
+class FallbackEvents final : public ICredentialProviderCredentialEvents2
+{
+    std::atomic<ULONG> refs_{1};
+
+  public:
+    int strings = 0, batches = 0;
+    std::wstring status;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **out) override
+    {
+        if (!out)
+            return E_POINTER;
+        *out = nullptr;
+        if (id == IID_IUnknown || id == IID_ICredentialProviderCredentialEvents ||
+            id == IID_ICredentialProviderCredentialEvents2)
+            *out = static_cast<ICredentialProviderCredentialEvents2 *>(this);
+        if (!*out)
+            return E_NOINTERFACE;
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override
+    {
+        return ++refs_;
+    }
+    ULONG STDMETHODCALLTYPE Release() override
+    {
+        auto n = --refs_;
+        if (!n)
+            delete this;
+        return n;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldState(ICredentialProviderCredential *, DWORD,
+                                            CREDENTIAL_PROVIDER_FIELD_STATE) override
+    {
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldInteractiveState(ICredentialProviderCredential *, DWORD,
+                                                       CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE) override
+    {
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldString(ICredentialProviderCredential *, DWORD id, LPCWSTR text) override
+    {
+        ++strings;
+        if (id == 1)
+            status = text;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldCheckbox(ICredentialProviderCredential *, DWORD, BOOL, LPCWSTR) override
+    {
+        return E_NOTIMPL;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldBitmap(ICredentialProviderCredential *, DWORD, HBITMAP) override
+    {
+        return E_NOTIMPL;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldComboBoxSelectedItem(ICredentialProviderCredential *, DWORD,
+                                                           DWORD) override
+    {
+        return E_NOTIMPL;
+    }
+    HRESULT STDMETHODCALLTYPE DeleteFieldComboBoxItem(ICredentialProviderCredential *, DWORD, DWORD) override
+    {
+        return E_NOTIMPL;
+    }
+    HRESULT STDMETHODCALLTYPE AppendFieldComboBoxItem(ICredentialProviderCredential *, DWORD,
+                                                      LPCWSTR) override
+    {
+        return E_NOTIMPL;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldSubmitButton(ICredentialProviderCredential *, DWORD, DWORD) override
+    {
+        return E_NOTIMPL;
+    }
+    HRESULT STDMETHODCALLTYPE OnCreatingWindow(HWND *owner) override
+    {
+        *owner = nullptr;
+        return E_FAIL;
+    }
+    HRESULT STDMETHODCALLTYPE BeginFieldUpdates() override
+    {
+        ++batches;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE EndFieldUpdates() override
+    {
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFieldOptions(ICredentialProviderCredential *, DWORD,
+                                              CREDENTIAL_PROVIDER_CREDENTIAL_FIELD_OPTIONS) override
+    {
+        return S_OK;
+    }
+};
+class ProviderUiTest : public ::testing::Test
+{
+  protected:
+    HRESULT com = E_FAIL;
+    HMODULE module = nullptr;
+    IClassFactory *factory = nullptr;
+    ICredentialProvider *provider = nullptr;
+    ICredentialProviderCredential *credential = nullptr;
+    FallbackEvents *events = nullptr;
+    void SetUp() override
+    {
+        com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        module = LoadLibraryW((ExeDir() / L"FaceLoginCredentialProvider.dll").c_str());
+        ASSERT_NE(module, nullptr);
+        auto create = reinterpret_cast<HRESULT(WINAPI *)(REFCLSID, REFIID, void **)>(
+            GetProcAddress(module, "DllGetClassObject"));
+        ASSERT_NE(create, nullptr);
+        ASSERT_EQ(create(ProviderGuid, IID_IClassFactory, reinterpret_cast<void **>(&factory)), S_OK);
+        ASSERT_EQ(
+            factory->CreateInstance(nullptr, IID_ICredentialProvider, reinterpret_cast<void **>(&provider)),
+            S_OK);
+        ASSERT_EQ(provider->SetUsageScenario(CPUS_UNLOCK_WORKSTATION, 0), S_OK);
+        ASSERT_EQ(provider->GetCredentialAt(0, &credential), S_OK);
+        events = new FallbackEvents;
+    }
+    void TearDown() override
+    {
+        if (credential)
+        {
+            credential->UnAdvise();
+            credential->Release();
+        }
+        if (provider)
+            provider->Release();
+        if (factory)
+            factory->Release();
+        if (events)
+            EXPECT_EQ(events->Release(), 0u);
+        if (module)
+        {
+            auto unload = reinterpret_cast<HRESULT(WINAPI *)()>(GetProcAddress(module, "DllCanUnloadNow"));
+            EXPECT_EQ(unload(), S_OK);
+            FreeLibrary(module);
+        }
+        if (SUCCEEDED(com))
+            CoUninitialize();
+    }
+};
+TEST_F(ProviderUiTest, MissingOverlayOwnerKeepsNativeFieldsAndManualActions)
+{
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = TRUE;
+    ASSERT_EQ(credential->SetSelected(&automatic), S_OK);
+    EXPECT_FALSE(automatic);
+    EXPECT_GT(events->strings, 0);
+    EXPECT_GT(events->batches, 0);
+    CREDENTIAL_PROVIDER_FIELD_STATE state;
+    CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE interactive;
+    EXPECT_EQ(credential->GetFieldState(0, &state, &interactive), S_OK);
+    EXPECT_EQ(state, CPFS_DISPLAY_IN_SELECTED_TILE);
+    EXPECT_EQ(credential->GetFieldState(1, &state, &interactive), S_OK);
+    EXPECT_EQ(state, CPFS_DISPLAY_IN_SELECTED_TILE);
+    EXPECT_EQ(credential->GetFieldState(2, &state, &interactive), S_OK);
+    EXPECT_EQ(interactive, CPFIS_NONE);
+    PWSTR status = nullptr;
+    ASSERT_EQ(credential->GetStringValue(1, &status), S_OK);
+    EXPECT_NE(std::wstring(status), L"provider.waiting");
+    EXPECT_FALSE(std::wstring(status).empty());
+    CoTaskMemFree(status);
+    DWORD adjacent = 0;
+    EXPECT_EQ(credential->GetSubmitButtonValue(2, &adjacent), S_OK);
+    EXPECT_EQ(adjacent, 1u);
+    EXPECT_EQ(credential->GetFieldState(3, &state, &interactive), S_OK);
+    EXPECT_EQ(state, CPFS_DISPLAY_IN_SELECTED_TILE);
+}
+TEST_F(ProviderUiTest, UnadviseRevokesCallbacksAndReselectionDoesNotAutostart)
+{
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = TRUE;
+    credential->SetSelected(&automatic);
+    credential->UnAdvise();
+    int before = events->strings;
+    credential->SetSelected(&automatic);
+    EXPECT_FALSE(automatic);
+    EXPECT_EQ(events->strings, before);
+    credential->SetDeselected();
+    EXPECT_EQ(credential->Advise(events), S_OK);
+    EXPECT_EQ(credential->SetSelected(&automatic), S_OK);
+    EXPECT_FALSE(automatic);
+    EXPECT_EQ(credential->CommandLinkClicked(3), S_OK);
+}
+TEST_F(ProviderUiTest, WindowsRejectionStaysVisibleWithoutAutomaticResubmission)
+{
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = FALSE;
+    credential->SetSelected(&automatic);
+    PWSTR message = nullptr;
+    CREDENTIAL_PROVIDER_STATUS_ICON icon = CPSI_NONE;
+    EXPECT_EQ(credential->ReportResult(static_cast<NTSTATUS>(0xc000006d), 0, &message, &icon), S_OK);
+    EXPECT_EQ(icon, CPSI_ERROR);
+    ASSERT_NE(message, nullptr);
+    std::wstring rejected = message;
+    CoTaskMemFree(message);
+    EXPECT_EQ(credential->SetSelected(&automatic), S_OK);
+    EXPECT_FALSE(automatic);
+    PWSTR current = nullptr;
+    ASSERT_EQ(credential->GetStringValue(1, &current), S_OK);
+    EXPECT_EQ(std::wstring(current), rejected);
+    CoTaskMemFree(current);
+    CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE response;
+    CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION serialization{};
+    message = nullptr;
+    EXPECT_EQ(credential->GetSerialization(&response, &serialization, &message, &icon), S_OK);
+    EXPECT_EQ(response, CPGSR_NO_CREDENTIAL_NOT_FINISHED);
+    EXPECT_EQ(serialization.rgbSerialization, nullptr);
+    CoTaskMemFree(message);
+    CREDENTIAL_PROVIDER_FIELD_STATE state;
+    CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE interactive;
+    EXPECT_EQ(credential->GetFieldState(2, &state, &interactive), S_OK);
+    EXPECT_EQ(interactive, CPFIS_NONE);
+}
+
+TEST_F(ProviderUiTest, RepeatedSelectionDoesNotRepublishUnchangedFields)
+{
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = FALSE;
+    credential->SetSelected(&automatic);
+    const int before = events->strings;
+    credential->SetSelected(&automatic);
+    credential->SetSelected(&automatic);
+    EXPECT_EQ(events->strings, before);
+    EXPECT_FALSE(automatic);
+}
+
+} // namespace

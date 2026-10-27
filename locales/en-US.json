@@ -204,5 +204,12 @@
   "recovery.success": "FaceLogin 3 provider and service disabled. Legacy settings restored from any available backup.",
   "recovery.cancelled": "Administrator approval cancelled. Recovery was not started.",
   "recovery.failed": "Recovery did not complete. Sign in with your Windows password or PIN, check service status, then retry.",
-  "recovery.timeout": "Recovery may still be running. Check service status later. This window prevents another attempt to avoid duplicate operations."
+  "recovery.timeout": "Recovery may still be running. Check service status later. This window prevents another attempt to avoid duplicate operations.",
+  "provider.title": "Face sign-in",
+  "provider.field.status": "Recognition status",
+  "provider.waiting": "Select Start recognition to sign in with your face",
+  "provider.preparing": "Preparing face recognition…",
+  "provider.ready": "Face verified. Submitting credentials…",
+  "provider.submitted": "Waiting for Windows to validate sign-in…",
+  "provider.completed": "Windows sign-in validation completed"
 }

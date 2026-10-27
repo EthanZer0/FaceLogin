@@ -1,0 +1,20 @@
+{
+  "date": "2026-10-27",
+  "original_commit": "826abbd",
+  "scope": "Credential Provider presentation aligned with original central status overlay",
+  "native_tests_passed": 43,
+  "frontend_tests_passed": 22,
+  "actual_secure_desktop_tested": false,
+  "actual_windows_authentication_tested": false,
+  "visual_acceptance": "pending_user",
+  "overlay_rendering_on_secure_desktop": "not_run",
+  "native_owner_failure_fallback_test": "passed",
+  "manual_trigger": "existing submit action retained; no global key polling",
+  "provider_registered": false,
+  "provider_registered_by_this_iteration": false,
+  "provider_file_installed": true,
+  "provider_sha256": "12D0A46D012F270C3D3F3EC410F49845AEF96FF0621EE3D40F6292957E7CCD16",
+  "backup": "C:\\ProgramData\\FaceLogin3\\backups\\provider-ui-20261027-116ea3b9f53c4e3bb6c9fa2f18ed06fc",
+  "installer_signed": false,
+  "comparison": "docs/PROVIDER_UI_ALIGNMENT.md"
+}
