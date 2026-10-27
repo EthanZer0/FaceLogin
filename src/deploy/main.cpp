@@ -455,14 +455,43 @@ int wmain(int argc, wchar_t **argv)
             std::cout << fl::console::DeploymentStatus().dump() << '\n';
             return 0;
         }
+        if (command == L"verify-bundled-models")
+        {
+            auto root = argc == 3 ? std::filesystem::path(argv[2]) : fl::ExeDir() / L"bundled-models";
+            if (argc > 3)
+                return 2;
+            std::cout << fl::VerifyBundledModels(root).dump() << '\n';
+            return 0;
+        }
         Admin();
         DeploymentLock operation;
         ServiceHandle manager(
             OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE));
+        if (command == L"prepare-upgrade" || command == L"resume-service")
+        {
+            SC_HANDLE raw = OpenServiceW(manager.value, fl::ServiceName, SERVICE_QUERY_STATUS);
+            if (!raw)
+            {
+                if (GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST)
+                    return 0;
+                throw std::runtime_error("deploy.openService");
+            }
+            ServiceHandle service(raw);
+            SERVICE_STATUS status{};
+            fl::Check(QueryServiceStatus(raw, &status), "deploy.serviceStatus");
+            if (command == L"resume-service")
+            {
+                Start(manager.value, fl::ServiceName);
+                return 0;
+            }
+            bool wasRunning = status.dwCurrentState != SERVICE_STOPPED;
+            Stop(manager.value, fl::ServiceName);
+            return wasRunning ? 10 : 0;
+        }
         if (command == L"install")
         {
             InstallService(manager.value);
-            std::cout << "Service installed. Import a model, then run enable.\n";
+            std::cout << "Service installed. Use Console to enroll and enable face login.\n";
             return 0;
         }
         if (command == L"import-model")

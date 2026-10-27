@@ -1,4 +1,44 @@
 {
-  "buffalo_l":{"url":"https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip","sha256":"80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f","detector":"det_10g.onnx","recognizer":"w600k_r50.onnx","landmark":"2d106det.onnx"},
-  "antelopev2":{"url":"https://github.com/deepinsight/insightface/releases/download/model-zoo/antelopev2.zip","sha256":"8e182f14fc6e80b3bfa375b33eb6cff7ee05d8ef7633e738d1c89021dcf0c5c5","detector":"scrfd_10g_bnkps.onnx","recognizer":"glintr100.onnx","landmark":"2d106det.onnx"}
+  "buffalo_l": {
+    "url": "https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip",
+    "sha256": "80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f",
+    "detector": "det_10g.onnx",
+    "recognizer": "w600k_r50.onnx",
+    "landmark": "2d106det.onnx",
+    "files": {
+      "detector": {
+        "name": "det_10g.onnx",
+        "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91"
+      },
+      "recognizer": {
+        "name": "w600k_r50.onnx",
+        "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"
+      },
+      "landmark": {
+        "name": "2d106det.onnx",
+        "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf"
+      }
+    }
+  },
+  "antelopev2": {
+    "url": "https://github.com/deepinsight/insightface/releases/download/model-zoo/antelopev2.zip",
+    "sha256": "8e182f14fc6e80b3bfa375b33eb6cff7ee05d8ef7633e738d1c89021dcf0c5c5",
+    "detector": "scrfd_10g_bnkps.onnx",
+    "recognizer": "glintr100.onnx",
+    "landmark": "2d106det.onnx",
+    "files": {
+      "detector": {
+        "name": "scrfd_10g_bnkps.onnx",
+        "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91"
+      },
+      "recognizer": {
+        "name": "glintr100.onnx",
+        "sha256": "4ab1d6435d639628a6f3e5008dd4f929edf4c4124b1a7169e1048f9fef534cdf"
+      },
+      "landmark": {
+        "name": "2d106det.onnx",
+        "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf"
+      }
+    }
+  }
 }

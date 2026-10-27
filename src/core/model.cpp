@@ -4,6 +4,31 @@
 #include <iomanip>
 namespace fl
 {
+std::filesystem::path ModelDirectory(const std::string &id, const std::filesystem::path &importedRoot,
+                                     const std::filesystem::path &bundledRoot)
+{
+    if (id != "buffalo_l" && id != "antelopev2")
+        throw std::runtime_error("model.unsupported");
+    auto imported = importedRoot / id;
+    // A corrupt user-imported pack must report its error rather than silently changing weights.
+    return std::filesystem::exists(imported) ? imported : bundledRoot / id;
+}
+std::filesystem::path ModelDirectory(const std::string &id)
+{
+    return ModelDirectory(id, DataDir() / "models", ExeDir() / "bundled-models");
+}
+Json VerifyBundledModels(const std::filesystem::path &root)
+{
+    Json models = Json::array();
+    for (auto id : {"buffalo_l", "antelopev2"})
+    {
+        auto manifest = ModelManifest::Load(root / id);
+        if (manifest.id != id || manifest.landmark.empty() || manifest.document.at("files").size() != 3)
+            throw std::runtime_error("model.incomplete");
+        models.push_back({{"id", id}, {"compatibility", manifest.compatibility}});
+    }
+    return {{"default", "buffalo_l"}, {"models", models}};
+}
 std::string Sha256(const std::filesystem::path &p)
 {
     BCRYPT_ALG_HANDLE alg = nullptr;

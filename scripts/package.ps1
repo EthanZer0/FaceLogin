@@ -1,9 +1,12 @@
-param([switch]$Release,[string]$Compiler='',[string]$CertificateThumbprint='')
+param([switch]$Release,[string]$Compiler='',[string]$CertificateThumbprint='',[switch]$AcceptModelTerms)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $bin=Join-Path $projectRoot 'out/build/bin/Release'
 $dist=Join-Path $projectRoot 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
+& (Join-Path $PSScriptRoot 'prepare-bundled-models.ps1') -AcceptModelTerms:$AcceptModelTerms
+& (Join-Path $bin 'FaceLoginDeploy.exe') verify-bundled-models (Join-Path $projectRoot '.deps/bundled-models')
+if($LASTEXITCODE -ne 0){throw 'Bundled model verification failed'}
 if ($Release) {
     $acceptance=Get-Content (Join-Path $projectRoot 'validation/acceptance.json') -Raw | ConvertFrom-Json
     if (@($acceptance.PSObject.Properties | Where-Object { $_.Value -ne 'passed' }).Count) { throw 'Release blocked: acceptance matrix is incomplete' }
@@ -25,6 +28,7 @@ $noticeSources=@{
     'webview-LICENSE.txt'='.deps/packages/webview/LICENSE.txt';
     'webview-NOTICE.txt'='.deps/packages/webview/NOTICE.txt'
     'vue-LICENSE.txt'='web/node_modules/vue/LICENSE'
+    'InsightFace-MODEL-TERMS.txt'='models/MODEL_TERMS.txt'
 }
 foreach($name in $noticeSources.Keys){$source=Join-Path $projectRoot $noticeSources[$name];if(-not(Test-Path -LiteralPath $source)){throw "Missing notice: $source"};Copy-Item -LiteralPath $source -Destination (Join-Path $notices $name)}
 Get-ChildItem (Join-Path $projectRoot 'out/build/_deps/opencv-src/3rdparty') -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)' } | ForEach-Object {
@@ -34,7 +38,7 @@ Get-ChildItem (Join-Path $projectRoot 'out/build/_deps/opencv-src/3rdparty') -Re
     Copy-Item -LiteralPath $_.FullName -Destination $destination
 }
 Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Extension -in @('.exe','.dll') } | ForEach-Object { [ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash;signature=(Get-AuthenticodeSignature -LiteralPath $_.FullName).Status.ToString()} } | ConvertTo-Json | Set-Content (Join-Path $dist 'binaries.json') -Encoding utf8
-Copy-Item -LiteralPath (Join-Path $projectRoot 'dependencies.lock.json'),(Join-Path $projectRoot 'web/package-lock.json') -Destination $notices
+Copy-Item -LiteralPath (Join-Path $projectRoot 'dependencies.lock.json'),(Join-Path $projectRoot 'web/package-lock.json'),(Join-Path $projectRoot 'models/catalog.json'),(Join-Path $dist 'models.json') -Destination $notices
 if(-not $Compiler){$Compiler=Join-Path $projectRoot '.deps/inno/ISCC.exe'}
 if(-not(Test-Path -LiteralPath $Compiler)){throw 'Inno Setup compiler missing. Run scripts/get-inno.ps1.'}
 if($Release){

@@ -99,7 +99,7 @@ Json Broker::Configuration(bool preview)
     std::lock_guard lock(storeMutex_);
     auto j = store_.Settings();
     auto model = j.at("model").get<std::string>();
-    j["modelDirectory"] = Utf8((DataDir() / "models" / model).wstring());
+    j["modelDirectory"] = Utf8(ModelDirectory(model).wstring());
     j["preview"] = preview;
     j["timeoutMs"] = 20000;
     return j;
@@ -480,8 +480,8 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         std::string compat;
         try
         {
-            compat = ModelManifest::Load(DataDir() / "models" / settings.at("model").get<std::string>())
-                         .compatibility;
+            compat =
+                ModelManifest::Load(ModelDirectory(settings.at("model").get<std::string>())).compatibility;
         }
         catch (...)
         {
@@ -547,7 +547,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         auto id = body.at("model").get<std::string>();
         if (id != "buffalo_l" && id != "antelopev2")
             throw std::runtime_error("model.unsupported");
-        ModelManifest::Load(DataDir() / "models" / id);
+        ModelManifest::Load(ModelDirectory(id));
         auto settings = store_.Settings();
         settings["model"] = id;
         store_.Settings(settings);

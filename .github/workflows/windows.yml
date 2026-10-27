@@ -27,15 +27,17 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/get-inno.ps1
-          ./scripts/package.ps1
+          ./scripts/package.ps1 -AcceptModelTerms
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: FaceLogin3-development-unsigned
           path: |
             dist/FaceLogin3Setup-dev-unsigned.exe
             dist/binaries.json
+            dist/models.json
             dist/notices
             validation/acceptance.json
             out/native-tests.xml
+          compression-level: 0
           if-no-files-found: error
-# No signing secrets, automatic public releases, model downloads or host CP registration.
+# Bundled model archives are hash-pinned and restricted to non-commercial research. No signing secrets, automatic public release or host CP registration.

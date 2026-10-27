@@ -14,7 +14,7 @@ Push-Location web
 npm test
 Pop-Location
 ./scripts/get-inno.ps1
-./scripts/package.ps1
+./scripts/package.ps1 -AcceptModelTerms
 ```
 
 Native output: `out/build/bin/Release`. Installer: `dist/FaceLogin3Setup-dev-unsigned.exe`. Compiler/dependency downloads live in `.deps`/`out`, never in the old project. `dependencies.lock.json`, fixed source commits and `web/package-lock.json` pin build inputs.
@@ -28,7 +28,7 @@ Read THIRD_PARTY.md before using pretrained weights. InsightFace's pretrained mo
 ./scripts/prepare-model.ps1 -Model antelopev2 -AcceptModelTerms
 ```
 
-These commands download official, hash-pinned archives and prepare minimal offline packs in `dist/models`. Recognition thresholds are development defaults explicitly marked uncalibrated. Do not claim a false-accept rate without held-out evaluation. Model weights are not included in the program installer.
+These commands download official, hash-pinned archives and prepare minimal offline packs in `dist/models`. Recognition thresholds are development defaults explicitly marked uncalibrated. Do not claim a false-accept rate without held-out evaluation. The development installer now includes both minimal model packs, with shared detector/landmark bytes stored once in the compressed payload. Installation is offline; the default is buffalo_l, with antelopev2 selectable in Settings. Existing imported packs under ProgramData take precedence and are preserved. Bundled weights live under Program Files/FaceLogin3/bundled-models and retain their upstream restrictions.
 
 For optional passive liveness, run `./scripts/add-antispoof.ps1 -PackDirectory dist/models/buffalo_l` (or the antelopev2 directory) **before** importing the pack. The adapter uses facenox v1.0.0's 128x128 BGR/255 input and two real/spoof logits, with pinned weights and explicit crop/threshold metadata. Photo/replay performance still requires separate validation. Blink uses the included 106-point landmark model; the default remains off.
 
@@ -37,10 +37,10 @@ For optional passive liveness, run `./scripts/add-antispoof.ps1 -PackDirectory d
 Keep a working Windows password/PIN. Use a VM snapshot or dedicated test machine for Credential Provider acceptance.
 
 1. Run the development installer as administrator. It installs and starts `FaceLoginBroker3` without activating its login provider.
-2. Import each prepared model pack using Settings → Import offline model pack in an administrator Console window, or run `FaceLoginDeploy.exe import-model <absolute-pack-directory>` as administrator.
+2. Both models are already available after installation. Use Settings to choose buffalo_l or antelopev2. Offline import remains available for optional or separately licensed packs.
 3. Open `FaceLoginConsole.exe` from the ordinary user's session. Open the camera, check the live preview, capture, name the profile and save. Windows prompts for that account's password; no password is exposed to JavaScript. Device settings can open a separate `--settings` administrator window, which cannot enroll or edit faces.
-4. Run `FaceLoginDeploy.exe enable` as administrator after offline checks. It stops the legacy FaceLogin service, preserves its provider state and registers the independent v3 CLSID.
-5. Lock the test machine, select FaceLogin 3 and press the recognition submit button. Windows validates the resulting credentials.
+4. Use Diagnostics → Deploy and enable after enrollment and checks. This starts/configures the service, checks the chosen model, preserves the legacy provider state and registers the independent v3 CLSID.
+5. Lock the test machine, select FaceLogin 3 and press a normal key to start recognition. Windows validates the resulting credentials.
 6. Run `FaceLoginDeploy.exe recover` as administrator to unregister v3, stop its service and restore the old provider/service state.
 
 User data lives in `%ProgramData%\FaceLogin3`, separate from installed programs and the original data. Uninstall preserves this data. Delete it explicitly only after recovery is complete and you no longer need templates or rollback metadata.
