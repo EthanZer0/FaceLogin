@@ -172,7 +172,7 @@ void RunPreview(HANDLE pipe, const Json &config)
                                       preview::InferenceThreads(std::thread::hardware_concurrency()));
                               },
                               [&](const cv::Mat &frame, const std::string &liveness, bool identity) {
-                                  return pipeline->Analyze(frame, liveness, identity);
+                                  return pipeline->Analyze(frame, liveness, identity, true);
                               },
                               [&](const Json &value, std::atomic_bool &stop) {
                                   Envelope response;

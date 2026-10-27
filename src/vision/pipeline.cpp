@@ -7,7 +7,8 @@ namespace fl
 {
 namespace
 {
-std::vector<Ort::Value> Run(Ort::Session &s, std::vector<float> &input, std::array<int64_t, 4> shape)
+std::vector<Ort::Value> Run(Ort::Session &s, std::vector<float> &input, std::array<int64_t, 4> shape,
+                          AnalysisTimings *timings = nullptr)
 {
     Ort::AllocatorWithDefaultOptions allocator;
     auto inputName = s.GetInputNameAllocated(0, allocator);
@@ -20,7 +21,12 @@ std::vector<Ort::Value> Run(Ort::Session &s, std::vector<float> &input, std::arr
     const char *in[] = {inputName.get()};
     auto mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     auto tensor = Ort::Value::CreateTensor<float>(mem, input.data(), input.size(), shape.data(), 4);
-    return s.Run(Ort::RunOptions{}, in, &tensor, 1, outputs.data(), outputs.size());
+    if (timings)
+        timings->Mark("detectSetup");
+    auto result = s.Run(Ort::RunOptions{}, in, &tensor, 1, outputs.data(), outputs.size());
+    if (timings)
+        timings->Mark("detectInference");
+    return result;
 }
 std::vector<float> Tensor(const cv::Mat &bgr, float mean, float scale)
 {
@@ -85,7 +91,7 @@ Pipeline::Pipeline(const std::filesystem::path &dir, int threads) : model_(Model
     if (!model_.antispoof.empty())
         antispoof_ = std::make_unique<Ort::Session>(env_, (dir / model_.antispoof).c_str(), options_);
 }
-std::vector<Detection> Pipeline::Detect(const cv::Mat &image)
+std::vector<Detection> Pipeline::Detect(const cv::Mat &image, AnalysisTimings &timings)
 {
     constexpr int side = 640;
     float scale = std::min(static_cast<float>(side) / image.cols, static_cast<float>(side) / image.rows);
@@ -95,7 +101,8 @@ std::vector<Detection> Pipeline::Detect(const cv::Mat &image)
                 std::max(1, static_cast<int>(image.rows * scale))});
     resized.copyTo(padded(cv::Rect(0, 0, resized.cols, resized.rows)));
     auto input = Tensor(padded, 127.5f, 1 / 128.f);
-    auto out = Run(*detector_, input, {1, 3, side, side});
+    timings.Mark("detectPreprocess");
+    auto out = Run(*detector_, input, {1, 3, side, side}, &timings);
     if (out.size() != 9)
         throw std::runtime_error("vision.detectorOutputs");
     std::vector<Detection> faces;
@@ -132,6 +139,7 @@ std::vector<Detection> Pipeline::Detect(const cv::Mat &image)
             faces.push_back(d);
         }
     }
+    timings.Mark("detectDecode");
     std::sort(faces.begin(), faces.end(), [](auto &a, auto &b) { return a.score > b.score; });
     std::vector<Detection> kept;
     for (auto &f : faces)
@@ -146,6 +154,7 @@ std::vector<Detection> Pipeline::Detect(const cv::Mat &image)
         if (!overlap)
             kept.push_back(f);
     }
+    timings.Mark("detectNms");
     return kept;
 }
 std::vector<float> Pipeline::Recognize(const cv::Mat &chip)
@@ -219,16 +228,22 @@ bool Pipeline::AntiSpoof(const cv::Mat &image, const Detection &d)
     double difference = static_cast<double>(scores[0]) - scores[1];
     return std::isfinite(difference) && difference >= config.at("threshold").get<double>();
 }
-Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool extractIdentity)
+Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool extractIdentity, bool measure)
 {
+    AnalysisTimings timings(measure, extractIdentity);
     if (image.empty() || image.type() != CV_8UC3)
-        return {{"status", "camera.warming"}};
-    auto faces = Detect(image);
+    {
+        Json result{{"status", "camera.warming"}};
+        timings.Complete(result);
+        return result;
+    }
+    auto faces = Detect(image, timings);
     Json display{{"width", image.cols}, {"height", image.rows}, {"boxes", Json::array()}};
     for (const auto &face : faces)
         display["boxes"].push_back({face.box.x, face.box.y, face.box.width, face.box.height});
-    auto status = [&display](const char *key) {
+    auto status = [&display, &timings](const char *key) {
         display["status"] = key;
+        timings.Complete(display);
         return display;
     };
     if (faces.size() != 1)
@@ -249,12 +264,15 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
     auto bounds = d.box & cv::Rect2f(0, 0, static_cast<float>(image.cols), static_cast<float>(image.rows));
     if (bounds.width < 80 || bounds.height < 80)
         return status("vision.tooSmall");
+    timings.Mark("other");
     cv::Mat chip = Align(image, d.points), gray, laplace;
+    timings.Mark("alignment");
     cv::cvtColor(chip, gray, cv::COLOR_BGR2GRAY);
     cv::Laplacian(gray, laplace, CV_64F);
     cv::Scalar mean, stddev;
     cv::meanStdDev(laplace, mean, stddev);
     double brightness = cv::mean(gray)[0];
+    timings.Mark("quality");
     if (brightness < 25 || brightness > 235)
         return status("vision.lighting");
     if (stddev[0] * stddev[0] < 25)
@@ -263,6 +281,7 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
         return status("enrollment.previewReady");
     bool live = true;
     auto embedding = Recognize(chip);
+    timings.Mark("recognition");
     if (liveness == "blink")
     {
         if (livenessIdentity_.empty() || Cosine(embedding, livenessIdentity_) < model_.threshold)
@@ -277,6 +296,8 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
         live = AntiSpoof(image, d);
     else if (liveness != "none")
         throw std::runtime_error("liveness.mode");
+    if (liveness != "none")
+        timings.Mark("liveness");
     Json points = Json::array();
     for (auto &p : d.points)
         points.push_back({p.x, p.y});
@@ -285,6 +306,7 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
                     {"embedding", embedding},
                     {"live", live},
                     {"compatibility", model_.compatibility}});
+    timings.Complete(display);
     return display;
 }
 } // namespace fl

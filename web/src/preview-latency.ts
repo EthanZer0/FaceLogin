@@ -36,6 +36,28 @@ export class PreviewLatency {
     };
     for (const [field, key] of Object.entries(stages))
       this.add(key, Number(packet[field]));
+    const internal = packet.overlayAnalysisTimings;
+    if (internal && ["preview", "capture"].includes(internal.mode)) {
+      for (const stage of [
+        "detectPreprocess",
+        "detectSetup",
+        "detectInference",
+        "detectDecode",
+        "detectNms",
+        "alignment",
+        "quality",
+        "recognition",
+        "liveness",
+        "other",
+        "total",
+      ]) {
+        if (typeof internal[stage] === "number")
+          this.add(
+            internal.mode + stage[0].toUpperCase() + stage.slice(1),
+            internal[stage],
+          );
+      }
+    }
     this.pending = {
       id,
       received,

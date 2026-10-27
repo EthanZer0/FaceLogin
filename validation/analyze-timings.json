@@ -1,0 +1,132 @@
+{
+  "date": "2026-10-27",
+  "base_commit": "5cc2588",
+  "scope": "Opt-in high-resolution internal Analyze stage timing for enrollment preview and capture",
+  "native_tests_passed": 81,
+  "frontend_tests_passed": 50,
+  "native_build": "passed",
+  "native_compiler_warnings": 0,
+  "typescript_and_frontend_build": "passed",
+  "packaging": "passed",
+  "synthetic_image_real_model_probes": [
+    {
+      "model": "buffalo_l",
+      "input": "synthetic uniform JPEG; no camera or human face",
+      "first_run": {
+        "detectDecode": 0.03679990768432617,
+        "detectInference": 157.39569997787476,
+        "detectNms": 0.000499725341796875,
+        "detectPreprocess": 8.631700038909912,
+        "detectSetup": 0.02550029754638672,
+        "mode": "preview",
+        "other": 0.2135000228881836,
+        "total": 166.30369997024536
+      },
+      "warm_summary": {
+        "detectPreprocess": {
+          "samples": 15,
+          "p50_ms": 3.649099826812744,
+          "p95_ms": 3.721799850463867
+        },
+        "detectSetup": {
+          "samples": 15,
+          "p50_ms": 0.011400222778320312,
+          "p95_ms": 0.012799739837646484
+        },
+        "detectInference": {
+          "samples": 15,
+          "p50_ms": 152.08430004119873,
+          "p95_ms": 153.68739986419678
+        },
+        "detectDecode": {
+          "samples": 15,
+          "p50_ms": 0.035100460052490234,
+          "p95_ms": 0.036099910736083984
+        },
+        "detectNms": {
+          "samples": 15,
+          "p50_ms": 0.0005002021789550781,
+          "p95_ms": 0.0006003379821777344
+        },
+        "other": {
+          "samples": 15,
+          "p50_ms": 0.19630002975463867,
+          "p95_ms": 0.21429967880249023
+        },
+        "total": {
+          "samples": 15,
+          "p50_ms": 155.94060039520264,
+          "p95_ms": 157.57740020751953
+        }
+      }
+    },
+    {
+      "model": "antelopev2",
+      "input": "synthetic uniform JPEG; no camera or human face",
+      "first_run": {
+        "detectDecode": 0.037199974060058594,
+        "detectInference": 156.87050008773804,
+        "detectNms": 0.0006999969482421875,
+        "detectPreprocess": 8.134699821472168,
+        "detectSetup": 0.020800113677978516,
+        "mode": "preview",
+        "other": 0.20599985122680664,
+        "total": 165.2698998451233
+      },
+      "warm_summary": {
+        "detectPreprocess": {
+          "samples": 15,
+          "p50_ms": 2.4372997283935547,
+          "p95_ms": 2.5430002212524414
+        },
+        "detectSetup": {
+          "samples": 15,
+          "p50_ms": 0.012199878692626953,
+          "p95_ms": 0.013499736785888672
+        },
+        "detectInference": {
+          "samples": 15,
+          "p50_ms": 152.58990001678467,
+          "p95_ms": 155.70260000228882
+        },
+        "detectDecode": {
+          "samples": 15,
+          "p50_ms": 0.034800052642822266,
+          "p95_ms": 0.03730010986328125
+        },
+        "detectNms": {
+          "samples": 15,
+          "p50_ms": 0.000499725341796875,
+          "p95_ms": 0.0006003379821777344
+        },
+        "other": {
+          "samples": 15,
+          "p50_ms": 0.18870019912719727,
+          "p95_ms": 0.22049999237060547
+        },
+        "total": {
+          "samples": 15,
+          "p50_ms": 155.23780012130737,
+          "p95_ms": 158.43200016021729
+        }
+      }
+    }
+  ],
+  "interval_sum_checks": "passed for all 32 model calls",
+  "model_load_time_included": false,
+  "actual_camera_tested": false,
+  "actual_human_face_tested": false,
+  "actual_windows_authentication_tested": false,
+  "production_installer_executed": false,
+  "installed_binaries_modified": false,
+  "existing_user_data_modified": false,
+  "visual_acceptance": "pending_user",
+  "models_bundled": [
+    "buffalo_l",
+    "antelopev2"
+  ],
+  "installer_bytes": 416027126,
+  "installer_sha256": "9DE8B417E9015079130221054C1B338B65517B05288F714DFBAD19C93D5F3C69",
+  "installer_signature": "NotSigned",
+  "implementation": "docs/ANALYZE_TIMINGS.md"
+}

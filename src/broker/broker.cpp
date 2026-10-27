@@ -202,6 +202,7 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                     analysisInterval = 0.65 * analysisInterval + 0.35 * double(captured - analysisCaptured);
                 analysisCaptured = captured;
                 overlay["analysisMs"] = frame.value("analysisMs", uint64_t(0));
+                overlay["analysisTimings"] = PublicAnalysisTimings(frame.value("analysisTimings", Json::object()));
                 overlay["captureToAnalysisMs"] = frame.value("captureToAnalysisMs", uint64_t(0));
                 overlay["analysisSendWaitMs"] = frame.value("analysisSendWaitMs", uint64_t(0));
                 auto sent = frame.value("analysisSentAt", now);

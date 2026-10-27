@@ -97,6 +97,68 @@ TEST(AsyncPreview, LatencyMetricsAcceptOnlyBoundedPublicAggregates)
     EXPECT_FALSE(safe.contains("password"));
     EXPECT_TRUE(preview::PublicLatency(Json::array()).empty());
 }
+TEST(AnalyzeTiming, SequentialIntervalsSumToTotalAndPreserveStatus)
+{
+    double clock = 100;
+    AnalysisTimings timings(true, false, [&] { return clock; });
+    clock += 3.25; timings.Mark("detectPreprocess");
+    clock += 0.5; timings.Mark("detectSetup");
+    clock += 200; timings.Mark("detectInference");
+    clock += 2; timings.Mark("detectDecode");
+    clock += 1; timings.Mark("detectNms");
+    clock += 0.75;
+    Json result{{"status", "vision.noFace"}};
+    timings.Complete(result);
+    const auto &stages = result.at("analysisTimings");
+    EXPECT_EQ(result.at("status"), "vision.noFace");
+    EXPECT_EQ(stages.at("mode"), "preview");
+    EXPECT_DOUBLE_EQ(stages.at("total").get<double>(), 207.5);
+    double sum = 0;
+    for (auto stage : AnalysisStages)
+        if (std::string_view(stage) != "total" && stages.contains(stage))
+            sum += stages.at(stage).get<double>();
+    EXPECT_DOUBLE_EQ(sum, stages.at("total").get<double>());
+    EXPECT_FALSE(stages.contains("alignment"));
+    EXPECT_FALSE(stages.contains("recognition"));
+}
+TEST(AnalyzeTiming, DisabledProfilingDoesNotReadClockOrChangeAuthenticationResult)
+{
+    int calls = 0;
+    AnalysisTimings timings(false, true, [&] { ++calls; return 0.0; });
+    timings.Mark("detectInference");
+    Json result{{"status", "vision.ready"}, {"live", true}};
+    const auto original = result;
+    timings.Complete(result);
+    EXPECT_EQ(result, original);
+    EXPECT_EQ(calls, 0);
+}
+TEST(AnalyzeTiming, CaptureAndEarlyReturnDoNotInventSkippedStageMeasurements)
+{
+    double clock = 0;
+    AnalysisTimings timings(true, true, [&] { return clock; });
+    clock = 1;
+    Json result{{"status", "camera.warming"}};
+    timings.Complete(result);
+    EXPECT_EQ(result.at("analysisTimings").at("mode"), "capture");
+    EXPECT_EQ(result.at("analysisTimings").size(), 3);
+    auto safe = PublicAnalysisTimings({{"mode", "capture"}, {"recognition", 180},
+        {"liveness", -1}, {"quality", 60001}, {"password", "private"}, {"embedding", {1, 2}}});
+    EXPECT_EQ(safe.size(), 2);
+    EXPECT_FALSE(safe.contains("password"));
+    EXPECT_TRUE(PublicAnalysisTimings({{"mode", "other"}}).empty());
+}
+TEST(AnalyzeTiming, InternalStagesSurvivePresentationAndAggregateAllowlist)
+{
+    Json visible = Json::object();
+    Json analysis{{"analysisTimings", {{"mode", "preview"}, {"detectInference", 203.5}, {"password", "private"}}}};
+    preview::AttachOverlay(visible, analysis, 1, 100, 160, 350);
+    EXPECT_EQ(visible.at("overlayAnalysisTimings").at("detectInference"), 203.5);
+    EXPECT_FALSE(visible.at("overlayAnalysisTimings").contains("password"));
+    auto safe = preview::PublicLatency({{"previewDetectInferenceP50Ms", 203.5},
+        {"captureRecognitionSamples", 2}, {"previewDetectInferenceSamples", 129},
+        {"capturePasswordP50Ms", 1}});
+    EXPECT_EQ(safe.size(), 2);
+}
 TEST(AsyncPreview, TimingSeparatesInferenceAndOutputChannelWaiting)
 {
     uint64_t id = 0;

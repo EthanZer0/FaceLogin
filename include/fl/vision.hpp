@@ -1,6 +1,7 @@
 #pragma once
 #include "model.hpp"
 #include "camera.hpp"
+#include "analysis_timings.hpp"
 #include <opencv2/core.hpp>
 #include <onnxruntime_cxx_api.h>
 #include <memory>
@@ -21,13 +22,14 @@ class Pipeline
     ModelManifest model_;
     std::vector<float> livenessIdentity_;
     bool eyesClosed_ = false, blinkSeen_ = false;
-    std::vector<Detection> Detect(const cv::Mat &);
+    std::vector<Detection> Detect(const cv::Mat &, AnalysisTimings &);
     std::vector<float> Recognize(const cv::Mat &);
     bool Blink(const cv::Mat &, const Detection &);
     bool AntiSpoof(const cv::Mat &, const Detection &);
 
   public:
     explicit Pipeline(const std::filesystem::path &models, int threads = 2);
-    Json Analyze(const cv::Mat &, const std::string &liveness, bool extractIdentity = true);
+    Json Analyze(const cv::Mat &, const std::string &liveness, bool extractIdentity = true,
+                 bool measure = false);
 };
 } // namespace fl

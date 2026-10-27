@@ -1,6 +1,60 @@
 import { describe, expect, it } from "vitest";
 import { PreviewLatency } from "./preview-latency";
 describe("bounded local preview timing", () => {
+  it("keeps preview and capture stages separate and omits skipped stages", () => {
+    const t = new PreviewLatency();
+    t.receive(
+      {
+        overlayFrameId: 1,
+        overlayAgeMs: 220,
+        overlayAnalysisTimings: {
+          mode: "preview",
+          detectPreprocess: 2.25,
+          detectInference: 210.5,
+          total: 215,
+          password: "private",
+        },
+      },
+      0,
+      0,
+      1,
+    );
+    t.receive(
+      {
+        overlayFrameId: 2,
+        overlayAgeMs: 500,
+        overlayAnalysisTimings: {
+          mode: "capture",
+          detectInference: 211,
+          recognition: 180,
+          total: 400,
+        },
+      },
+      10,
+      10,
+      11,
+    );
+    t.receive(
+      {
+        overlayFrameId: 3,
+        overlayAgeMs: 500,
+        overlayAnalysisTimings: {
+          mode: "unknown",
+          detectInference: 999,
+        },
+      },
+      20,
+      20,
+      21,
+    );
+    const summary = t.summary();
+    expect(summary.previewDetectInferenceP50Ms).toBe(210.5);
+    expect(summary.captureDetectInferenceP50Ms).toBe(211);
+    expect(summary.captureRecognitionSamples).toBe(1);
+    expect(summary).not.toHaveProperty("previewRecognitionSamples");
+    expect(JSON.stringify(summary)).not.toContain("password");
+    expect(JSON.stringify(summary)).not.toContain("unknown");
+  });
   it("separates queue, round trip, native stages and first presentation submission", () => {
     const t = new PreviewLatency();
     t.receive(

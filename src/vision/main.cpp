@@ -50,6 +50,27 @@ int wmain(int argc, wchar_t **argv)
             std::cout << result.dump() << '\n';
             return 0;
         }
+        if ((argc == 4 || argc == 5) && std::wstring_view(argv[1]) == L"--profile-image")
+        {
+            int iterations = argc == 5 ? std::stoi(argv[4]) : 8;
+            if (iterations < 1 || iterations > 64)
+                throw std::runtime_error("profile.iterations");
+            auto bytes = std::ifstream(argv[2], std::ios::binary);
+            std::vector<BYTE> imageBytes((std::istreambuf_iterator<char>(bytes)), {});
+            auto frame = cv::imdecode(imageBytes, cv::IMREAD_COLOR);
+            if (frame.empty())
+                throw std::runtime_error("image.unavailable");
+            fl::Pipeline pipeline(argv[3]);
+            for (int i = 0; i < iterations; ++i)
+            {
+                auto result = pipeline.Analyze(frame, "none", false, true);
+                std::cout << fl::Json{{"iteration", i}, {"firstRun", i == 0},
+                                     {"status", result.value("status", "")},
+                                     {"analysisTimings", fl::PublicAnalysisTimings(result.at("analysisTimings"))}}.dump()
+                          << '\n';
+            }
+            return 0;
+        }
         if (argc != 3)
             return 2;
         pipe.reset(reinterpret_cast<HANDLE>(_wcstoui64(argv[1], nullptr, 10)));

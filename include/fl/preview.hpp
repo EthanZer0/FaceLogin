@@ -1,9 +1,11 @@
 #pragma once
 #include "base.hpp"
+#include "analysis_timings.hpp"
 #include <condition_variable>
 #include <mutex>
 #include <memory>
 #include <chrono>
+#include <cctype>
 #include <wincrypt.h>
 namespace fl::preview
 {
@@ -75,6 +77,7 @@ inline void AttachOverlay(Json &visible, const Json &analysis, uint64_t id, uint
     visible["overlaySendWaitMs"] = analysis.value("analysisSendWaitMs", uint64_t(0));
     visible["overlayTransportMs"] = analysis.value("transportMs", uint64_t(0));
     visible["overlayBrokerAt"] = analysis.value("brokerAt", uint64_t(0));
+    visible["overlayAnalysisTimings"] = PublicAnalysisTimings(analysis.value("analysisTimings", Json::object()));
     visible["overlayWidth"] = analysis.value("width", 0);
     visible["overlayHeight"] = analysis.value("height", 0);
     for (auto key : {"boxes", "landmarks"})
@@ -96,6 +99,22 @@ inline Json PublicLatency(const Json &value)
                 double number = value[key].get<double>();
                 if (std::isfinite(number) && number >= 0 && number <= (percentile == "Samples" ? 128 : 60000))
                     out[key] = number;
+            }
+        }
+    for (const std::string mode : {"preview", "capture"})
+        for (auto stage : AnalysisStages)
+        {
+            std::string name(stage);
+            name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+            for (const std::string suffix : {"P50Ms", "P95Ms", "Samples"})
+            {
+                auto key = mode + name + suffix;
+                if (value.contains(key) && value[key].is_number())
+                {
+                    double number = value[key].get<double>();
+                    if (std::isfinite(number) && number >= 0 && number <= (suffix == "Samples" ? 128 : 60000))
+                        out[key] = number;
+                }
             }
         }
     return out;
