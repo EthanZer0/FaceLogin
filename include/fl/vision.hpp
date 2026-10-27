@@ -27,7 +27,7 @@ class Pipeline
     bool AntiSpoof(const cv::Mat &, const Detection &);
 
   public:
-    explicit Pipeline(const std::filesystem::path &models);
-    Json Analyze(const cv::Mat &, const std::string &liveness);
+    explicit Pipeline(const std::filesystem::path &models, int threads = 2);
+    Json Analyze(const cv::Mat &, const std::string &liveness, bool extractIdentity = true);
 };
 } // namespace fl

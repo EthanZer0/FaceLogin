@@ -240,5 +240,7 @@
   "ui.modal.deploy": "Enable face login",
   "deployment.transitioning": "Service state is changing",
   "deployment.pending": "Deployment or recovery is still running",
-  "deployment.finished": "The operation has ended. Check the current status and retry if needed."
+  "deployment.finished": "The operation has ended. Check the current status and retry if needed.",
+  "enrollment.previewReady": "Position looks good. Ready to capture",
+  "ui.event.enrollment.performance": "Preview performance"
 }

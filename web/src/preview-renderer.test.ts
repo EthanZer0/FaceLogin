@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import {
+  LatestImageRenderer,
+  overlayRemaining,
+  previewPollDelay,
+  legacyJpegUrl,
+} from "./preview-renderer";
+const tick = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+describe("asynchronous preview", () => {
+  it("finishes current decode and replaces queued frames with the newest", async () => {
+    const completions: Array<() => void> = [],
+      decoded: string[] = [],
+      shown: number[] = [];
+    const renderer = new LatestImageRenderer<number>(
+      (url) => {
+        decoded.push(url);
+        return new Promise((resolve) => completions.push(resolve));
+      },
+      (_url, id) => shown.push(id),
+    );
+    renderer.push("a", 1);
+    renderer.push("b", 2);
+    renderer.push("c", 3);
+    expect(decoded).toEqual(["a"]);
+    completions.shift()!();
+    await tick();
+    expect(shown).toEqual([1]);
+    expect(decoded).toEqual(["a", "c"]);
+    completions.shift()!();
+    await tick();
+    expect(shown).toEqual([1, 3]);
+  });
+  it("discards decode completion from a cancelled camera generation", async () => {
+    const completions: Array<() => void> = [],
+      shown: number[] = [];
+    const renderer = new LatestImageRenderer<number>(
+      () => new Promise((resolve) => completions.push(resolve)),
+      (_url, id) => shown.push(id),
+    );
+    renderer.push("old", 1);
+    renderer.reset();
+    renderer.push("new", 2);
+    completions.shift()!();
+    await tick();
+    expect(shown).toEqual([]);
+    completions.shift()!();
+    await tick();
+    expect(shown).toEqual([2]);
+  });
+  it("expires markers using transport and decode age and budgets the polling interval", () => {
+    expect(overlayRemaining(100, 50, 100)).toBe(200);
+    expect(overlayRemaining(351, 50, 50)).toBe(0);
+    expect(overlayRemaining(340, 50, 80)).toBe(0);
+    expect(previewPollDelay(10, 20)).toBe(30);
+    expect(previewPollDelay(10, 100)).toBe(0);
+  });
+  it("aborts work from an old camera session and validates legacy payload bounds", async () => {
+    let aborted = false;
+    const renderer = new LatestImageRenderer<number>(
+      (_url, signal) =>
+        new Promise<void>((_resolve, reject) =>
+          signal.addEventListener("abort", () => {
+            aborted = true;
+            reject(new Error("cancelled"));
+          }),
+        ),
+      () => {},
+    );
+    renderer.push("old", 1);
+    renderer.reset();
+    await tick();
+    expect(aborted).toBe(true);
+    expect(legacyJpegUrl([255, 216])).toBe("data:image/jpeg;base64,/9g=");
+    expect(legacyJpegUrl([256])).toBeUndefined();
+    expect(legacyJpegUrl([])).toBeUndefined();
+  });
+});

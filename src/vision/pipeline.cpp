@@ -72,9 +72,9 @@ cv::Mat Align(const cv::Mat &image, const std::array<cv::Point2f, 5> &p)
     cv::warpAffine(image, out, transform, {112, 112}, cv::INTER_LINEAR, cv::BORDER_CONSTANT);
     return out;
 }
-Pipeline::Pipeline(const std::filesystem::path &dir) : model_(ModelManifest::Load(dir))
+Pipeline::Pipeline(const std::filesystem::path &dir, int threads) : model_(ModelManifest::Load(dir))
 {
-    options_.SetIntraOpNumThreads(2);
+    options_.SetIntraOpNumThreads(std::clamp(threads, 1, 2));
     options_.SetInterOpNumThreads(1);
     options_.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
     options_.AddConfigEntry("session.intra_op.allow_spinning", "0");
@@ -219,7 +219,7 @@ bool Pipeline::AntiSpoof(const cv::Mat &image, const Detection &d)
     double difference = static_cast<double>(scores[0]) - scores[1];
     return std::isfinite(difference) && difference >= config.at("threshold").get<double>();
 }
-Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
+Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool extractIdentity)
 {
     if (image.empty() || image.type() != CV_8UC3)
         return {{"status", "camera.warming"}};
@@ -227,7 +227,10 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
     Json display{{"width", image.cols}, {"height", image.rows}, {"boxes", Json::array()}};
     for (const auto &face : faces)
         display["boxes"].push_back({face.box.x, face.box.y, face.box.width, face.box.height});
-    auto status = [&display](const char *key) { display["status"] = key; return display; };
+    auto status = [&display](const char *key) {
+        display["status"] = key;
+        return display;
+    };
     if (faces.size() != 1)
     {
         eyesClosed_ = false;
@@ -252,6 +255,12 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
         return status("vision.lighting");
     if (stddev[0] * stddev[0] < 25)
         return status("vision.blurry");
+    Json previewPoints = Json::array();
+    for (const auto &p : d.points)
+        previewPoints.push_back({p.x, p.y});
+    display["landmarks"] = std::move(previewPoints);
+    if (!extractIdentity)
+        return status("enrollment.previewReady");
     bool live = true;
     auto embedding = Recognize(chip);
     if (liveness == "blink")
@@ -272,10 +281,10 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness)
     for (auto &p : d.points)
         points.push_back({p.x, p.y});
     display.update({{"status", live ? "vision.ready" : "liveness.waiting"},
-            {"landmarks", points},
-            {"embedding", embedding},
-            {"live", live},
-            {"compatibility", model_.compatibility}});
+                    {"landmarks", points},
+                    {"embedding", embedding},
+                    {"live", live},
+                    {"compatibility", model_.compatibility}});
     return display;
 }
 } // namespace fl

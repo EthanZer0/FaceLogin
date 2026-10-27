@@ -240,5 +240,7 @@
   "ui.modal.deploy": "启用人脸登录",
   "deployment.transitioning": "服务正在切换状态",
   "deployment.pending": "部署或恢复仍在进行",
-  "deployment.finished": "操作已结束，请检查当前状态；未完成时可以重试。"
+  "deployment.finished": "操作已结束，请检查当前状态；未完成时可以重试。",
+  "enrollment.previewReady": "位置合适，可以开始采集",
+  "ui.event.enrollment.performance": "预览性能统计"
 }

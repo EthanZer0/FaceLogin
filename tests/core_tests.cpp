@@ -231,7 +231,8 @@ TEST(PreviewBoundary, RemovesSecretsAndRejectsInvalidGeometry)
     EXPECT_FALSE(display.contains("embedding")); EXPECT_FALSE(display.contains("password"));
     EXPECT_FALSE(display.contains("sid")); EXPECT_FALSE(display.contains("compatibility"));
     EXPECT_EQ(display["boxes"].size(), 1);
-    EXPECT_EQ(display["preview"], Json::array({1,2,3}));
+    EXPECT_FALSE(display.contains("preview"));
+    EXPECT_EQ(display["previewUrl"],"data:image/jpeg;base64,AQID");
     privateFrame["width"] = -1;
     EXPECT_THROW(PreviewPresentation(privateFrame), std::exception);
     privateFrame["width"] = 1280;

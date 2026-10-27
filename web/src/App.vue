@@ -7,6 +7,12 @@ import {
   onMounted,
   onBeforeUnmount,
 } from "vue";
+import {
+  LatestImageRenderer,
+  legacyJpegUrl,
+  overlayRemaining,
+  previewPollDelay,
+} from "./preview-renderer";
 import UiIcon from "./components/UiIcon.vue";
 import UiButton from "./components/UiButton.vue";
 import UiSelect from "./components/UiSelect.vue";
@@ -166,40 +172,85 @@ async function refreshCameraList() {
   }
 }
 const renderedFrame = ref<any>({});
-let pendingImageUrl = "",
-  imageLoader: HTMLImageElement | null = null;
-function setImage(bytes?: number[], metadata: any = {}) {
-  if (imageLoader) {
-    imageLoader.onload = null;
-    imageLoader.onerror = null;
-  }
-  if (pendingImageUrl) URL.revokeObjectURL(pendingImageUrl);
-  pendingImageUrl = "";
-  if (!bytes?.length) {
-    if (image.value) URL.revokeObjectURL(image.value);
+let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+let lastRenderedId = -1,
+  displayFps = 0;
+let renderedCount = 0,
+  renderedStart = performance.now();
+const previewRenderer = new LatestImageRenderer<any>(
+  (url, signal) =>
+    new Promise<void>((resolve, reject) => {
+      const loader = new Image();
+      const cleanup = () => {
+        loader.onload = loader.onerror = null;
+        signal.removeEventListener("abort", cancel);
+      };
+      const cancel = () => {
+        cleanup();
+        loader.src = "";
+        reject(new Error("preview.cancelled"));
+      };
+      if (signal.aborted) {
+        reject(new Error("preview.cancelled"));
+        return;
+      }
+      signal.addEventListener("abort", cancel, { once: true });
+      loader.onload = () => {
+        cleanup();
+        resolve();
+      };
+      loader.onerror = () => {
+        cleanup();
+        reject(new Error("preview.decode"));
+      };
+      loader.src = url;
+    }),
+  (url, metadata) => {
+    image.value = url;
+    const age = Number(metadata.overlayAgeMs ?? 10000);
+    const remaining = overlayRemaining(
+      age,
+      metadata.receivedAt,
+      performance.now(),
+    );
+    renderedFrame.value = {
+      ...metadata,
+      boxes: remaining ? metadata.boxes : [],
+      landmarks: remaining ? metadata.landmarks : [],
+    };
+    clearTimeout(overlayTimer);
+    if (remaining)
+      overlayTimer = setTimeout(() => {
+        renderedFrame.value = {
+          ...renderedFrame.value,
+          boxes: [],
+          landmarks: [],
+        };
+      }, remaining);
+    if (lastRenderedId !== metadata.frameId) {
+      ++renderedCount;
+      lastRenderedId = metadata.frameId;
+    }
+    const seconds = (performance.now() - renderedStart) / 1000;
+    if (seconds > 0.5) displayFps = Math.min(240, renderedCount / seconds);
+    if (metadata.performance) metadata.performance.displayFps = displayFps;
+  },
+);
+function setImage(source?: string, metadata: any = {}) {
+  if (!source) {
+    previewRenderer.reset();
+    clearTimeout(overlayTimer);
     image.value = "";
     renderedFrame.value = {};
+    renderedCount = 0;
+    lastRenderedId = -1;
+    displayFps = 0;
+    renderedStart = performance.now();
     return;
   }
-  const url = URL.createObjectURL(
-    new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }),
-  );
-  pendingImageUrl = url;
-  const loader = new Image();
-  imageLoader = loader;
-  loader.onload = () => {
-    if (pendingImageUrl !== url) return;
-    const previous = image.value;
-    image.value = url;
-    renderedFrame.value = metadata;
-    pendingImageUrl = "";
-    if (previous) URL.revokeObjectURL(previous);
-  };
-  loader.onerror = () => {
-    URL.revokeObjectURL(url);
-    if (pendingImageUrl === url) pendingImageUrl = "";
-  };
-  loader.src = url;
+  if (!source.startsWith("data:image/jpeg;base64,") || source.length > 200024)
+    return;
+  previewRenderer.push(source, { ...metadata, receivedAt: performance.now() });
 }
 async function stopPreview(discard = true) {
   ++generation;
@@ -223,12 +274,25 @@ async function poll(epoch: number) {
     return;
   }
   try {
-    const result = await call<any>("previewPoll", { token: session.value });
+    const started = performance.now();
+    const result = await call<any>("previewPoll", {
+      token: session.value,
+      afterSequence: lastSequence,
+      displayFps,
+    });
     if (epoch !== generation) return;
     if (result.sequence !== lastSequence) {
       lastSequence = result.sequence;
       frame.value = result;
-      if (result.preview) setImage(result.preview, result);
+      const previewUrl =
+        result.previewUrl ||
+        (result.preview ? legacyJpegUrl(result.preview) : undefined);
+      if (previewUrl)
+        setImage(previewUrl, {
+          ...result,
+          overlayAgeMs:
+            (result.overlayAgeMs ?? 10000) + performance.now() - started,
+        });
     }
     if (result.state === "failed" || result.state === "cancelled") {
       setImage();
@@ -239,7 +303,10 @@ async function poll(epoch: number) {
       notice.value = t("ui.captureReady");
       return;
     }
-    timer = setTimeout(() => poll(epoch), 220);
+    timer = setTimeout(
+      () => poll(epoch),
+      previewPollDelay(started, performance.now()),
+    );
   } catch (reason) {
     if (epoch === generation) {
       frame.value = { state: "failed" };
@@ -250,7 +317,9 @@ async function poll(epoch: number) {
 }
 async function startPreview() {
   await stopPreview();
-  const result = await call<any>("previewStart");
+  const result = await call<any>("previewStart", {
+    previewFormat: "jpeg-base64-v1",
+  });
   session.value = result.token;
   frame.value = { state: "preparing", status: "camera.warming" };
   lastSequence = -1;

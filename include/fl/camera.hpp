@@ -17,7 +17,8 @@ class Camera
     Camera();
     ~Camera();
     static std::vector<CameraDevice> Devices();
-    void Open(const std::string &id);
+    void Open(const std::string &id, bool previewProfile = false);
+    uint64_t CapturedAt() const;
     cv::Mat Frame();
 };
 } // namespace fl

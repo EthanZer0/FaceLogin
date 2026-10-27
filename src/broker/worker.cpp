@@ -6,6 +6,7 @@ namespace fl
 {
 Worker::Worker(const Json &config, bool captureOnly)
 {
+    captureOnly_ = captureOnly;
     Json startupBody = config;
     if (!captureOnly && (!config.value("probe", false) || config.value("validateCapture", false)))
         capture_ = std::make_unique<Worker>(config, true);
@@ -56,20 +57,24 @@ Worker::Worker(const Json &config, bool captureOnly)
     Handle capturePipe, captureFrame;
     if (captureOnly)
     {
-        frame_.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, 1920 * 1080 * 3, nullptr));
+        frame_.reset(
+            CreateFileMappingW(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, 1920 * 1080 * 3, nullptr));
         Check(static_cast<bool>(frame_), "capture.mapping");
         inherited.push_back(frame_.get());
         startupBody = {{"camera", config.value("camera", "")},
+                       {"continuous", config.value("asyncPreview", false)},
                        {"frameHandle", reinterpret_cast<uintptr_t>(frame_.get())}};
     }
     if (capture_)
     {
         HANDLE rawPipe = nullptr, rawFrame = nullptr;
-        Check(DuplicateHandle(GetCurrentProcess(), capture_->pipe_.get(), GetCurrentProcess(), &rawPipe,
-                              0, TRUE, DUPLICATE_SAME_ACCESS), "capture.pipeHandle");
+        Check(DuplicateHandle(GetCurrentProcess(), capture_->pipe_.get(), GetCurrentProcess(), &rawPipe, 0,
+                              TRUE, DUPLICATE_SAME_ACCESS),
+              "capture.pipeHandle");
         capturePipe.reset(rawPipe);
         Check(DuplicateHandle(GetCurrentProcess(), capture_->frame_.get(), GetCurrentProcess(), &rawFrame,
-                              FILE_MAP_READ, TRUE, 0), "capture.frameHandle");
+                              FILE_MAP_READ, TRUE, 0),
+              "capture.frameHandle");
         captureFrame.reset(rawFrame);
         inherited.push_back(capturePipe.get());
         inherited.push_back(captureFrame.get());
@@ -77,8 +82,7 @@ Worker::Worker(const Json &config, bool captureOnly)
         startupBody["captureFrame"] = reinterpret_cast<uintptr_t>(captureFrame.get());
     }
     if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(),
-                                   inherited.size() * sizeof(HANDLE),
-                                   nullptr, nullptr))
+                                   inherited.size() * sizeof(HANDLE), nullptr, nullptr))
     {
         throw std::runtime_error("worker.handles");
     }
@@ -190,6 +194,20 @@ Worker::Worker(const Json &config, bool captureOnly)
 }
 Worker::~Worker()
 {
+    // Let drivers release the camera normally; the Job remains a bounded crash/hang fallback.
+    if (process_ && WaitForSingleObject(process_.get(), 0) == WAIT_TIMEOUT)
+    {
+        try
+        {
+            Envelope stop;
+            SetBody(stop, {{"stop", true}});
+            WriteEnvelope(pipe_.get(), stop, nullptr, 200);
+        }
+        catch (...)
+        {
+        }
+        WaitForSingleObject(process_.get(), captureOnly_ ? 1200 : 350);
+    }
     job_.reset();
     if (process_)
         WaitForSingleObject(process_.get(), 3000);
@@ -211,10 +229,10 @@ Json Worker::Next(std::atomic_bool &stop)
         throw std::runtime_error(std::string(error.what()) + ";worker.exit=" + std::to_string(code));
     }
 }
-void Worker::Continue(bool stop)
+void Worker::Continue(bool stop, uint64_t captureEpoch)
 {
     Envelope e;
-    SetBody(e, {{"stop", stop}});
+    SetBody(e, {{"stop", stop}, {"captureEpoch", captureEpoch}});
     WriteEnvelope(pipe_.get(), e, nullptr, 2000);
 }
 } // namespace fl

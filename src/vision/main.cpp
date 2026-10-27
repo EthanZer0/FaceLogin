@@ -1,6 +1,7 @@
 #include "fl/vision.hpp"
 #include "fl/protocol.hpp"
 #include "fl/capture.hpp"
+#include "fl/preview_worker.hpp"
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <iostream>
@@ -19,8 +20,9 @@ int wmain(int argc, wchar_t **argv)
                 auto frame = camera.Frame();
                 if (!frame.empty())
                 {
-                    std::cout << fl::Json{{"captured", true}, {"width", frame.cols},
-                                           {"height", frame.rows}}.dump() << '\n';
+                    std::cout
+                        << fl::Json{{"captured", true}, {"width", frame.cols}, {"height", frame.rows}}.dump()
+                        << '\n';
                     return 0;
                 }
                 Sleep(10);
@@ -100,8 +102,10 @@ int wmain(int argc, wchar_t **argv)
                             capturedFrame = std::move(frame);
                             if (++count == 3)
                             {
-                                capture.update({{"captured", true}, {"frames", count},
-                                                {"width", capturedFrame.cols}, {"height", capturedFrame.rows}});
+                                capture.update({{"captured", true},
+                                                {"frames", count},
+                                                {"width", capturedFrame.cols},
+                                                {"height", capturedFrame.rows}});
                                 break;
                             }
                         }
@@ -133,16 +137,24 @@ int wmain(int argc, wchar_t **argv)
             fl::WriteEnvelope(pipe.get(), e);
             return 0;
         }
+        if (config.value("asyncPreview", false))
+        {
+            fl::RunPreview(pipe.get(), config);
+            return 0;
+        }
         auto stage = [&](const char *status) {
-            if (!config.value("preview", false)) return false;
+            if (!config.value("preview", false))
+                return false;
             fl::Envelope response;
             response.payload = fl::Json::to_cbor(fl::Json{{"status", status}});
             fl::WriteEnvelope(pipe.get(), response);
             return fl::Body(fl::ReadEnvelope(pipe.get())).value("stop", false);
         };
-        if (stage("model.loading")) return 0;
+        if (stage("model.loading"))
+            return 0;
         fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
-        if (stage("camera.warming")) return 0;
+        if (stage("camera.warming"))
+            return 0;
         fl::CapturedFrames frames(config);
         ULONGLONG end = GetTickCount64() + config.value("timeoutMs", 20000);
         while (GetTickCount64() < end)

@@ -23,12 +23,13 @@ class Worker
     } desktop_;
     Handle pipe_, process_, job_, frame_;
     std::unique_ptr<Worker> capture_;
+    bool captureOnly_ = false;
 
   public:
     Worker(const Json &, bool captureOnly = false);
     ~Worker();
     Json Next(std::atomic_bool &);
-    void Continue(bool stop = false);
+    void Continue(bool stop = false, uint64_t captureEpoch = 0);
 };
 class Broker
 {
@@ -50,14 +51,18 @@ class Broker
     {
         std::string token, sid, nonce;
         DWORD session = 0;
+        bool compactPreview = false;
         std::atomic_bool cancel = false, capture = false, finished = false;
         std::atomic_uint64_t heartbeat = GetTickCount64();
+        std::atomic_uint64_t captureRequested = 0;
+        std::atomic<double> displayFps = 0;
         std::mutex mutex;
         Json latest{{"state", "preparing"}, {"status", "camera.warming"}, {"sequence", 0}};
     };
     std::mutex enrollmentMutex_;
     std::shared_ptr<Enrollment> enrollment_;
     std::thread enrollmentThread_;
+    Json previewPerformance_ = Json::object();
     void StopEnrollment();
     void Preview(std::shared_ptr<Enrollment>, Identity, Json, uint64_t);
     Json Configuration(bool preview = false);
@@ -66,7 +71,9 @@ class Broker
     void Serve(bool auth);
 
   public:
-    explicit Broker(std::atomic_bool &stop) : store_(DataDir() / "accounts.sqlite"), stop_(stop) {}
+    explicit Broker(std::atomic_bool &stop) : store_(DataDir() / "accounts.sqlite"), stop_(stop)
+    {
+    }
     ~Broker();
     void Run();
     void SessionChanged(DWORD event, DWORD session);

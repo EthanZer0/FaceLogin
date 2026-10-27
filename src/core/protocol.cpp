@@ -1,4 +1,5 @@
 #include "fl/protocol.hpp"
+#include "fl/preview.hpp"
 #include <cmath>
 namespace fl
 {
@@ -70,7 +71,8 @@ Json PreviewPresentation(const Json &frame)
         if (frame.contains(key) && frame[key].is_number_integer())
         {
             int size = frame[key];
-            if (size <= 0 || size > 8192) throw std::runtime_error("camera.dimensions");
+            if (size <= 0 || size > 8192)
+                throw std::runtime_error("camera.dimensions");
             result[key] = size;
         }
     for (auto key : {"boxes", "landmarks"})
@@ -81,20 +83,24 @@ Json PreviewPresentation(const Json &frame)
             size_t limit = width == 4 ? 10 : 5;
             for (const auto &item : frame[key])
             {
-                if (result[key].size() >= limit) break;
-                if (!item.is_array() || item.size() != width) continue;
+                if (result[key].size() >= limit)
+                    break;
+                if (!item.is_array() || item.size() != width)
+                    continue;
                 bool valid = std::all_of(item.begin(), item.end(), [](const Json &number) {
                     return number.is_number() && std::isfinite(number.get<double>()) &&
                            std::abs(number.get<double>()) <= 16384;
                 });
-                if (valid) result[key].push_back(item);
+                if (valid)
+                    result[key].push_back(item);
             }
         }
     if (frame.contains("preview"))
     {
         const auto &bytes = frame.at("preview").get_binary();
-        if (bytes.size() > 150000) throw std::runtime_error("ipc.tooLarge");
-        result["preview"] = std::vector<BYTE>(bytes.begin(), bytes.end());
+        if (bytes.size() > 150000)
+            throw std::runtime_error("ipc.tooLarge");
+        result["previewUrl"] = preview::JpegUrl(bytes);
     }
     return result;
 }

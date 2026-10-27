@@ -1,4 +1,5 @@
 #include "fl/broker.hpp"
+#include "fl/preview.hpp"
 #include <wtsapi32.h>
 #include <bcrypt.h>
 #include <deque>
@@ -86,8 +87,8 @@ void Log(const char *event, Json details = Json::object())
     SYSTEMTIME utc;
     GetSystemTime(&utc);
     char timestamp[32];
-    std::snprintf(timestamp, sizeof(timestamp), "%04u-%02u-%02uT%02u:%02u:%02uZ",
-                  utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
+    std::snprintf(timestamp, sizeof(timestamp), "%04u-%02u-%02uT%02u:%02u:%02uZ", utc.wYear, utc.wMonth,
+                  utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
     details["timestamp"] = timestamp;
     details["event"] = event;
     out << details.dump() << '\n';
@@ -113,79 +114,149 @@ void Broker::StopEnrollment()
     {
         std::lock_guard lock(enrollmentMutex_);
         session = enrollment_;
-        if (session) session->cancel = true;
+        if (session)
+            session->cancel = true;
     }
-    if (enrollmentThread_.joinable()) enrollmentThread_.join();
+    if (enrollmentThread_.joinable())
+        enrollmentThread_.join();
     if (session)
     {
         std::lock_guard lock(storeMutex_);
-        if (pending_ && pending_->nonce == session->nonce) pending_.reset();
+        if (pending_ && pending_->nonce == session->nonce)
+            pending_.reset();
     }
     std::lock_guard lock(enrollmentMutex_);
     enrollment_.reset();
 }
 void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Json config, uint64_t epoch)
 {
-    uint64_t sequence = 0;
+    uint64_t sequence = 0, lastSample = 0, analysisFrame = 0, analysisCaptured = 0, displayedFrame = 0;
+    Json visible{{"status", "model.loading"}}, overlay = Json::object(), metrics = Json::object();
+    bool analysisReady = false;
+    int good = 0;
+    struct Finish
+    {
+        std::function<void()> call;
+        ~Finish()
+        {
+            call();
+        }
+    } finish{[&] {
+        if (!metrics.empty())
+        {
+            std::lock_guard lock(enrollmentMutex_);
+            metrics["displayFps"] = session->displayFps.load();
+            previewPerformance_ = metrics;
+            Log("enrollment.performance", metrics);
+        }
+    }};
     try
     {
         std::unique_lock lease(cameraMutex_, std::try_to_lock);
-        if (!lease.owns_lock()) throw std::runtime_error("camera.busy");
+        if (!lease.owns_lock())
+            throw std::runtime_error("camera.busy");
         auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        config["asyncPreview"] = true;
         config["timeoutMs"] = 120000;
         Worker worker(config);
-        int good = 0;
-        ULONGLONG captureStarted = 0;
-        auto end = GetTickCount64() + 110000;
-        while (!session->cancel && !stop_ && GetTickCount64() < end)
+        auto deadline = GetTickCount64() + 110000;
+        while (!session->cancel && !stop_ && GetTickCount64() < deadline)
         {
             auto frame = worker.Next(session->cancel);
-            if (session->cancel || stop_) break;
+            if (session->cancel || stop_)
+                break;
             if (sessionEpoch_ != epoch || LockedOwner(session->session) != session->sid)
                 throw std::runtime_error("enrollment.sessionChanged");
-            if (GetTickCount64() - session->heartbeat > 10000)
+            auto now = GetTickCount64();
+            if (now - session->heartbeat > 10000)
                 throw std::runtime_error("enrollment.expired");
-            auto visible = PreviewPresentation(frame);
-            visible.update({{"state", frame.contains("preview") ? (session->capture ? "capturing" : "preview") : "preparing"},
-                            {"sequence", ++sequence}, {"accepted", good}, {"target", 2}});
-            if (session->capture)
+            auto requested = session->captureRequested.load();
+            if (requested && now - requested > 20000)
+                throw std::runtime_error(visible.value("status", "vision.timeout"));
+            const auto kind = frame.value("kind", "");
+            if (kind == "preview")
             {
-                if (!captureStarted) captureStarted = GetTickCount64();
-                if (GetTickCount64() - captureStarted > 20000)
-                    throw std::runtime_error(frame.value("status", "vision.timeout"));
-                if (frame.value("status", "") == "vision.ready" && frame.value("live", false)) ++good;
-                else good = 0;
-                visible["accepted"] = good;
-                if (good >= 2)
+                auto display = PreviewPresentation(frame);
+                displayedFrame = frame.value("frameId", uint64_t(0));
+                for (auto key : {"previewUrl", "width", "height"})
+                    if (display.contains(key))
+                        visible[key] = std::move(display[key]);
+                visible["frameId"] = displayedFrame;
+                visible["capturedAt"] = frame.value("capturedAt", uint64_t(0));
+                // A frame's capture time, not its arrival time, determines whether markers are usable.
+                visible["boxes"] = Json::array();
+                visible["landmarks"] = Json::array();
+                if (analysisFrame <= displayedFrame && preview::Fresh(analysisCaptured, now) &&
+                    overlay.value("width", 0) == visible.value("width", 0) &&
+                    overlay.value("height", 0) == visible.value("height", 0))
+                    for (auto key : {"boxes", "landmarks"})
+                        if (overlay.contains(key))
+                            visible[key] = overlay[key];
+                visible["overlayAgeMs"] =
+                    analysisCaptured && now >= analysisCaptured ? now - analysisCaptured : 10000;
+                if (frame.contains("performance"))
+                    metrics = preview::PublicPerformance(frame["performance"]);
+                visible["performance"] = metrics;
+            }
+            else if (kind == "analysis")
+            {
+                analysisReady = true;
+                overlay = PreviewPresentation(frame);
+                analysisFrame = frame.value("frameId", uint64_t(0));
+                analysisCaptured = frame.value("capturedAt", uint64_t(0));
+                visible["status"] = overlay.value("status", "vision.noFace");
+                // Only post-click, distinct acquisition frames can advance enrollment.
+                if (preview::EligibleSample(frame, requested, lastSample))
                 {
-                    if (frame.at("compatibility") != manifest.compatibility)
-                        throw std::runtime_error("model.compatibility");
-                    auto nonce = Nonce();
+                    lastSample = frame.at("frameId").get<uint64_t>();
+                    if (frame.value("status", "") == "vision.ready" && frame.value("live", false))
+                        ++good;
+                    else
+                        good = 0;
+                    if (good >= 2)
                     {
-                        std::lock_guard lock(storeMutex_);
-                        if (session->cancel || sessionEpoch_ != epoch)
-                            throw std::runtime_error("enrollment.sessionChanged");
-                        pending_ = Pending{identity.sid, nonce, manifest.compatibility,
-                                           frame.at("embedding").get<std::vector<float>>(),
-                                           GetTickCount64() + 120000, epoch};
-                        session->nonce = nonce;
+                        if (frame.at("compatibility") != manifest.compatibility)
+                            throw std::runtime_error("model.compatibility");
+                        auto nonce = Nonce();
+                        {
+                            std::lock_guard lock(storeMutex_);
+                            if (session->cancel || sessionEpoch_ != epoch)
+                                throw std::runtime_error("enrollment.sessionChanged");
+                            pending_ = Pending{
+                                identity.sid,           nonce,
+                                manifest.compatibility, frame.at("embedding").get<std::vector<float>>(),
+                                now + 120000,           epoch};
+                            session->nonce = nonce;
+                        }
+                        visible.update({{"state", "ready"},
+                                        {"nonce", nonce},
+                                        {"accepted", good},
+                                        {"target", 2},
+                                        {"sequence", ++sequence}});
+                        worker.Continue(true, requested);
+                        {
+                            std::lock_guard lock(session->mutex);
+                            session->latest = std::move(visible);
+                            session->finished = true;
+                        }
+                        Log("enrollment.captured");
+                        return;
                     }
-                    visible["state"] = "ready";
-                    visible["nonce"] = nonce;
-                    worker.Continue(true);
-                    std::lock_guard lock(session->mutex);
-                    session->latest = std::move(visible);
-                    session->finished = true;
-                    Log("enrollment.captured");
-                    return;
                 }
             }
+            else
+                throw std::runtime_error("ipc.message");
+            visible.update({{"state", !analysisReady ? "preparing"
+                                      : requested    ? "capturing"
+                                                     : "preview"},
+                            {"sequence", ++sequence},
+                            {"accepted", good},
+                            {"target", 2}});
             {
                 std::lock_guard lock(session->mutex);
-                session->latest = std::move(visible);
+                session->latest = visible;
             }
-            worker.Continue();
-            Sleep(80); // Bounded preview cadence; the latest snapshot replaces stale frames.
+            worker.Continue(false, session->captureRequested.load());
         }
         throw std::runtime_error(session->cancel || stop_ ? "auth.cancelled" : "enrollment.expired");
     }
@@ -193,7 +264,8 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
     {
         std::lock_guard lock(session->mutex);
         session->latest = {{"state", session->cancel ? "cancelled" : "failed"},
-                           {"status", error.what()}, {"sequence", ++sequence}};
+                           {"status", error.what()},
+                           {"sequence", ++sequence}};
         session->finished = true;
     }
 }
@@ -219,6 +291,10 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         auto config = Configuration(true);
         ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
         auto session = std::make_shared<Enrollment>();
+        auto format = body.value("previewFormat", std::string{});
+        if (!format.empty() && format != "jpeg-base64-v1")
+            throw std::runtime_error("ipc.version");
+        session->compactPreview = format == "jpeg-base64-v1";
         session->token = Nonce();
         session->sid = p.sid;
         session->session = p.session;
@@ -243,6 +319,12 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
             session->token != body.value("token", ""))
             throw std::runtime_error("enrollment.expired");
         session->heartbeat = GetTickCount64();
+        if (body.contains("displayFps") && body["displayFps"].is_number())
+        {
+            double fps = body["displayFps"].get<double>();
+            if (std::isfinite(fps) && fps >= 0 && fps <= 240)
+                session->displayFps = fps;
+        }
         if (type == Message::CancelEnrollment)
         {
             StopEnrollment();
@@ -252,9 +334,21 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         {
             if (session->finished || session->cancel)
                 throw std::runtime_error("enrollment.expired");
+            uint64_t expected = 0;
+            session->captureRequested.compare_exchange_strong(expected, GetTickCount64());
             session->capture = true;
         }
         std::lock_guard lock(session->mutex);
+        if (body.value("afterSequence", int64_t(-1)) == session->latest.value("sequence", int64_t(0)))
+            return {{"sequence", session->latest.value("sequence", 0)},
+                    {"state", session->latest.value("state", "")}};
+        if (!session->compactPreview && session->latest.contains("previewUrl"))
+        {
+            auto result = session->latest;
+            result["preview"] = preview::JpegBytes(result.at("previewUrl").get<std::string>());
+            result.erase("previewUrl");
+            return result;
+        }
         return session->latest;
     }
     if (type == Message::Health || type == Message::Diagnostics)
@@ -289,6 +383,10 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                     lines.pop_front();
             }
             status["events"] = lines;
+            {
+                std::lock_guard lock(enrollmentMutex_);
+                status["previewPerformance"] = previewPerformance_;
+            }
             std::unique_lock lease(cameraMutex_, std::try_to_lock);
             if (lease.owns_lock())
             {
@@ -391,8 +489,10 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         Json faces = Json::array();
         for (auto &f : store_.Faces())
             if (f.sid == p.sid)
-                faces.push_back(
-                    {{"id", f.id}, {"label", f.label}, {"compatible", f.compatibility == compat}, {"createdAt", f.createdAt}});
+                faces.push_back({{"id", f.id},
+                                 {"label", f.label},
+                                 {"compatible", f.compatibility == compat},
+                                 {"createdAt", f.createdAt}});
         return {{"faces", faces}, {"settings", settings}};
     }
     if (type == Message::CommitEnrollment)
