@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { nextEnabled, matchChoice, placePopup } from "./controls";
+import { nextEnabled, matchChoice, placePopup, placeHint } from "./controls";
 const options = [
   { value: "a", label: "Alpha" },
   { value: "b", label: "Beta", disabled: true },
@@ -58,4 +58,27 @@ it("keeps a popup inside the viewport if its anchor has scrolled outside", () =>
     expect(result.top).toBeGreaterThanOrEqual(8);
     expect(result.top + result.maxHeight).toBeLessThanOrEqual(352);
   }
+});
+
+// Hints use full natural height even when neither side of the anchor is tall enough.
+// This prevents the short, scrollable box previously caused by menu placement.
+describe("natural-size help placement", () => {
+  it("fits complete text inside the viewport without imposing a smaller height", () => {
+    const size = { width: 280, height: 190 };
+    const p = placeHint({ left: 150, top: 170, bottom: 198 }, size, {
+      width: 600,
+      height: 360,
+    });
+    expect(p.top).toBeGreaterThanOrEqual(12);
+    expect(p.top + size.height).toBeLessThanOrEqual(348);
+  });
+  it("retains a short hint width near the right edge and opens above when needed", () => {
+    const size = { width: 90, height: 36 };
+    const p = placeHint({ left: 570, top: 310, bottom: 338 }, size, {
+      width: 600,
+      height: 360,
+    });
+    expect(p.left + size.width).toBe(588);
+    expect(p.top + size.height).toBe(304);
+  });
 });

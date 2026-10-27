@@ -1,0 +1,19 @@
+{
+  "date": "2026-10-27",
+  "scope": "Frontend feedback refinement, seven reported UI issues",
+  "frontend_tests_passed": 18,
+  "typescript_and_vite": "passed",
+  "web_assets_collection": "passed",
+  "installer_build": "passed",
+  "native_source_changed": false,
+  "native_tests_repeated": false,
+  "previous_native_tests_passed": 32,
+  "visual_acceptance": "pending_user",
+  "automated_window_testing": false,
+  "camera_refresh": "local loading state; does not set global busy",
+  "help_visibility": "hover only; click and focus do not pin",
+  "help_size": "natural content size; no scrolling or max-height",
+  "page_transition_ms": {"leave": 60, "enter": 100},
+  "credentials_or_profiles_modified": false,
+  "installer_signed": false
+}

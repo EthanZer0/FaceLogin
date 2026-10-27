@@ -140,6 +140,18 @@ async function refresh(preserveDraft = false) {
 async function refreshCameras() {
   cameras.value = (await call<any>("cameras")).cameras;
 }
+const cameraRefreshing = ref(false);
+async function refreshCameraList() {
+  if (busy.value || cameraRefreshing.value) return;
+  cameraRefreshing.value = true;
+  try {
+    await refreshCameras();
+  } catch (reason) {
+    showError(reason);
+  } finally {
+    cameraRefreshing.value = false;
+  }
+}
 const renderedFrame = ref<any>({});
 let pendingImageUrl = "",
   imageLoader: HTMLImageElement | null = null;
@@ -433,7 +445,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <div class="instrument">
+  <div class="instrument" :class="{ 'without-footer': page === 'enroll' }">
     <header class="nameplate">
       <UiIcon name="brand" :size="32" class="brand-symbol" />
       <h1>FaceLogin <span>Console</span></h1>
@@ -809,12 +821,13 @@ onBeforeUnmount(() => {
                       v-model="settings.camera"
                       :options="cameraOptions"
                       :label="t('ui.cameraDevice')"
-                      :disabled="busy || !info.admin"
+                      :disabled="busy || cameraRefreshing || !info.admin"
                     /><UiButton
                       icon="refresh"
                       :aria-label="t('ui.refreshDevices')"
+                      :loading="cameraRefreshing"
                       :disabled="busy || !info.admin"
-                      @click="run(refreshCameras)"
+                      @click="refreshCameraList"
                     />
                   </div>
                 </div>
@@ -1034,7 +1047,12 @@ onBeforeUnmount(() => {
                   ]"
                 />
               </div>
-              <div class="log-viewer" role="log" :aria-label="t('ui.events')">
+              <div
+                class="log-viewer"
+                :class="{ 'is-empty': !filteredLogs.length }"
+                role="log"
+                :aria-label="t('ui.events')"
+              >
                 <p v-if="!filteredLogs.length" class="log-empty">
                   {{ t(diagnostic ? "ui.noEvents" : "ui.checkPrompt") }}
                 </p>
@@ -1083,7 +1101,7 @@ onBeforeUnmount(() => {
         </section>
       </Transition>
     </main>
-    <footer>{{ t("ui.localProcessing") }}</footer>
+    <footer v-if="page !== 'enroll'">{{ t("ui.localProcessing") }}</footer>
     <UiDialog
       :open="dialogOpen"
       :busy="modalBusy"
@@ -1106,7 +1124,7 @@ onBeforeUnmount(() => {
               :aria-invalid="!!modalError"
               :aria-describedby="modalError ? 'modal-error' : undefined"
               @keydown.enter.prevent="confirmModal"
-            /><UiHelp :text="t('ui.renameHelp')" :label="t('ui.help')" /></div
+            /></div
         ></template>
         <template v-else-if="modal.kind === 'about'"
           ><div class="about-brand">

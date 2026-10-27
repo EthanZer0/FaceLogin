@@ -4,7 +4,7 @@
   "os": "Windows 11 Pro 10.0.26200",
   "compiler": "MSVC 19.44.35228.0 x64",
   "native_tests_passed": 32,
-  "frontend_tests_passed": 13,
+  "frontend_tests_passed": 18,
   "npm_audit": {
     "info": 0,
     "low": 0,
@@ -15,8 +15,8 @@
   },
   "installer": {
     "path": "dist/FaceLogin3Setup-dev-unsigned.exe",
-    "sha256": "6CF80BF0F250EFA40D92887DE8874A5D9B93B576E315CAA508FFF21176215F15",
-    "bytes": 7844278,
+    "sha256": "9CCE36649FFE5324D84B290661BC42B98525CABE7AB16E7662317071CD38CE8C",
+    "bytes": 7844479,
     "signed": false
   },
   "models": [
@@ -27,7 +27,7 @@
   "provider_registered": false,
   "actual_windows_authentication_tested": false,
   "ad_tested": false,
-  "scope": "Console redesign; builds and automated logic tests only. Visual acceptance delegated to user.",
+  "scope": "Frontend feedback refinement: hover-only hints, local camera refresh, focus and layout changes. Native tests are from the prior same-day build; visual acceptance delegated to user.",
   "worker_private_store_access": "denied and verified in SYSTEM-service smoke test",
   "worker_inference": "model loading and blank-frame inference passed under restricted token/private desktop",
   "native_ui": "2026-10-27 redesign: pending user visual acceptance; no automated window inspection.",

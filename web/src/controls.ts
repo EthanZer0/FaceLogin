@@ -69,3 +69,28 @@ export function placePopup(
     maxHeight: height,
   };
 }
+
+// Unlike list menus, hints retain their natural size and never gain a scroll range.
+export function placeHint(
+  anchor: { left: number; top: number; bottom: number },
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+) {
+  const margin = 12,
+    gap = 6;
+  const below = anchor.bottom + gap;
+  const preferred =
+    below + size.height <= viewport.height - margin
+      ? below
+      : anchor.top - gap - size.height;
+  return {
+    left: Math.max(
+      margin,
+      Math.min(anchor.left, viewport.width - margin - size.width),
+    ),
+    top: Math.max(
+      margin,
+      Math.min(preferred, viewport.height - margin - size.height),
+    ),
+  };
+}
