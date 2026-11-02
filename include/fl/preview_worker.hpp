@@ -17,6 +17,7 @@ struct PreviewBackend
     std::function<Json(const cv::Mat &, const std::string &, bool)> analyze;
     std::function<Json(const Json &, std::atomic_bool &)> exchange;
 };
-void RunPreviewEngine(const Json &config, const PreviewBackend &backend);
+void RunPreviewEngine(const Json &config, const PreviewBackend &backend,
+                      int analysisPriority = THREAD_PRIORITY_BELOW_NORMAL);
 void RunPreview(HANDLE pipe, const Json &config);
 } // namespace fl

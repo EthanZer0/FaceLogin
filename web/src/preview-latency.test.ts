@@ -1,6 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { PreviewLatency } from "./preview-latency";
 describe("bounded local preview timing", () => {
+  it("counts tracking work once per image without counting it as detector inference", () => {
+    const t = new PreviewLatency();
+    const frame = {
+      frameId: 7,
+      imageAgeMs: 20,
+      tracking: {
+        ready: true,
+        valid: true,
+        processingMs: 1.5,
+        sourceAgeMs: 230,
+      },
+    };
+    t.frame(frame, 2);
+    t.frame(frame, 2);
+    expect(t.summary()).toMatchObject({
+      trackingProcessSamples: 1,
+      trackingProcessP50Ms: 1.5,
+      previewImageAgeP50Ms: 22,
+      trackingSourceAgeP50Ms: 232,
+    });
+    expect(t.summary()).not.toHaveProperty("overlayInferenceSamples");
+    t.reset();
+    t.frame({ ...frame, frameId: 1 }, 1);
+    expect(t.summary().trackingProcessSamples).toBe(1);
+  });
   it("keeps preview and capture stages separate and omits skipped stages", () => {
     const t = new PreviewLatency();
     t.receive(

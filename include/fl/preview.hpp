@@ -6,6 +6,8 @@
 #include <memory>
 #include <chrono>
 #include <cctype>
+#include <bit>
+#include <thread>
 #include <wincrypt.h>
 namespace fl::preview
 {
@@ -48,7 +50,14 @@ template <class T> class Latest
 };
 inline int InferenceThreads(unsigned processors)
 {
-    return processors <= 2 ? 1 : 2;
+    return processors <= 2 ? 1 : processors < 8 ? 2 : 4;
+}
+inline unsigned AvailableProcessors()
+{
+    DWORD_PTR process = 0, system = 0;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &process, &system) && process)
+        return static_cast<unsigned>(std::popcount(static_cast<uint64_t>(process)));
+    return std::max(1u, std::thread::hardware_concurrency());
 }
 inline Json PublicPerformance(const Json &value)
 {
@@ -56,7 +65,7 @@ inline Json PublicPerformance(const Json &value)
     if (!value.is_object())
         return out;
     for (auto key : {"captureFps", "previewFps", "analysisFps", "analysisP50Ms", "analysisP95Ms",
-                     "analysisSkippedFrames"})
+                     "analysisSkippedFrames", "inferenceThreads"})
         if (value.contains(key) && value[key].is_number())
         {
             double number = value[key].get<double>();
@@ -74,10 +83,12 @@ inline void AttachOverlay(Json &visible, const Json &analysis, uint64_t id, uint
     visible["overlayIntervalMs"] = interval;
     visible["overlayAnalysisMs"] = analysis.value("analysisMs", uint64_t(0));
     visible["overlayCaptureWaitMs"] = analysis.value("captureToAnalysisMs", uint64_t(0));
+    visible["overlayFreshWaitMs"] = analysis.value("freshFrameWaitMs", uint64_t(0));
     visible["overlaySendWaitMs"] = analysis.value("analysisSendWaitMs", uint64_t(0));
     visible["overlayTransportMs"] = analysis.value("transportMs", uint64_t(0));
     visible["overlayBrokerAt"] = analysis.value("brokerAt", uint64_t(0));
-    visible["overlayAnalysisTimings"] = PublicAnalysisTimings(analysis.value("analysisTimings", Json::object()));
+    visible["overlayAnalysisTimings"] =
+        PublicAnalysisTimings(analysis.value("analysisTimings", Json::object()));
     visible["overlayWidth"] = analysis.value("width", 0);
     visible["overlayHeight"] = analysis.value("height", 0);
     for (auto key : {"boxes", "landmarks"})
@@ -88,9 +99,10 @@ inline Json PublicLatency(const Json &value)
     Json out = Json::object();
     if (!value.is_object())
         return out;
-    for (const std::string stage : {"captureToAnalysis", "overlayInference", "analysisSendWait",
-                                    "analysisTransport", "brokerToPoll", "previewQueue",
-                                    "previewRoundTrip", "overlayPresentWait", "overlayAgeUpper"})
+    for (const std::string stage :
+         {"captureToAnalysis", "overlayInference", "analysisSendWait", "analysisTransport", "brokerToPoll",
+          "previewQueue", "previewRoundTrip", "overlayPresentWait", "overlayAgeUpper", "trackingProcess",
+          "trackingSourceAge", "previewImageAge", "freshFrameWait"})
         for (const std::string percentile : {"P50Ms", "P95Ms", "Samples"})
         {
             auto key = stage + percentile;

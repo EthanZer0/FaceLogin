@@ -16,6 +16,7 @@ import {
 } from "./preview-renderer";
 import { PreviewOverlay } from "./preview-overlay";
 import { PreviewLatency } from "./preview-latency";
+import { trackingOverlay } from "./tracking-overlay";
 import UiIcon from "./components/UiIcon.vue";
 import UiButton from "./components/UiButton.vue";
 import UiSelect from "./components/UiSelect.vue";
@@ -180,18 +181,36 @@ const previewOverlay = new PreviewOverlay();
 const previewLatency = new PreviewLatency();
 const overlaySlow = ref(false);
 let overlayAnimation = 0;
+function markers(metadata: any) {
+  const now = performance.now();
+  const tracked = trackingOverlay(
+    metadata.tracking,
+    metadata.receivedAt,
+    now,
+    metadata.frameId,
+    metadata.width,
+    metadata.height,
+  );
+  if (tracked) {
+    if (tracked.boxes.length)
+      previewLatency.present(metadata.tracking.analysisFrameId, now);
+    return tracked;
+  }
+  const result = previewOverlay.sample(
+    now,
+    metadata.frameId || 0,
+    metadata.width || 0,
+    metadata.height || 0,
+  );
+  previewLatency.present(previewOverlay.presentedFrameId, now);
+  return result;
+}
 function animateOverlay() {
   const current = renderedFrame.value;
   renderedFrame.value = {
     ...current,
-    ...previewOverlay.sample(
-      performance.now(),
-      current.frameId || 0,
-      current.width || 0,
-      current.height || 0,
-    ),
+    ...markers(current),
   };
-  previewLatency.present(previewOverlay.presentedFrameId, performance.now());
   overlayAnimation = requestAnimationFrame(animateOverlay);
 }
 function resetOverlay() {
@@ -215,14 +234,8 @@ const previewRenderer = new LatestImageRenderer<any>(
     // Image decoding must not roll the independently updated analysis back.
     renderedFrame.value = {
       ...metadata,
-      ...previewOverlay.sample(
-        performance.now(),
-        metadata.frameId,
-        metadata.width,
-        metadata.height,
-      ),
+      ...markers(metadata),
     };
-    previewLatency.present(previewOverlay.presentedFrameId, performance.now());
     if (!overlayAnimation) animateOverlay();
     if (lastRenderedId !== metadata.frameId) {
       ++renderedCount;
@@ -307,6 +320,8 @@ async function poll(epoch: number) {
     if (result.sequence !== lastSequence) {
       lastSequence = result.sequence;
       frame.value = result;
+      previewLatency.frame(result, received - dispatched);
+      if (result.tracking) result.tracking.sourceAgeMs += received - dispatched;
       previewLatency.receive(result, started, dispatched, received);
       const previewUrl =
         result.previewUrl ||

@@ -2,11 +2,13 @@
 export class PreviewLatency {
   private values = new Map<string, number[]>();
   private id = 0;
+  private frameId = 0;
   private pending: { id: number; received: number; ageUpper: number } | null =
     null;
   reset() {
     this.values.clear();
     this.id = 0;
+    this.frameId = 0;
     this.pending = null;
   }
   private add(key: string, value: number) {
@@ -15,6 +17,19 @@ export class PreviewLatency {
     list.push(value);
     if (list.length > 128) list.shift();
     this.values.set(key, list);
+  }
+  frame(packet: Record<string, any>, roundTrip: number) {
+    if (!packet.frameId || packet.frameId <= this.frameId) return;
+    this.frameId = packet.frameId;
+    this.add("previewImageAge", Number(packet.imageAgeMs) + roundTrip);
+    if (packet.tracking?.ready) {
+      this.add("trackingProcess", Number(packet.tracking.processingMs));
+      if (packet.tracking.valid)
+        this.add(
+          "trackingSourceAge",
+          Number(packet.tracking.sourceAgeMs) + roundTrip,
+        );
+    }
   }
   receive(
     packet: Record<string, any>,
@@ -29,6 +44,7 @@ export class PreviewLatency {
     this.add("previewRoundTrip", received - dispatched);
     const stages = {
       overlayCaptureWaitMs: "captureToAnalysis",
+      overlayFreshWaitMs: "freshFrameWait",
       overlayAnalysisMs: "overlayInference",
       overlaySendWaitMs: "analysisSendWait",
       overlayTransportMs: "analysisTransport",

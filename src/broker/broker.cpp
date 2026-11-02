@@ -188,6 +188,7 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                         visible[key] = std::move(display[key]);
                 visible["frameId"] = displayedFrame;
                 visible["capturedAt"] = frame.value("capturedAt", uint64_t(0));
+                visible["tracking"] = TrackingPresentation(frame.value("tracking", Json::object()));
                 if (frame.contains("performance"))
                     metrics = preview::PublicPerformance(frame["performance"]);
                 visible["performance"] = metrics;
@@ -202,8 +203,10 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                     analysisInterval = 0.65 * analysisInterval + 0.35 * double(captured - analysisCaptured);
                 analysisCaptured = captured;
                 overlay["analysisMs"] = frame.value("analysisMs", uint64_t(0));
-                overlay["analysisTimings"] = PublicAnalysisTimings(frame.value("analysisTimings", Json::object()));
+                overlay["analysisTimings"] =
+                    PublicAnalysisTimings(frame.value("analysisTimings", Json::object()));
                 overlay["captureToAnalysisMs"] = frame.value("captureToAnalysisMs", uint64_t(0));
+                overlay["freshFrameWaitMs"] = frame.value("freshFrameWaitMs", uint64_t(0));
                 overlay["analysisSendWaitMs"] = frame.value("analysisSendWaitMs", uint64_t(0));
                 auto sent = frame.value("analysisSentAt", now);
                 overlay["transportMs"] = now >= sent ? now - sent : 0;
@@ -362,6 +365,13 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         latest["overlayAgeMs"] = captured && now >= captured ? now - captured : 10000;
         auto received = latest.value("overlayBrokerAt", uint64_t(0));
         latest["overlayBrokerWaitMs"] = received && now >= received ? now - received : 0;
+        if (latest.contains("tracking"))
+        {
+            auto source = latest["tracking"].value("sourceCapturedAt", uint64_t(0));
+            latest["tracking"]["sourceAgeMs"] = source && now >= source ? now - source : 10000;
+        }
+        auto imageCaptured = latest.value("capturedAt", uint64_t(0));
+        latest["imageAgeMs"] = imageCaptured && now >= imageCaptured ? now - imageCaptured : 10000;
         if (!session->compactPreview && latest.contains("previewUrl"))
         {
             auto result = latest;

@@ -80,7 +80,7 @@ cv::Mat Align(const cv::Mat &image, const std::array<cv::Point2f, 5> &p)
 }
 Pipeline::Pipeline(const std::filesystem::path &dir, int threads) : model_(ModelManifest::Load(dir))
 {
-    options_.SetIntraOpNumThreads(std::clamp(threads, 1, 2));
+    options_.SetIntraOpNumThreads(std::clamp(threads, 1, 4));
     options_.SetInterOpNumThreads(1);
     options_.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
     options_.AddConfigEntry("session.intra_op.allow_spinning", "0");

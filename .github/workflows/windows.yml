@@ -25,6 +25,7 @@ jobs:
           Pop-Location
           node scripts/test-overlay-latency.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Overlay latency benchmark failed' }
+          ./scripts/test-preview-tracking.ps1
       - name: Build unsigned development installer
         shell: pwsh
         run: |
@@ -41,6 +42,7 @@ jobs:
             validation/acceptance.json
             out/native-tests.xml
             out/overlay-latency-benchmark.json
+            out/tracking-*-benchmark.json
           compression-level: 0
           if-no-files-found: error
 # Bundled model archives are hash-pinned and restricted to non-commercial research. No signing secrets, automatic public release or host CP registration.

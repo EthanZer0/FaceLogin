@@ -104,6 +104,31 @@ Json PreviewPresentation(const Json &frame)
     }
     return result;
 }
+Json TrackingPresentation(const Json &value)
+{
+    Json geometry = Json::object();
+    for (auto key : {"width", "height", "boxes", "landmarks"})
+        if (value.contains(key))
+            geometry[key] = value[key];
+    auto out = PreviewPresentation(geometry);
+    out.erase("status");
+    out["ready"] = value.value("ready", false);
+    out["valid"] = value.value("valid", false);
+    for (auto key : {"frameId", "analysisFrameId", "sourceCapturedAt"})
+    {
+        uint64_t n = value.value(key, uint64_t(0));
+        if (n > 9007199254740991ULL)
+            throw std::runtime_error("ipc.message");
+        out[key] = n;
+    }
+    if (value.contains("processingMs") && value["processingMs"].is_number())
+    {
+        double ms = value["processingMs"];
+        if (std::isfinite(ms) && ms >= 0 && ms <= 60000)
+            out["processingMs"] = ms;
+    }
+    return out;
+}
 void SetBody(Envelope &e, const Json &j)
 {
     auto s = j.dump();
