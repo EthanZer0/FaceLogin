@@ -36,7 +36,6 @@ import {
   groupEvents,
   type DiagnosticEvent,
 } from "./diagnostics";
-import type { IconName } from "./icons";
 import { translate } from "./i18n";
 import { useAutoDismiss } from "./auto-dismiss";
 import { deploymentStatusKey, type DeploymentStatus } from "./deployment-state";
@@ -711,7 +710,7 @@ watch(
 onMounted(() =>
   document.addEventListener("visibilitychange", updateDocumentVisibility),
 );
-const diagnosticCards = computed(() => {
+const diagnosticOverview = computed(() => {
   const current = diagnostic.value;
   const connected = diagnosticsConnected.value;
   const count = current?.faceCounts;
@@ -723,63 +722,51 @@ const diagnosticCards = computed(() => {
     active: "diag.residentActive",
     degraded: "diag.residentDegraded",
   };
-  return [
-    {
-      icon: "server",
-      label: "ui.broker",
-      value: t(
-        connected === true
-          ? "diag.connected"
-          : connected === false
-            ? "diag.disconnected"
-            : "diag.unknown",
-      ),
-      tone:
-        connected === true
-          ? "good"
-          : connected === false
-            ? "warning"
-            : "neutral",
-    },
-    {
-      icon: "model",
-      label: "diag.model",
-      value:
-        current?.model === "antelopev2"
-          ? t("ui.modelAccurate")
-          : current?.model === "buffalo_l"
-            ? t("ui.modelStandard")
-            : t("diag.unknown"),
-      detail: current
-        ? t(current.modelReady ? "ui.verified" : "ui.needsSetup")
-        : undefined,
-      tone: current?.modelReady === false ? "warning" : "neutral",
-    },
-    {
-      icon: "brand",
-      label: "diag.faces",
-      value: count ? `${count.compatible} / ${count.total}` : "—",
-      detail: t("diag.compatibleTotal"),
-      tone: "neutral",
-    },
-    {
-      icon: "chip",
-      label: "diag.resident",
-      value: t(residentNames[resident ?? ""] ?? "diag.unknown"),
-      tone:
-        resident === "ready" || resident === "active"
-          ? "good"
-          : resident === "degraded"
-            ? "warning"
-            : "neutral",
-    },
-  ] satisfies {
-    icon: IconName;
-    label: string;
-    value: string;
-    tone: string;
-    detail?: string;
-  }[];
+  return {
+    statuses: [
+      {
+        label: "diag.service",
+        value: t(
+          connected === true
+            ? "diag.connected"
+            : connected === false
+              ? "diag.disconnected"
+              : "diag.unknown",
+        ),
+        tone:
+          connected === true
+            ? "good"
+            : connected === false
+              ? "warning"
+              : "neutral",
+      },
+      {
+        label: "diag.resident",
+        value: t(residentNames[resident ?? ""] ?? "diag.unknown"),
+        tone:
+          resident === "ready" || resident === "active"
+            ? "good"
+            : resident === "degraded"
+              ? "warning"
+              : "neutral",
+      },
+    ],
+    model:
+      current?.model === "antelopev2"
+        ? t("ui.modelAccurate")
+        : current?.model === "buffalo_l"
+          ? t("ui.modelStandard")
+          : t("diag.unknown"),
+    modelDetail: current
+      ? t(current.modelReady ? "ui.verified" : "ui.needsSetup")
+      : undefined,
+    modelWarning: current?.modelReady === false,
+    faces: count
+      ? t("diag.compatibleCount")
+          .replace("{compatible}", String(count.compatible))
+          .replace("{total}", String(count.total))
+      : "—",
+  };
 });
 const updatedTime = computed(() =>
   diagnosticsUpdated.value
@@ -1411,24 +1398,39 @@ onBeforeUnmount(() => {
                 >
               </div>
             </div>
-            <dl class="diag-overview">
-              <div
-                v-for="card in diagnosticCards"
-                :key="card.label"
-                class="diag-overview-item"
-                :data-tone="card.tone"
-              >
-                <dt>
-                  <UiIcon :name="card.icon" :size="16" /><span>{{
-                    t(card.label)
-                  }}</span>
-                </dt>
-                <dd>
-                  <strong>{{ card.value }}</strong
-                  ><small v-if="card.detail">{{ card.detail }}</small>
-                </dd>
-              </div>
-            </dl>
+            <div class="diag-status-line">
+              <dl class="diag-status-bubbles">
+                <div
+                  v-for="status in diagnosticOverview.statuses"
+                  :key="status.label"
+                  class="diag-status-bubble"
+                  :data-tone="status.tone"
+                >
+                  <dt>
+                    <span class="diag-status-dot" aria-hidden="true"></span>
+                    {{ t(status.label) }}
+                  </dt>
+                  <dd>{{ status.value }}</dd>
+                </div>
+              </dl>
+              <dl class="diag-status-facts">
+                <div>
+                  <dt>{{ t("diag.model") }}</dt>
+                  <dd>
+                    <strong>{{ diagnosticOverview.model }}</strong>
+                    <small
+                      v-if="diagnosticOverview.modelDetail"
+                      :class="{ 'state-warning': diagnosticOverview.modelWarning }"
+                      >{{ diagnosticOverview.modelDetail }}</small
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ t("diag.faces") }}</dt>
+                  <dd><strong>{{ diagnosticOverview.faces }}</strong></dd>
+                </div>
+              </dl>
+            </div>
             <div class="diag-content">
               <section class="log-panel">
                 <div class="panel-head">
