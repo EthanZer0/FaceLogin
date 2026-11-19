@@ -16,6 +16,8 @@ struct ModelManifest
     static ModelManifest Load(const std::filesystem::path &directory);
 };
 
+ModelManifest LoadModelForSelection(const std::string &id, const std::filesystem::path &directory);
+
 // A mode is available only when the active pack carries its required model.
 // "none" is always available and is the fail-safe default for older packs.
 // The upstream model default is 0.5, but that operating point accepts printed

@@ -344,5 +344,19 @@
   "setup.finishAndEnable": "Finish and enable face sign-in",
   "setup.later": "Later",
   "setup.enableHelp": "This Windows account has a face profile ready to use. Enabling face sign-in keeps Windows password and PIN available. If an older version of FaceLogin is detected, its sign-in component will be backed up and disabled.",
-  "setup.profileRequired": "This account has no face profile compatible with the selected model. Enroll a face before enabling face sign-in."
+  "setup.profileRequired": "This account has no face profile compatible with the selected model. Enroll a face before enabling face sign-in.",
+  "model.hintActive": "This model is currently in use.",
+  "model.hintReady": "Installed. Select it and save to switch.",
+  "model.hintMissing": "Not installed. Click to import its model package.",
+  "model.hintRepair": "Model validation failed. Click to import it again.",
+  "model.hintUnknown": "Model status has not been checked yet.",
+  "model.importPrompt": "This model is not installed. Choose its FaceLogin ZIP package.",
+  "model.repairPrompt": "This model failed validation. Choose its ZIP package to import it again.",
+  "model.selectZip": "Choose model package",
+  "model.importReady": "Model imported. Select it and save to switch.",
+  "model.wrongPack": "This package is for the other model. Choose the ZIP for the requested model.",
+  "model.archiveInvalid": "The package is incomplete or failed verification. Choose a FaceLogin ZIP for this release.",
+  "model.confirmSwitch": "This account has no profiles compatible with the target model. You will need to enroll after switching. Your previous compatible profiles are available when you switch back.",
+  "model.notInstalled": "Install the target model in Settings before switching.",
+  "model.needsRepair": "The target model failed validation. Import it again."
 }

@@ -83,6 +83,7 @@ Get-ChildItem $thirdPartyRoot -Recurse -File | Where-Object { $_.Name -match '^(
     Copy-Item -LiteralPath $_.FullName -Destination $destination
 }
 Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Extension -in @('.exe','.dll') } | ForEach-Object { [ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash;signature=(Get-AuthenticodeSignature -LiteralPath $_.FullName).Status.ToString()} } | ConvertTo-Json | Set-Content (Join-Path $dist 'binaries.json') -Encoding utf8
+Copy-Item -LiteralPath $metadataPath -Destination (Join-Path $notices 'model-packs.json')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'dependencies.lock.json'),(Join-Path $projectRoot 'web/package-lock.json'),(Join-Path $projectRoot 'models/catalog.json') -Destination $notices
 if (Test-Path -LiteralPath (Join-Path $dist 'models.json')) {
     Copy-Item -LiteralPath (Join-Path $dist 'models.json') -Destination $notices

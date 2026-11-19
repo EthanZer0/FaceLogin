@@ -237,7 +237,17 @@ void HandleMessage(const fl::Json &request)
             ComPtr<IFileOpenDialog> picker;
             fl::Check(SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
                                                  IID_PPV_ARGS(&picker))), "model.importFailed");
-            picker->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+            const auto model = body.value("model", std::string{});
+            if (!model.empty())
+            {
+                if ((model != "buffalo_l" && model != "antelopev2") || !fl::console::TrustedInstallation())
+                    throw std::runtime_error("model.importFailed");
+                const COMDLG_FILTERSPEC filter{L"FaceLogin model package (*.zip)", L"*.zip"};
+                picker->SetFileTypes(1, &filter);
+                picker->SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
+            }
+            else
+                picker->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
             auto title = fl::Wide(fl::Locale("ui.importModel"));
             picker->SetTitle(title.c_str());
             if (FAILED(picker->Show(window))) throw std::runtime_error("model.importCancelled");
@@ -349,6 +359,9 @@ void HandleMessage(const fl::Json &request)
                 CoInitializeEx(nullptr, COINIT_MULTITHREADED);
                 auto exe = fl::ExeDir() / L"FaceLoginDeploy.exe";
                 auto args = L"import-model \"" + fl::Wide(body.at("directory").get<std::string>()) + L"\"";
+                const auto model = body.value("model", std::string{});
+                if (!model.empty())
+                    args = L"import-model-zip \"" + fl::Wide(body.at("directory").get<std::string>()) + L"\" " + fl::Wide(model);
                 SHELLEXECUTEINFOW process{sizeof(process)};
                 process.fMask = SEE_MASK_NOCLOSEPROCESS;
                 process.hwnd = window;
@@ -357,13 +370,17 @@ void HandleMessage(const fl::Json &request)
                 process.lpParameters = args.c_str();
                 process.nShow = SW_HIDE;
                 BOOL launched = ShellExecuteExW(&process);
+                const auto launchError = launched ? ERROR_SUCCESS : GetLastError();
                 CoUninitialize();
-                fl::Check(launched && process.hProcess, "model.importFailed");
+                if (launchError == ERROR_CANCELLED)
+                    throw std::runtime_error("model.importCancelled");
+                if (!launched || !process.hProcess)
+                    throw std::runtime_error("model.importFailed");
                 fl::Handle handle(process.hProcess);
                 WaitForSingleObject(handle.get(), INFINITE);
                 DWORD code = 1;
                 GetExitCodeProcess(handle.get(), &code);
-                if (code) throw std::runtime_error("model.importFailed");
+                if (code) throw std::runtime_error(code == 28 ? "model.wrongPack" : code == 29 ? "model.archiveInvalid" : "model.importFailed");
                 (*r)["ok"] = true;
                 (*r)["data"] = {{"saved", true}};
                 if (!PostMessageW(window, WM_APP + 1, 0, reinterpret_cast<LPARAM>(r))) delete r;
@@ -382,6 +399,7 @@ void HandleMessage(const fl::Json &request)
                                : action == "delete"      ? fl::Message::DeleteFace
                                : action == "settings"    ? fl::Message::Settings
                                : action == "activate"    ? fl::Message::ActivateModel
+                               : action == "modelCatalog" ? fl::Message::ModelCatalog
                                : action == "password"    ? fl::Message::UpdatePassword
                                : action == "diagnostics" ? fl::Message::Diagnostics
                                                          : throw std::runtime_error("console.action");

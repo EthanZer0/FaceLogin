@@ -761,6 +761,90 @@ int RepairPath(SC_HANDLE manager, const std::filesystem::path &candidate)
     return 0;
 }
 
+
+void ImportOfflineArchive(const std::filesystem::path &source, const std::string &id)
+{
+    namespace fs = std::filesystem;
+    if (id != "buffalo_l" && id != "antelopev2")
+        throw std::runtime_error("model.unsupported");
+    if (!fl::console::TrustedInstallation())
+        throw std::runtime_error("deployment.installRequired");
+    fl::installation::CheckInstalledFiles(fl::ExeDir());
+    fl::installation::CheckDataPaths(fl::ExeDir());
+    const auto pins = fl::ReadJson(fl::ExeDir() / L"notices" / L"model-packs.json");
+    std::error_code sizeError;
+    const auto size = fs::file_size(source, sizeError);
+    if (sizeError || !size || size > 512ull * 1024 * 1024)
+        throw std::runtime_error("model.archiveInvalid");
+    GUID guid{};
+    wchar_t name[40]{};
+    fl::Check(SUCCEEDED(CoCreateGuid(&guid)) && StringFromGUID2(guid, name, ARRAYSIZE(name)), "model.importFailed");
+    const auto root = fl::ModelDataDir();
+    const auto scratch = root / name;
+    fl::installation::CreateProtectedDirectory(scratch, false);
+    struct Cleanup
+    {
+        fs::path path;
+        ~Cleanup()
+        {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    } cleanup{scratch};
+    const auto archive = scratch / L"model.zip";
+    {
+        std::ifstream input(source, std::ios::binary);
+        std::ofstream output(archive, std::ios::binary);
+        std::vector<char> buffer(64 * 1024);
+        uintmax_t remaining = size;
+        while (remaining)
+        {
+            const auto count = static_cast<std::streamsize>(std::min<uintmax_t>(remaining, buffer.size()));
+            if (!input.read(buffer.data(), count) || !output.write(buffer.data(), count))
+                throw std::runtime_error("model.archiveInvalid");
+            remaining -= count;
+        }
+        output.close();
+        if (!output || input.peek() != EOF)
+            throw std::runtime_error("model.archiveInvalid");
+    }
+    const auto digest = fl::Sha256(archive);
+    bool matched = false;
+    for (const auto &pin : pins)
+        if (pin.at("bytes").get<uintmax_t>() == size && pin.at("sha256").get<std::string>() == digest)
+        {
+            if (pin.at("id") != id)
+                throw std::runtime_error("model.wrongPack");
+            matched = true;
+            break;
+        }
+    if (!matched)
+        throw std::runtime_error("model.archiveInvalid");
+
+    // Only a known FaceLogin archive can reach the extractor, from an
+    // administrator-owned copy that cannot be changed between check and use.
+    wchar_t system[MAX_PATH]{};
+    const auto length = GetSystemDirectoryW(system, ARRAYSIZE(system));
+    fl::Check(length && length < ARRAYSIZE(system), "model.importFailed");
+    const auto tar = fs::path(system) / L"tar.exe";
+    const auto contents = scratch / L"contents";
+    fl::installation::CreateProtectedDirectory(contents, false);
+    auto command = L"\"" + tar.wstring() + L"\" -xf \"" + archive.wstring() + L"\" -C \"" +
+                   contents.wstring() + L"\"";
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION child{};
+    fl::Check(CreateProcessW(tar.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                             nullptr, scratch.c_str(), &startup, &child), "model.importFailed");
+    fl::Handle process(child.hProcess), thread(child.hThread);
+    DWORD result = 1;
+    if (WaitForSingleObject(process.get(), INFINITE) != WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(process.get(), &result) || result != 0)
+        throw std::runtime_error("model.archiveInvalid");
+    fl::setup::CopyModel(contents, root / id, id);
+    std::error_code error;
+    fs::remove_all(root / (id + ".setup-previous"), error);
+}
+
 struct DeploymentLock
 {
     fl::Handle mutex;
@@ -991,6 +1075,13 @@ int wmain(int argc, wchar_t **argv)
             InstallService(manager.value);
             fl::installation::Record(fl::ExeDir(), L"3.0.0");
             std::cout << "Service installed. Use Console to enroll and enable face login.\n";
+            return 0;
+        }
+        if (command == L"import-model-zip")
+        {
+            if (argc != 4)
+                return 2;
+            ImportOfflineArchive(argv[2], fl::Utf8(argv[3]));
             return 0;
         }
         if (command == L"import-model")

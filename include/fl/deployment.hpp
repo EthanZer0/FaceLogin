@@ -57,6 +57,10 @@ inline void Run(const Steps &steps, bool previouslyEnabled)
 inline DWORD ExitCode(std::string_view error)
 {
     error = error.substr(0, error.find(':'));
+    if (error == "model.wrongPack")
+        return 28;
+    if (error == "model.archiveInvalid")
+        return 29;
     if (error == "deploy.restartRequired")
         return 26;
     if (error == "deploy.modelNotReady")

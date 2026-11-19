@@ -151,10 +151,42 @@ const canOfferEnrollmentDeployment = computed(
       compatibleCount.value,
     ),
 );
-const modelOptions = computed(() => [
-  { value: "buffalo_l", label: t("ui.modelStandard") },
-  { value: "antelopev2", label: t("ui.modelAccurate") },
-]);
+type ModelStatus = { state: "ready" | "missing" | "repair"; compatible?: number; liveness?: string[] };
+const modelCatalog = ref<Record<string, ModelStatus>>({});
+const activeModel = computed(() => health.value?.model ?? JSON.parse(savedSettings.value || "{}").model);
+function modelName(id: string) {
+  return t(id === "antelopev2" ? "ui.modelAccurate" : "ui.modelStandard");
+}
+const modelOptions = computed(() =>
+  ["buffalo_l", "antelopev2"].map((value) => {
+    const state = modelCatalog.value[value]?.state;
+    const hint = state === "missing" ? "model.hintMissing"
+      : state === "repair" ? "model.hintRepair"
+      : value === activeModel.value ? "model.hintActive"
+      : state === "ready" ? "model.hintReady" : "model.hintUnknown";
+    return { value, label: modelName(value), hint: t(hint), actionOnly: state !== "ready" };
+  }),
+);
+async function refreshModelCatalog(imported = false) {
+  modelCatalog.value = await call("modelCatalog", { imported });
+}
+watch(page, (value) => {
+  if (value === "settings") void refreshModelCatalog().catch(() => {});
+}, { immediate: true });
+async function selectModel(value: string | number) {
+  if (busy.value || !info.value.admin || typeof value !== "string") return;
+  const checked = modelCatalog.value[value];
+  if (!checked) {
+    await run(() => refreshModelCatalog());
+    if (modelCatalog.value[value]) await selectModel(value);
+    return;
+  }
+  if (checked.state === "ready") {
+    settings.value.model = value;
+  } else {
+    await openModal("importModel", { model: value, repair: checked.state === "repair" });
+  }
+}
 const logFilterOptions = computed(() => [
   { value: "all", label: t("ui.allEvents") },
   { value: "errors", label: t("ui.errorsOnly") },
@@ -536,13 +568,13 @@ const rotationOptions = [0, 90, 180, 270].map((value) => ({
   label: `${value}°`,
 }));
 const livenessOptions = computed(() =>
-  livenessChoices(health.value?.availableLiveness, t),
+  livenessChoices(modelCatalog.value[settings.value.model]?.liveness ?? health.value?.availableLiveness, t),
 );
 const livenessUnavailable = computed(
   () =>
     settings.value.liveness !== "none" &&
-    !!health.value?.availableLiveness &&
-    !health.value.availableLiveness.includes(settings.value.liveness),
+    !!(modelCatalog.value[settings.value.model]?.liveness ?? health.value?.availableLiveness) &&
+    !(modelCatalog.value[settings.value.model]?.liveness ?? health.value?.availableLiveness).includes(settings.value.liveness),
 );
 const languageOptions = computed(() => [
   { value: "auto", label: t("ui.followSystem") },
@@ -554,6 +586,7 @@ const modalTitle = computed(() => {
   const item = modal.value;
   if (item?.setup)
     return t(item.setup === "saved" ? "setup.savedTitle" : "setup.enableTitle");
+  if (item?.kind === "importModel" || item?.kind === "switchModel") return modelName(item.model);
   return t(item?.kind === "about" ? "ui.about" : "ui.modal." + item?.kind);
 });
 async function readDeploymentStatus() {
@@ -627,6 +660,18 @@ async function confirmModal() {
       await refresh(true);
       return;
     }
+    if (item.kind === "importModel") {
+      await call("importModel", { model: item.model });
+      completed = true;
+      await refreshModelCatalog(true);
+      notice.value = t("model.importReady");
+      return;
+    }
+    if (item.kind === "switchModel") {
+      await saveSettings();
+      completed = true;
+      return;
+    }
     if (item.kind === "recover") {
       await call("recover", { confirmed: true });
       recoveryDone.value = true;
@@ -653,6 +698,10 @@ async function confirmModal() {
     }
   } catch (reason) {
     const failure = reason instanceof Error ? reason.message : String(reason);
+    if (item.kind === "importModel" && failure === "model.importCancelled") {
+      completed = true;
+      return;
+    }
     if (
       ["recover", "deploy"].includes(item.kind) &&
       ["recovery.timeout", "deployment.timeout", "ipc.timeout"].includes(
@@ -684,17 +733,32 @@ async function confirmModal() {
 async function saveSettings() {
   const threshold = Number(settings.value.livenessThreshold);
   if (!Number.isFinite(threshold) || threshold < 0.05 || threshold > 0.99) {
-    error.value = t("liveness.threshold");
+    throw new Error("liveness.threshold");
+  }
+  const update = { ...settings.value, livenessThreshold: Math.round(threshold * 100) / 100 };
+  try {
+    await call("settings", update);
+  } catch (reason) {
+    void refreshModelCatalog().catch(() => {});
+    throw reason;
+  }
+  settings.value = update;
+  savedSettings.value = JSON.stringify(update);
+  notice.value = t("status.saved");
+  try {
+    await refresh();
+    if (page.value === "settings") void refreshModelCatalog().catch(() => {});
+  } catch (reason) {
+    showError(reason);
+  }
+}
+async function requestSaveSettings() {
+  const id = settings.value.model;
+  if (id !== activeModel.value && modelCatalog.value[id]?.compatible === 0) {
+    await openModal("switchModel", { model: id });
     return;
   }
-  const saved = savedSettings.value ? JSON.parse(savedSettings.value) : {};
-  if (settings.value.model !== saved.model)
-    await call("activate", { model: settings.value.model });
-  settings.value.livenessThreshold = Math.round(threshold * 100) / 100;
-  await call("settings", settings.value);
-  savedSettings.value = JSON.stringify(settings.value);
-  await refresh();
-  notice.value = t("status.saved");
+  await run(saveSettings);
 }
 const nativeVisible = ref(true);
 const pageVisible = ref(!document.hidden);
@@ -1304,7 +1368,8 @@ onBeforeUnmount(() => {
                     </div>
                     <div class="model-control">
                       <UiSegmented
-                        v-model="settings.model"
+                        :model-value="settings.model"
+                        @update:model-value="selectModel"
                         class="model-segment"
                         :options="modelOptions"
                         :label="t('model.title')"
@@ -1428,7 +1493,7 @@ onBeforeUnmount(() => {
                 ><UiButton
                   variant="primary"
                   :disabled="busy || !dirty"
-                  @click="run(saveSettings)"
+                  @click="requestSaveSettings"
                   >{{ t("action.save") }}</UiButton
                 >
               </div>
@@ -1672,6 +1737,10 @@ onBeforeUnmount(() => {
         <p v-else-if="modal.kind === 'deploy'">
           {{ t(modal.setup ? "setup.enableHelp" : "deployment.confirm") }}
         </p>
+        <p v-else-if="modal.kind === 'importModel'">
+          {{ t(modal.repair ? "model.repairPrompt" : "model.importPrompt") }}
+        </p>
+        <p v-else-if="modal.kind === 'switchModel'">{{ t("model.confirmSwitch") }}</p>
         <p v-else-if="modal.kind === 'recover'">{{ t("recovery.confirm") }}</p>
         <p v-else>{{ t("ui.discardHelp") }}</p>
         <Transition name="notice"
@@ -1722,6 +1791,10 @@ onBeforeUnmount(() => {
                   : t(
                       modal.kind === "rename"
                         ? "ui.saveName"
+                        : modal.kind === "importModel"
+                          ? "model.selectZip"
+                          : modal.kind === "switchModel"
+                            ? "action.save"
                         : modal.kind === "delete"
                           ? "action.delete"
                           : modal.kind === "deploy"

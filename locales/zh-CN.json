@@ -344,5 +344,19 @@
   "setup.finishAndEnable": "完成并启用人脸登录",
   "setup.later": "稍后",
   "setup.enableHelp": "当前 Windows 账户已有可用的人脸档案。启用后可在锁屏使用人脸登录，Windows 密码和 PIN 入口保留。如检测到旧版 FaceLogin，将备份并停用旧版登录组件。",
-  "setup.profileRequired": "当前账户没有与所选模型兼容的人脸档案。请先录入人脸，再启用人脸登录。"
+  "setup.profileRequired": "当前账户没有与所选模型兼容的人脸档案。请先录入人脸，再启用人脸登录。",
+  "model.hintActive": "当前正在使用此模型。",
+  "model.hintReady": "已安装。选中并保存即可切换。",
+  "model.hintMissing": "尚未安装。点击可导入模型包。",
+  "model.hintRepair": "模型校验失败。点击可重新导入。",
+  "model.hintUnknown": "模型状态尚未确认。",
+  "model.importPrompt": "此模型尚未安装。请选择对应的 FaceLogin ZIP 模型包。",
+  "model.repairPrompt": "此模型的文件校验失败。请选择对应的 ZIP 模型包重新导入。",
+  "model.selectZip": "选择模型包",
+  "model.importReady": "模型已导入。可选中并保存以切换。",
+  "model.wrongPack": "你选择的是另一种模型包。请选择当前模型对应的 ZIP。",
+  "model.archiveInvalid": "模型包不完整或校验失败。请选择与此版本配套的 FaceLogin ZIP。",
+  "model.confirmSwitch": "当前账户没有与目标模型兼容的档案。切换后需要重新录入。切回原模型时，仍可使用原来兼容的档案。",
+  "model.notInstalled": "目标模型尚未安装，请先在设置中导入。",
+  "model.needsRepair": "目标模型校验失败，请重新导入。"
 }

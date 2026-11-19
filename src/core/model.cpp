@@ -17,6 +17,24 @@ std::filesystem::path ModelDirectory(const std::string &id)
 {
     return ModelDirectory(id, ModelDataDir(), ExeDir() / "bundled-models");
 }
+ModelManifest LoadModelForSelection(const std::string &id, const std::filesystem::path &directory)
+{
+    std::error_code error;
+    const auto present = std::filesystem::exists(directory, error);
+    if (!present && !error)
+        throw std::runtime_error("model.notInstalled");
+    try
+    {
+        auto manifest = ModelManifest::Load(directory);
+        if (manifest.id == id)
+            return manifest;
+    }
+    catch (const std::exception &)
+    {
+    }
+    throw std::runtime_error("model.needsRepair");
+}
+
 Json VerifyBundledModels(const std::filesystem::path &root)
 {
     Json models = Json::array();

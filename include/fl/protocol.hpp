@@ -33,6 +33,7 @@ enum class Message : uint16_t
     // this frame before disconnecting the auth pipe.
     AttemptResultAck,
     DiagnosticsSnapshot,
+    ModelCatalog,
     Last
 };
 struct Envelope

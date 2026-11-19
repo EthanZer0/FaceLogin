@@ -88,3 +88,21 @@ TEST_F(BundledModels, RejectsUnknownIdsAndMislabeledBundles)
     std::ofstream(root / "bundled" / "antelopev2" / "manifest.json") << manifest.dump();
     EXPECT_THROW(VerifyBundledModels(root / "bundled"), std::exception);
 }
+
+TEST_F(BundledModels, SelectionDistinguishesAbsentPacksFromCorruptOrWrongPacks)
+{
+    const auto selected = root / "bundled" / "antelopev2";
+    const auto errorCode = [&](const std::string &id, const std::filesystem::path &path) -> std::string {
+        try { LoadModelForSelection(id, path); }
+        catch (const std::exception &error) { return error.what(); }
+        return {};
+    };
+    EXPECT_EQ(errorCode("antelopev2", selected), "model.notInstalled");
+    std::filesystem::create_directories(selected);
+    EXPECT_EQ(errorCode("antelopev2", selected), "model.needsRepair");
+    Pack("antelopev2");
+    EXPECT_EQ(errorCode("antelopev2", selected), "");
+    EXPECT_EQ(errorCode("buffalo_l", selected), "model.needsRepair");
+    std::ofstream(selected / "recognizer.onnx", std::ios::app) << "damaged";
+    EXPECT_EQ(errorCode("antelopev2", selected), "model.needsRepair");
+}

@@ -72,7 +72,7 @@ function send<T = any>(action: string, body: unknown = {}): Promise<T> {
       },
       action === "diagnosticsSnapshot"
         ? 8000
-        : ["recover", "deploy"].includes(action)
+        : ["recover", "deploy", "importModel"].includes(action)
           ? 300000
           : 45000,
     );

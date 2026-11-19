@@ -1,5 +1,5 @@
 export type ChoiceValue = string | number;
-export type Choice = { value: ChoiceValue; label: string; disabled?: boolean };
+export type Choice = { value: ChoiceValue; label: string; disabled?: boolean; hint?: string; actionOnly?: boolean };
 export function sliderValue(
   value: number,
   min: number,

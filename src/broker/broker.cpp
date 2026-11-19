@@ -588,6 +588,33 @@ std::optional<ModelManifest> Broker::DiagnosticModel(const std::filesystem::path
 }
 Json Broker::Manage(const Peer &p, Message type, const Json &body)
 {
+    if (type == Message::ModelCatalog)
+    {
+        FaceRows rows;
+        {
+            std::lock_guard lock(storeMutex_);
+            rows = store_.ReadFaceRows(&p.sid);
+        }
+        Json catalog = Json::object();
+        for (const auto *id : {"buffalo_l", "antelopev2"})
+        {
+            try
+            {
+                const auto manifest = LoadModelForSelection(id, ModelDirectory(id));
+                const auto count = std::count_if(rows.usable.begin(), rows.usable.end(), [&](const FaceTemplate &face) {
+                    return face.compatibility == manifest.compatibility;
+                });
+                catalog[id] = {{"state", "ready"}, {"compatible", count}, {"liveness", AvailableLiveness(manifest)}};
+            }
+            catch (const std::exception &error)
+            {
+                catalog[id] = {{"state", std::string_view(error.what()) == "model.notInstalled" ? "missing" : "repair"}};
+            }
+        }
+        if (body.value("imported", false) && p.admin)
+            ScheduleResidentRefresh();
+        return catalog;
+    }
     if (type == Message::ListCameras)
     {
         auto config = Configuration();
@@ -948,11 +975,9 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         if (body.empty())
             return store_.Settings();
         auto current = store_.Settings();
-        if (body.value("model", current.at("model").get<std::string>()) !=
-            current.at("model").get<std::string>())
-            throw std::runtime_error("model.useActivation");
-        auto mode = body.value("liveness", current.value("liveness", std::string("none")));
-        auto manifest = ModelManifest::Load(ModelDirectory(current.at("model").get<std::string>()));
+        const auto id = body.value("model", current.at("model").get<std::string>());
+        const auto mode = body.value("liveness", current.value("liveness", std::string("none")));
+        const auto manifest = LoadModelForSelection(id, ModelDirectory(id));
         RequireLiveness(manifest, mode);
         auto updated = current;
         updated.update(body);
@@ -960,7 +985,8 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         {
             store_.Settings(updated);
             const auto applied = store_.Settings();
-            if (applied["resident"] != current["resident"] || applied["liveness"] != current["liveness"] ||
+            if (applied["model"] != current["model"] || applied["resident"] != current["resident"] ||
+                applied["liveness"] != current["liveness"] ||
                 applied["antispoofThreshold"] != current["antispoofThreshold"] ||
                 applied["livenessThreshold"] != current["livenessThreshold"])
                 ScheduleResidentRefresh();
@@ -972,7 +998,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         auto id = body.at("model").get<std::string>();
         if (id != "buffalo_l" && id != "antelopev2")
             throw std::runtime_error("model.unsupported");
-        auto manifest = ModelManifest::Load(ModelDirectory(id));
+        auto manifest = LoadModelForSelection(id, ModelDirectory(id));
         auto settings = store_.Settings();
         auto mode = settings.value("liveness", std::string("none"));
         RequireLiveness(manifest, mode);
