@@ -8,7 +8,7 @@ This is a functioning implementation baseline, not a production-accepted authent
 - Negotiate packing for native login/unlock, protected passwords, MSA packing and move-only transient secret ownership. The issue #26 defect is addressed in code and regression tests; live AD acceptance remains outstanding.
 - Separate broker/management/authentication/vision boundaries, token/session authorization, local-only versioned IPC, one-use enrollment nonces, cancellation/terminal-state checks, SYSTEM-only one-time automatic initial attempts, and session-change invalidation.
 - SQLite transactions, DPAPI-protected credentials/identity/templates, explicit empty-password state and model compatibility exclusion.
-- MF/DirectShow capture, SCRFD-10GF, five-point ArcFace alignment, buffalo_l/antelopev2 CPU recognition, quality gates, two-frame identity consensus, optional identity-bound blink and explicit facenox 128x128 anti-spoof adapter.
+- MF/DirectShow capture, SCRFD-10GF, five-point ArcFace alignment, buffalo_l/antelopev2 CPU recognition, quality gates, two-frame identity consensus, identity-bound blink and the bundled InsightFace 80x80 five-point liveness addon.
 - Non-elevated WebView2/Vue console, native credential dialog, face management, model/settings controls, three UI languages and redacted diagnostic export.
 - Program Files installation with protected ACLs, separate ProgramData, staged model import, native recovery independent of DLL loadability, legacy provider registry backup/restore, signed-release tooling and unsigned development installer.
 

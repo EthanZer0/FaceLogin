@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <testsuite name="(empty)"
-	tests="43"
+	tests="95"
 	failures="0"
 	disabled="0"
 	skipped="0"
 	hostname=""
-	time="1"
-	timestamp="2026-10-27T17:58:22"
+	time="7"
+	timestamp="2026-11-12T21:31:45"
 	>
-	<testcase name="Identity.UpnIsNotClassificationEvidence" classname="Identity.UpnIsNotClassificationEvidence" time="0.0595228" status="run">
+	<testcase name="Identity.UpnIsNotClassificationEvidence" classname="Identity.UpnIsNotClassificationEvidence" time="0.0190738" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Identity.UpnIsNotClassificationEvidence
@@ -24,7 +24,7 @@ Note: Google Test filter = Identity.UpnIsNotClassificationEvidence
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Identity.VerifiedOfflineCacheOnly" classname="Identity.VerifiedOfflineCacheOnly" time="0.030287" status="run">
+	<testcase name="Identity.VerifiedOfflineCacheOnly" classname="Identity.VerifiedOfflineCacheOnly" time="0.0164468" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Identity.VerifiedOfflineCacheOnly
@@ -32,15 +32,15 @@ Note: Google Test filter = Identity.VerifiedOfflineCacheOnly
 [----------] Global test environment set-up.
 [----------] 1 test from Identity
 [ RUN      ] Identity.VerifiedOfflineCacheOnly
-[       OK ] Identity.VerifiedOfflineCacheOnly (1 ms)
-[----------] 1 test from Identity (1 ms total)
+[       OK ] Identity.VerifiedOfflineCacheOnly (0 ms)
+[----------] 1 test from Identity (0 ms total)
 
 [----------] Global test environment tear-down
 [==========] 1 test from 1 test suite ran. (1 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Protocol.RoundTripUnicodeAndDelimiters" classname="Protocol.RoundTripUnicodeAndDelimiters" time="0.018488" status="run">
+	<testcase name="Protocol.RoundTripUnicodeAndDelimiters" classname="Protocol.RoundTripUnicodeAndDelimiters" time="0.0155873" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Protocol.RoundTripUnicodeAndDelimiters
@@ -56,7 +56,7 @@ Note: Google Test filter = Protocol.RoundTripUnicodeAndDelimiters
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Protocol.RejectsMalformedFrames" classname="Protocol.RejectsMalformedFrames" time="0.0188005" status="run">
+	<testcase name="Protocol.RejectsMalformedFrames" classname="Protocol.RejectsMalformedFrames" time="0.0156133" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Protocol.RejectsMalformedFrames
@@ -72,7 +72,7 @@ Note: Google Test filter = Protocol.RejectsMalformedFrames
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Attempt.SingleTerminalAndBoundSession" classname="Attempt.SingleTerminalAndBoundSession" time="0.0197452" status="run">
+	<testcase name="Attempt.SingleTerminalAndBoundSession" classname="Attempt.SingleTerminalAndBoundSession" time="0.0290771" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Attempt.SingleTerminalAndBoundSession
@@ -88,7 +88,7 @@ Note: Google Test filter = Attempt.SingleTerminalAndBoundSession
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Authorization.ManagementCannotReleasePasswords" classname="Authorization.ManagementCannotReleasePasswords" time="0.0177287" status="run">
+	<testcase name="Authorization.ManagementCannotReleasePasswords" classname="Authorization.ManagementCannotReleasePasswords" time="0.0162094" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Authorization.ManagementCannotReleasePasswords
@@ -104,7 +104,7 @@ Note: Google Test filter = Authorization.ManagementCannotReleasePasswords
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Matching.RejectsInvalidVectors" classname="Matching.RejectsInvalidVectors" time="0.0305193" status="run">
+	<testcase name="Matching.RejectsInvalidVectors" classname="Matching.RejectsInvalidVectors" time="0.0160855" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Matching.RejectsInvalidVectors
@@ -120,7 +120,7 @@ Note: Google Test filter = Matching.RejectsInvalidVectors
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Matching.ModelIsolationAndCrossAccountAmbiguity" classname="Matching.ModelIsolationAndCrossAccountAmbiguity" time="0.0184544" status="run">
+	<testcase name="Matching.ModelIsolationAndCrossAccountAmbiguity" classname="Matching.ModelIsolationAndCrossAccountAmbiguity" time="0.0164503" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Matching.ModelIsolationAndCrossAccountAmbiguity
@@ -136,7 +136,7 @@ Note: Google Test filter = Matching.ModelIsolationAndCrossAccountAmbiguity
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Database.RoundTripEncryptedTemplatesAndPassword" classname="Database.RoundTripEncryptedTemplatesAndPassword" time="0.0364103" status="run">
+	<testcase name="Database.RoundTripEncryptedTemplatesAndPassword" classname="Database.RoundTripEncryptedTemplatesAndPassword" time="0.0350028" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Database.RoundTripEncryptedTemplatesAndPassword
@@ -144,55 +144,7 @@ Note: Google Test filter = Database.RoundTripEncryptedTemplatesAndPassword
 [----------] Global test environment set-up.
 [----------] 1 test from Database
 [ RUN      ] Database.RoundTripEncryptedTemplatesAndPassword
-[       OK ] Database.RoundTripEncryptedTemplatesAndPassword (18 ms)
-[----------] 1 test from Database (18 ms total)
-
-[----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (18 ms total)
-[  PASSED  ] 1 test.
-</system-out>
-	</testcase>
-	<testcase name="Database.LimitRollsBackAccountUpdate" classname="Database.LimitRollsBackAccountUpdate" time="0.0600286" status="run">
-		<properties/>
-		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
-Note: Google Test filter = Database.LimitRollsBackAccountUpdate
-[==========] Running 1 test from 1 test suite.
-[----------] Global test environment set-up.
-[----------] 1 test from Database
-[ RUN      ] Database.LimitRollsBackAccountUpdate
-[       OK ] Database.LimitRollsBackAccountUpdate (40 ms)
-[----------] 1 test from Database (40 ms total)
-
-[----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (40 ms total)
-[  PASSED  ] 1 test.
-</system-out>
-	</testcase>
-	<testcase name="Database.EmptyPasswordMustBeExplicit" classname="Database.EmptyPasswordMustBeExplicit" time="0.0332538" status="run">
-		<properties/>
-		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
-Note: Google Test filter = Database.EmptyPasswordMustBeExplicit
-[==========] Running 1 test from 1 test suite.
-[----------] Global test environment set-up.
-[----------] 1 test from Database
-[ RUN      ] Database.EmptyPasswordMustBeExplicit
-[       OK ] Database.EmptyPasswordMustBeExplicit (14 ms)
-[----------] 1 test from Database (14 ms total)
-
-[----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (14 ms total)
-[  PASSED  ] 1 test.
-</system-out>
-	</testcase>
-	<testcase name="Database.CorruptionNeverBecomesEmptyPassword" classname="Database.CorruptionNeverBecomesEmptyPassword" time="0.0359919" status="run">
-		<properties/>
-		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
-Note: Google Test filter = Database.CorruptionNeverBecomesEmptyPassword
-[==========] Running 1 test from 1 test suite.
-[----------] Global test environment set-up.
-[----------] 1 test from Database
-[ RUN      ] Database.CorruptionNeverBecomesEmptyPassword
-[       OK ] Database.CorruptionNeverBecomesEmptyPassword (17 ms)
+[       OK ] Database.RoundTripEncryptedTemplatesAndPassword (17 ms)
 [----------] 1 test from Database (17 ms total)
 
 [----------] Global test environment tear-down
@@ -200,7 +152,55 @@ Note: Google Test filter = Database.CorruptionNeverBecomesEmptyPassword
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Database.SettingsValidation" classname="Database.SettingsValidation" time="0.0293069" status="run">
+	<testcase name="Database.LimitRollsBackAccountUpdate" classname="Database.LimitRollsBackAccountUpdate" time="0.0572903" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Database.LimitRollsBackAccountUpdate
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Database
+[ RUN      ] Database.LimitRollsBackAccountUpdate
+[       OK ] Database.LimitRollsBackAccountUpdate (39 ms)
+[----------] 1 test from Database (40 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (40 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Database.EmptyPasswordMustBeExplicit" classname="Database.EmptyPasswordMustBeExplicit" time="0.0301639" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Database.EmptyPasswordMustBeExplicit
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Database
+[ RUN      ] Database.EmptyPasswordMustBeExplicit
+[       OK ] Database.EmptyPasswordMustBeExplicit (12 ms)
+[----------] 1 test from Database (12 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (12 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Database.CorruptionNeverBecomesEmptyPassword" classname="Database.CorruptionNeverBecomesEmptyPassword" time="0.0334242" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Database.CorruptionNeverBecomesEmptyPassword
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Database
+[ RUN      ] Database.CorruptionNeverBecomesEmptyPassword
+[       OK ] Database.CorruptionNeverBecomesEmptyPassword (15 ms)
+[----------] 1 test from Database (15 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (15 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Database.SettingsValidation" classname="Database.SettingsValidation" time="0.0310206" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Database.SettingsValidation
@@ -208,15 +208,15 @@ Note: Google Test filter = Database.SettingsValidation
 [----------] Global test environment set-up.
 [----------] 1 test from Database
 [ RUN      ] Database.SettingsValidation
-[       OK ] Database.SettingsValidation (10 ms)
-[----------] 1 test from Database (10 ms total)
+[       OK ] Database.SettingsValidation (13 ms)
+[----------] 1 test from Database (13 ms total)
 
 [----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (10 ms total)
+[==========] 1 test from 1 test suite ran. (13 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Database.RejectsFutureSchemaWithoutDowngrading" classname="Database.RejectsFutureSchemaWithoutDowngrading" time="0.0229862" status="run">
+	<testcase name="Database.RejectsFutureSchemaWithoutDowngrading" classname="Database.RejectsFutureSchemaWithoutDowngrading" time="0.0235603" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Database.RejectsFutureSchemaWithoutDowngrading
@@ -232,7 +232,7 @@ Note: Google Test filter = Database.RejectsFutureSchemaWithoutDowngrading
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Database.RenameIsSidScopedAndPreservesCredentials" classname="Database.RenameIsSidScopedAndPreservesCredentials" time="0.0354048" status="run">
+	<testcase name="Database.RenameIsSidScopedAndPreservesCredentials" classname="Database.RenameIsSidScopedAndPreservesCredentials" time="0.0310808" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Database.RenameIsSidScopedAndPreservesCredentials
@@ -240,23 +240,7 @@ Note: Google Test filter = Database.RenameIsSidScopedAndPreservesCredentials
 [----------] Global test environment set-up.
 [----------] 1 test from Database
 [ RUN      ] Database.RenameIsSidScopedAndPreservesCredentials
-[       OK ] Database.RenameIsSidScopedAndPreservesCredentials (16 ms)
-[----------] 1 test from Database (16 ms total)
-
-[----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (16 ms total)
-[  PASSED  ] 1 test.
-</system-out>
-	</testcase>
-	<testcase name="Database.MigratesVersionOneWithoutInventingHistoricalDates" classname="Database.MigratesVersionOneWithoutInventingHistoricalDates" time="0.0350849" status="run">
-		<properties/>
-		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
-Note: Google Test filter = Database.MigratesVersionOneWithoutInventingHistoricalDates
-[==========] Running 1 test from 1 test suite.
-[----------] Global test environment set-up.
-[----------] 1 test from Database
-[ RUN      ] Database.MigratesVersionOneWithoutInventingHistoricalDates
-[       OK ] Database.MigratesVersionOneWithoutInventingHistoricalDates (15 ms)
+[       OK ] Database.RenameIsSidScopedAndPreservesCredentials (15 ms)
 [----------] 1 test from Database (15 ms total)
 
 [----------] Global test environment tear-down
@@ -264,7 +248,23 @@ Note: Google Test filter = Database.MigratesVersionOneWithoutInventingHistorical
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="PreviewBoundary.RemovesSecretsAndRejectsInvalidGeometry" classname="PreviewBoundary.RemovesSecretsAndRejectsInvalidGeometry" time="0.017631" status="run">
+	<testcase name="Database.MigratesVersionOneWithoutInventingHistoricalDates" classname="Database.MigratesVersionOneWithoutInventingHistoricalDates" time="0.0280753" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Database.MigratesVersionOneWithoutInventingHistoricalDates
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Database
+[ RUN      ] Database.MigratesVersionOneWithoutInventingHistoricalDates
+[       OK ] Database.MigratesVersionOneWithoutInventingHistoricalDates (12 ms)
+[----------] 1 test from Database (12 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (12 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="PreviewBoundary.RemovesSecretsAndRejectsInvalidGeometry" classname="PreviewBoundary.RemovesSecretsAndRejectsInvalidGeometry" time="0.015873" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = PreviewBoundary.RemovesSecretsAndRejectsInvalidGeometry
@@ -280,7 +280,7 @@ Note: Google Test filter = PreviewBoundary.RemovesSecretsAndRejectsInvalidGeomet
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="CaptureTransport.RejectsInvalidDimensionsAndCopiesBeforeNextFrame" classname="CaptureTransport.RejectsInvalidDimensionsAndCopiesBeforeNextFrame" time="0.017571" status="run">
+	<testcase name="CaptureTransport.RejectsInvalidDimensionsAndCopiesBeforeNextFrame" classname="CaptureTransport.RejectsInvalidDimensionsAndCopiesBeforeNextFrame" time="0.024176" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = CaptureTransport.RejectsInvalidDimensionsAndCopiesBeforeNextFrame
@@ -296,7 +296,7 @@ Note: Google Test filter = CaptureTransport.RejectsInvalidDimensionsAndCopiesBef
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="CaptureTransport.InferenceMappingCannotBeOpenedForWriting" classname="CaptureTransport.InferenceMappingCannotBeOpenedForWriting" time="0.0188534" status="run">
+	<testcase name="CaptureTransport.InferenceMappingCannotBeOpenedForWriting" classname="CaptureTransport.InferenceMappingCannotBeOpenedForWriting" time="0.0155043" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = CaptureTransport.InferenceMappingCannotBeOpenedForWriting
@@ -312,7 +312,7 @@ Note: Google Test filter = CaptureTransport.InferenceMappingCannotBeOpenedForWri
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="SerializationFailure.PackageAndProtectionFailuresDoNotPack" classname="SerializationFailure.PackageAndProtectionFailuresDoNotPack" time="0.0178506" status="run">
+	<testcase name="SerializationFailure.PackageAndProtectionFailuresDoNotPack" classname="SerializationFailure.PackageAndProtectionFailuresDoNotPack" time="0.0164293" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = SerializationFailure.PackageAndProtectionFailuresDoNotPack
@@ -328,7 +328,7 @@ Note: Google Test filter = SerializationFailure.PackageAndProtectionFailuresDoNo
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="SerializationFailure.IdentityMustBeVerified" classname="SerializationFailure.IdentityMustBeVerified" time="0.018448" status="run">
+	<testcase name="SerializationFailure.IdentityMustBeVerified" classname="SerializationFailure.IdentityMustBeVerified" time="0.0156838" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = SerializationFailure.IdentityMustBeVerified
@@ -344,7 +344,7 @@ Note: Google Test filter = SerializationFailure.IdentityMustBeVerified
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication" classname="Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication" time="0.0185403" status="run">
+	<testcase name="Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication" classname="Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication" time="0.0175953" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication
@@ -352,15 +352,15 @@ Note: Google Test filter = Serialization.MicrosoftPackingUsesActualWindowsApiWit
 [----------] Global test environment set-up.
 [----------] 1 test from Serialization
 [ RUN      ] Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication
-[       OK ] Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication (1 ms)
-[----------] 1 test from Serialization (1 ms total)
+[       OK ] Serialization.MicrosoftPackingUsesActualWindowsApiWithoutAuthentication (0 ms)
+[----------] 1 test from Serialization (0 ms total)
 
 [----------] Global test environment tear-down
 [==========] 1 test from 1 test suite ran. (1 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Alignment.IdentityAndSimilarityTransform" classname="Alignment.IdentityAndSimilarityTransform" time="0.0195814" status="run">
+	<testcase name="Alignment.IdentityAndSimilarityTransform" classname="Alignment.IdentityAndSimilarityTransform" time="0.0179751" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Alignment.IdentityAndSimilarityTransform
@@ -376,7 +376,7 @@ Note: Google Test filter = Alignment.IdentityAndSimilarityTransform
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="Alignment.RejectsNonFinitePoints" classname="Alignment.RejectsNonFinitePoints" time="0.0183805" status="run">
+	<testcase name="Alignment.RejectsNonFinitePoints" classname="Alignment.RejectsNonFinitePoints" time="0.0173128" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = Alignment.RejectsNonFinitePoints
@@ -392,7 +392,7 @@ Note: Google Test filter = Alignment.RejectsNonFinitePoints
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios" classname="ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios" time="0.535808" status="run">
+	<testcase name="ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios" classname="ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios" time="0.522797" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios
@@ -400,15 +400,15 @@ Note: Google Test filter = ProviderCom.LoadsWithoutRegistrationAndRejectsUnsuppo
 [----------] Global test environment set-up.
 [----------] 1 test from ProviderCom
 [ RUN      ] ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios
-[       OK ] ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios (517 ms)
-[----------] 1 test from ProviderCom (517 ms total)
+[       OK ] ProviderCom.LoadsWithoutRegistrationAndRejectsUnsupportedScenarios (506 ms)
+[----------] 1 test from ProviderCom (506 ms total)
 
 [----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (517 ms total)
+[==========] 1 test from 1 test suite ran. (506 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ConsoleLayout.DefaultSizeAndFixedWindowStyle" classname="ConsoleLayout.DefaultSizeAndFixedWindowStyle" time="0.0327407" status="run">
+	<testcase name="ConsoleLayout.DefaultSizeAndFixedWindowStyle" classname="ConsoleLayout.DefaultSizeAndFixedWindowStyle" time="0.0177938" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ConsoleLayout.DefaultSizeAndFixedWindowStyle
@@ -424,7 +424,7 @@ Note: Google Test filter = ConsoleLayout.DefaultSizeAndFixedWindowStyle
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ConsoleLayout.DpiAndConstrainedWorkAreasStayInsideMargin" classname="ConsoleLayout.DpiAndConstrainedWorkAreasStayInsideMargin" time="0.0185095" status="run">
+	<testcase name="ConsoleLayout.DpiAndConstrainedWorkAreasStayInsideMargin" classname="ConsoleLayout.DpiAndConstrainedWorkAreasStayInsideMargin" time="0.0248004" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ConsoleLayout.DpiAndConstrainedWorkAreasStayInsideMargin
@@ -440,7 +440,7 @@ Note: Google Test filter = ConsoleLayout.DpiAndConstrainedWorkAreasStayInsideMar
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ConsoleLayout.MonitorMoveAndDegenerateWorkArea" classname="ConsoleLayout.MonitorMoveAndDegenerateWorkArea" time="0.0170919" status="run">
+	<testcase name="ConsoleLayout.MonitorMoveAndDegenerateWorkArea" classname="ConsoleLayout.MonitorMoveAndDegenerateWorkArea" time="0.0168391" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ConsoleLayout.MonitorMoveAndDegenerateWorkArea
@@ -456,7 +456,7 @@ Note: Google Test filter = ConsoleLayout.MonitorMoveAndDegenerateWorkArea
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ConsoleRecovery.RequiresAnExplicitBooleanConfirmation" classname="ConsoleRecovery.RequiresAnExplicitBooleanConfirmation" time="0.017463" status="run">
+	<testcase name="ConsoleRecovery.RequiresAnExplicitBooleanConfirmation" classname="ConsoleRecovery.RequiresAnExplicitBooleanConfirmation" time="0.0186199" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ConsoleRecovery.RequiresAnExplicitBooleanConfirmation
@@ -472,7 +472,7 @@ Note: Google Test filter = ConsoleRecovery.RequiresAnExplicitBooleanConfirmation
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ConsoleRecovery.DistinguishesCancelledApprovalFromLaunchFailure" classname="ConsoleRecovery.DistinguishesCancelledApprovalFromLaunchFailure" time="0.0190866" status="run">
+	<testcase name="ConsoleRecovery.DistinguishesCancelledApprovalFromLaunchFailure" classname="ConsoleRecovery.DistinguishesCancelledApprovalFromLaunchFailure" time="0.017752" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ConsoleRecovery.DistinguishesCancelledApprovalFromLaunchFailure
@@ -488,7 +488,7 @@ Note: Google Test filter = ConsoleRecovery.DistinguishesCancelledApprovalFromLau
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ConsoleRecovery.OnlySuccessfulExitReportsRecovery" classname="ConsoleRecovery.OnlySuccessfulExitReportsRecovery" time="0.0240328" status="run">
+	<testcase name="ConsoleRecovery.OnlySuccessfulExitReportsRecovery" classname="ConsoleRecovery.OnlySuccessfulExitReportsRecovery" time="0.016718" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ConsoleRecovery.OnlySuccessfulExitReportsRecovery
@@ -504,7 +504,7 @@ Note: Google Test filter = ConsoleRecovery.OnlySuccessfulExitReportsRecovery
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderPresentation.MapsRecognitionGuidanceAndTerminalColors" classname="ProviderPresentation.MapsRecognitionGuidanceAndTerminalColors" time="0.0164748" status="run">
+	<testcase name="ProviderPresentation.MapsRecognitionGuidanceAndTerminalColors" classname="ProviderPresentation.MapsRecognitionGuidanceAndTerminalColors" time="0.0167176" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderPresentation.MapsRecognitionGuidanceAndTerminalColors
@@ -520,7 +520,7 @@ Note: Google Test filter = ProviderPresentation.MapsRecognitionGuidanceAndTermin
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderPresentation.HidesOutsideActiveTileAndAfterCredentialHandoff" classname="ProviderPresentation.HidesOutsideActiveTileAndAfterCredentialHandoff" time="0.0177819" status="run">
+	<testcase name="ProviderPresentation.HidesOutsideActiveTileAndAfterCredentialHandoff" classname="ProviderPresentation.HidesOutsideActiveTileAndAfterCredentialHandoff" time="0.0168938" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderPresentation.HidesOutsideActiveTileAndAfterCredentialHandoff
@@ -536,7 +536,7 @@ Note: Google Test filter = ProviderPresentation.HidesOutsideActiveTileAndAfterCr
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderPresentation.ScalesAndCentersOnNegativeCoordinateMonitors" classname="ProviderPresentation.ScalesAndCentersOnNegativeCoordinateMonitors" time="0.0179799" status="run">
+	<testcase name="ProviderPresentation.ScalesAndCentersOnNegativeCoordinateMonitors" classname="ProviderPresentation.ScalesAndCentersOnNegativeCoordinateMonitors" time="0.0299033" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderPresentation.ScalesAndCentersOnNegativeCoordinateMonitors
@@ -552,7 +552,7 @@ Note: Google Test filter = ProviderPresentation.ScalesAndCentersOnNegativeCoordi
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderPresentation.BoundsLongMessagesOnSmallDisplays" classname="ProviderPresentation.BoundsLongMessagesOnSmallDisplays" time="0.0164537" status="run">
+	<testcase name="ProviderPresentation.BoundsLongMessagesOnSmallDisplays" classname="ProviderPresentation.BoundsLongMessagesOnSmallDisplays" time="0.0192443" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderPresentation.BoundsLongMessagesOnSmallDisplays
@@ -568,7 +568,23 @@ Note: Google Test filter = ProviderPresentation.BoundsLongMessagesOnSmallDisplay
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions" classname="ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions" time="0.0285132" status="run">
+	<testcase name="ProviderPresentation.OnlyHealthyOverlayHidesAllNativeFields" classname="ProviderPresentation.OnlyHealthyOverlayHidesAllNativeFields" time="0.0178166" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderPresentation.OnlyHealthyOverlayHidesAllNativeFields
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderPresentation
+[ RUN      ] ProviderPresentation.OnlyHealthyOverlayHidesAllNativeFields
+[       OK ] ProviderPresentation.OnlyHealthyOverlayHidesAllNativeFields (0 ms)
+[----------] 1 test from ProviderPresentation (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions" classname="ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions" time="0.0241812" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions
@@ -576,15 +592,15 @@ Note: Google Test filter = ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAn
 [----------] Global test environment set-up.
 [----------] 1 test from ProviderUiTest
 [ RUN      ] ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions
-[       OK ] ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions (5 ms)
-[----------] 1 test from ProviderUiTest (6 ms total)
+[       OK ] ProviderUiTest.MissingOverlayOwnerKeepsNativeFieldsAndManualActions (7 ms)
+[----------] 1 test from ProviderUiTest (7 ms total)
 
 [----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (6 ms total)
+[==========] 1 test from 1 test suite ran. (7 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart" classname="ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart" time="0.0236576" status="run">
+	<testcase name="ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart" classname="ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart" time="0.036292" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart
@@ -592,15 +608,15 @@ Note: Google Test filter = ProviderUiTest.UnadviseRevokesCallbacksAndReselection
 [----------] Global test environment set-up.
 [----------] 1 test from ProviderUiTest
 [ RUN      ] ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart
-[       OK ] ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart (6 ms)
-[----------] 1 test from ProviderUiTest (7 ms total)
+[       OK ] ProviderUiTest.UnadviseRevokesCallbacksAndReselectionDoesNotAutostart (9 ms)
+[----------] 1 test from ProviderUiTest (9 ms total)
 
 [----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (7 ms total)
+[==========] 1 test from 1 test suite ran. (9 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission" classname="ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission" time="0.0243043" status="run">
+	<testcase name="ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission" classname="ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission" time="0.025057" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission
@@ -608,15 +624,15 @@ Note: Google Test filter = ProviderUiTest.WindowsRejectionStaysVisibleWithoutAut
 [----------] Global test environment set-up.
 [----------] 1 test from ProviderUiTest
 [ RUN      ] ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission
-[       OK ] ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission (7 ms)
-[----------] 1 test from ProviderUiTest (7 ms total)
+[       OK ] ProviderUiTest.WindowsRejectionStaysVisibleWithoutAutomaticResubmission (8 ms)
+[----------] 1 test from ProviderUiTest (8 ms total)
 
 [----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (7 ms total)
+[==========] 1 test from 1 test suite ran. (8 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields" classname="ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields" time="0.0245499" status="run">
+	<testcase name="ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields" classname="ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields" time="0.0255733" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields
@@ -624,15 +640,831 @@ Note: Google Test filter = ProviderUiTest.RepeatedSelectionDoesNotRepublishUncha
 [----------] Global test environment set-up.
 [----------] 1 test from ProviderUiTest
 [ RUN      ] ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields
-[       OK ] ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields (6 ms)
-[----------] 1 test from ProviderUiTest (6 ms total)
+[       OK ] ProviderUiTest.RepeatedSelectionDoesNotRepublishUnchangedFields (8 ms)
+[----------] 1 test from ProviderUiTest (8 ms total)
 
 [----------] Global test environment tear-down
-[==========] 1 test from 1 test suite ran. (6 ms total)
+[==========] 1 test from 1 test suite ran. (8 ms total)
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/1" classname="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/1" time="0.0248771" status="run">
+	<testcase name="ProviderUiTest.SameSessionScenarioRetainsCredentialAcrossReenumeration" classname="ProviderUiTest.SameSessionScenarioRetainsCredentialAcrossReenumeration" time="0.0251992" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderUiTest.SameSessionScenarioRetainsCredentialAcrossReenumeration
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderUiTest
+[ RUN      ] ProviderUiTest.SameSessionScenarioRetainsCredentialAcrossReenumeration
+[       OK ] ProviderUiTest.SameSessionScenarioRetainsCredentialAcrossReenumeration (8 ms)
+[----------] 1 test from ProviderUiTest (8 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (8 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderUiTest.FailedFieldCallbacksKeepNativeFallbackAndDeselectHidesFields" classname="ProviderUiTest.FailedFieldCallbacksKeepNativeFallbackAndDeselectHidesFields" time="0.0234441" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderUiTest.FailedFieldCallbacksKeepNativeFallbackAndDeselectHidesFields
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderUiTest
+[ RUN      ] ProviderUiTest.FailedFieldCallbacksKeepNativeFallbackAndDeselectHidesFields
+[       OK ] ProviderUiTest.FailedFieldCallbacksKeepNativeFallbackAndDeselectHidesFields (7 ms)
+[----------] 1 test from ProviderUiTest (7 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (7 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderUiTest.DeselectedConnectCannotStartAuthenticationOrReselectTile" classname="ProviderUiTest.DeselectedConnectCannotStartAuthenticationOrReselectTile" time="0.0241503" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderUiTest.DeselectedConnectCannotStartAuthenticationOrReselectTile
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderUiTest
+[ RUN      ] ProviderUiTest.DeselectedConnectCannotStartAuthenticationOrReselectTile
+[       OK ] ProviderUiTest.DeselectedConnectCannotStartAuthenticationOrReselectTile (7 ms)
+[----------] 1 test from ProviderUiTest (7 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (7 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderInput.FreshEdgeAfterGraceAndDelayedRecheck" classname="ProviderInput.FreshEdgeAfterGraceAndDelayedRecheck" time="0.0170963" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderInput.FreshEdgeAfterGraceAndDelayedRecheck
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderInput
+[ RUN      ] ProviderInput.FreshEdgeAfterGraceAndDelayedRecheck
+[       OK ] ProviderInput.FreshEdgeAfterGraceAndDelayedRecheck (0 ms)
+[----------] 1 test from ProviderInput (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderInput.ModifiersMouseTabAndSystemChordsCannotStart" classname="ProviderInput.ModifiersMouseTabAndSystemChordsCannotStart" time="0.0174569" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderInput.ModifiersMouseTabAndSystemChordsCannotStart
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderInput
+[ RUN      ] ProviderInput.ModifiersMouseTabAndSystemChordsCannotStart
+[       OK ] ProviderInput.ModifiersMouseTabAndSystemChordsCannotStart (0 ms)
+[----------] 1 test from ProviderInput (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderInput.EscapeCancelsWithoutStartingAndContextLossDiscardsPending" classname="ProviderInput.EscapeCancelsWithoutStartingAndContextLossDiscardsPending" time="0.0162206" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderInput.EscapeCancelsWithoutStartingAndContextLossDiscardsPending
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderInput
+[ RUN      ] ProviderInput.EscapeCancelsWithoutStartingAndContextLossDiscardsPending
+[       OK ] ProviderInput.EscapeCancelsWithoutStartingAndContextLossDiscardsPending (0 ms)
+[----------] 1 test from ProviderInput (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderInput.MultipleKeysAndBusyStateDoNotDuplicateStarts" classname="ProviderInput.MultipleKeysAndBusyStateDoNotDuplicateStarts" time="0.0209847" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderInput.MultipleKeysAndBusyStateDoNotDuplicateStarts
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderInput
+[ RUN      ] ProviderInput.MultipleKeysAndBusyStateDoNotDuplicateStarts
+[       OK ] ProviderInput.MultipleKeysAndBusyStateDoNotDuplicateStarts (0 ms)
+[----------] 1 test from ProviderInput (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderInput.ModifierDuringDelayAndUnavailableOwnerDoNotTrigger" classname="ProviderInput.ModifierDuringDelayAndUnavailableOwnerDoNotTrigger" time="0.0149829" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderInput.ModifierDuringDelayAndUnavailableOwnerDoNotTrigger
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderInput
+[ RUN      ] ProviderInput.ModifierDuringDelayAndUnavailableOwnerDoNotTrigger
+[       OK ] ProviderInput.ModifierDuringDelayAndUnavailableOwnerDoNotTrigger (0 ms)
+[----------] 1 test from ProviderInput (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderAttempt.OneBackendAndOneSerializationForAllTriggers" classname="ProviderAttempt.OneBackendAndOneSerializationForAllTriggers" time="0.0295785" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderAttempt.OneBackendAndOneSerializationForAllTriggers
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderAttempt
+[ RUN      ] ProviderAttempt.OneBackendAndOneSerializationForAllTriggers
+[       OK ] ProviderAttempt.OneBackendAndOneSerializationForAllTriggers (14 ms)
+[----------] 1 test from ProviderAttempt (14 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (14 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderAttempt.CancellationDiscardsLateSuccessAndProgress" classname="ProviderAttempt.CancellationDiscardsLateSuccessAndProgress" time="0.0296379" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderAttempt.CancellationDiscardsLateSuccessAndProgress
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderAttempt
+[ RUN      ] ProviderAttempt.CancellationDiscardsLateSuccessAndProgress
+[       OK ] ProviderAttempt.CancellationDiscardsLateSuccessAndProgress (13 ms)
+[----------] 1 test from ProviderAttempt (13 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (13 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderAttempt.ReadyExpiresWithoutUiCallbackAndCannotBeConsumed" classname="ProviderAttempt.ReadyExpiresWithoutUiCallbackAndCannotBeConsumed" time="0.0608051" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderAttempt.ReadyExpiresWithoutUiCallbackAndCannotBeConsumed
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderAttempt
+[ RUN      ] ProviderAttempt.ReadyExpiresWithoutUiCallbackAndCannotBeConsumed
+[       OK ] ProviderAttempt.ReadyExpiresWithoutUiCallbackAndCannotBeConsumed (44 ms)
+[----------] 1 test from ProviderAttempt (44 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (44 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="ProviderAttempt.FailureRequiresExplicitNewAttemptAndDestructionCancelsWorker" classname="ProviderAttempt.FailureRequiresExplicitNewAttemptAndDestructionCancelsWorker" time="0.0303334" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = ProviderAttempt.FailureRequiresExplicitNewAttemptAndDestructionCancelsWorker
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ProviderAttempt
+[ RUN      ] ProviderAttempt.FailureRequiresExplicitNewAttemptAndDestructionCancelsWorker
+[       OK ] ProviderAttempt.FailureRequiresExplicitNewAttemptAndDestructionCancelsWorker (13 ms)
+[----------] 1 test from ProviderAttempt (13 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (13 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Deployment.PreflightStopsBeforeChangingLoginComponents" classname="Deployment.PreflightStopsBeforeChangingLoginComponents" time="0.0158039" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Deployment.PreflightStopsBeforeChangingLoginComponents
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Deployment
+[ RUN      ] Deployment.PreflightStopsBeforeChangingLoginComponents
+[       OK ] Deployment.PreflightStopsBeforeChangingLoginComponents (0 ms)
+[----------] 1 test from Deployment (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Deployment.SuccessfulDeploymentRunsPreflightBeforeRegistration" classname="Deployment.SuccessfulDeploymentRunsPreflightBeforeRegistration" time="0.0161565" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Deployment.SuccessfulDeploymentRunsPreflightBeforeRegistration
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Deployment
+[ RUN      ] Deployment.SuccessfulDeploymentRunsPreflightBeforeRegistration
+[       OK ] Deployment.SuccessfulDeploymentRunsPreflightBeforeRegistration (0 ms)
+[----------] 1 test from Deployment (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Deployment.PartialBackupAndRegistrationFailuresCompensateBothComponents" classname="Deployment.PartialBackupAndRegistrationFailuresCompensateBothComponents" time="0.0163576" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Deployment.PartialBackupAndRegistrationFailuresCompensateBothComponents
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Deployment
+[ RUN      ] Deployment.PartialBackupAndRegistrationFailuresCompensateBothComponents
+[       OK ] Deployment.PartialBackupAndRegistrationFailuresCompensateBothComponents (0 ms)
+[----------] 1 test from Deployment (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Deployment.RepairFailurePreservesPreviouslyEnabledProvider" classname="Deployment.RepairFailurePreservesPreviouslyEnabledProvider" time="0.0167252" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Deployment.RepairFailurePreservesPreviouslyEnabledProvider
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Deployment
+[ RUN      ] Deployment.RepairFailurePreservesPreviouslyEnabledProvider
+[       OK ] Deployment.RepairFailurePreservesPreviouslyEnabledProvider (0 ms)
+[----------] 1 test from Deployment (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Deployment.FailedCompensationStillAttemptsLegacyRestore" classname="Deployment.FailedCompensationStillAttemptsLegacyRestore" time="0.0159178" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Deployment.FailedCompensationStillAttemptsLegacyRestore
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Deployment
+[ RUN      ] Deployment.FailedCompensationStillAttemptsLegacyRestore
+[       OK ] Deployment.FailedCompensationStillAttemptsLegacyRestore (0 ms)
+[----------] 1 test from Deployment (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="Deployment.MapsHelperFailuresWithoutReportingSuccess" classname="Deployment.MapsHelperFailuresWithoutReportingSuccess" time="0.0169482" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = Deployment.MapsHelperFailuresWithoutReportingSuccess
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Deployment
+[ RUN      ] Deployment.MapsHelperFailuresWithoutReportingSuccess
+[       OK ] Deployment.MapsHelperFailuresWithoutReportingSuccess (0 ms)
+[----------] 1 test from Deployment (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.LatestMailboxReplacesFramesAndPreservesConsumerOwnership" classname="AsyncPreview.LatestMailboxReplacesFramesAndPreservesConsumerOwnership" time="0.0164522" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.LatestMailboxReplacesFramesAndPreservesConsumerOwnership
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.LatestMailboxReplacesFramesAndPreservesConsumerOwnership
+[       OK ] AsyncPreview.LatestMailboxReplacesFramesAndPreservesConsumerOwnership (0 ms)
+[----------] 1 test from AsyncPreview (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.CloseWakesWaitingConsumer" classname="AsyncPreview.CloseWakesWaitingConsumer" time="0.0160784" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.CloseWakesWaitingConsumer
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.CloseWakesWaitingConsumer
+[       OK ] AsyncPreview.CloseWakesWaitingConsumer (0 ms)
+[----------] 1 test from AsyncPreview (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.StaleOrPreClickAnalysisCannotCountAsNewSample" classname="AsyncPreview.StaleOrPreClickAnalysisCannotCountAsNewSample" time="0.0156237" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.StaleOrPreClickAnalysisCannotCountAsNewSample
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.StaleOrPreClickAnalysisCannotCountAsNewSample
+[       OK ] AsyncPreview.StaleOrPreClickAnalysisCannotCountAsNewSample (0 ms)
+[----------] 1 test from AsyncPreview (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.CompactImageAndMetricsKeepPrivateDataOutOfConsole" classname="AsyncPreview.CompactImageAndMetricsKeepPrivateDataOutOfConsole" time="0.0186201" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.CompactImageAndMetricsKeepPrivateDataOutOfConsole
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.CompactImageAndMetricsKeepPrivateDataOutOfConsole
+[       OK ] AsyncPreview.CompactImageAndMetricsKeepPrivateDataOutOfConsole (0 ms)
+[----------] 1 test from AsyncPreview (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.AnalysisPresentationIsPublishedWithoutWaitingForAnotherImage" classname="AsyncPreview.AnalysisPresentationIsPublishedWithoutWaitingForAnotherImage" time="0.0178387" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.AnalysisPresentationIsPublishedWithoutWaitingForAnotherImage
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.AnalysisPresentationIsPublishedWithoutWaitingForAnotherImage
+[       OK ] AsyncPreview.AnalysisPresentationIsPublishedWithoutWaitingForAnotherImage (0 ms)
+[----------] 1 test from AsyncPreview (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.LatencyMetricsAcceptOnlyBoundedPublicAggregates" classname="AsyncPreview.LatencyMetricsAcceptOnlyBoundedPublicAggregates" time="0.0180212" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.LatencyMetricsAcceptOnlyBoundedPublicAggregates
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.LatencyMetricsAcceptOnlyBoundedPublicAggregates
+[       OK ] AsyncPreview.LatencyMetricsAcceptOnlyBoundedPublicAggregates (0 ms)
+[----------] 1 test from AsyncPreview (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.TimingSeparatesInferenceAndOutputChannelWaiting" classname="AsyncPreview.TimingSeparatesInferenceAndOutputChannelWaiting" time="0.202606" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.TimingSeparatesInferenceAndOutputChannelWaiting
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.TimingSeparatesInferenceAndOutputChannelWaiting
+[       OK ] AsyncPreview.TimingSeparatesInferenceAndOutputChannelWaiting (184 ms)
+[----------] 1 test from AsyncPreview (184 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (184 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.SlowModelLoadingAndInferenceDoNotBlockPreviewDelivery" classname="AsyncPreview.SlowModelLoadingAndInferenceDoNotBlockPreviewDelivery" time="1.85483" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.SlowModelLoadingAndInferenceDoNotBlockPreviewDelivery
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.SlowModelLoadingAndInferenceDoNotBlockPreviewDelivery
+[       OK ] AsyncPreview.SlowModelLoadingAndInferenceDoNotBlockPreviewDelivery (1836 ms)
+[----------] 1 test from AsyncPreview (1836 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (1836 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.AcquisitionContinuesWhilePreviewTransportWaits" classname="AsyncPreview.AcquisitionContinuesWhilePreviewTransportWaits" time="0.535246" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.AcquisitionContinuesWhilePreviewTransportWaits
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.AcquisitionContinuesWhilePreviewTransportWaits
+[       OK ] AsyncPreview.AcquisitionContinuesWhilePreviewTransportWaits (517 ms)
+[----------] 1 test from AsyncPreview (517 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (517 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.LowFrameRateDoesNotWaitForAnotherFrameToStartAnalysis" classname="AsyncPreview.LowFrameRateDoesNotWaitForAnotherFrameToStartAnalysis" time="0.630398" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.LowFrameRateDoesNotWaitForAnotherFrameToStartAnalysis
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.LowFrameRateDoesNotWaitForAnotherFrameToStartAnalysis
+[       OK ] AsyncPreview.LowFrameRateDoesNotWaitForAnotherFrameToStartAnalysis (613 ms)
+[----------] 1 test from AsyncPreview (613 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (613 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.CaptureCommandSwitchesOnlySubsequentInferenceToFullAnalysis" classname="AsyncPreview.CaptureCommandSwitchesOnlySubsequentInferenceToFullAnalysis" time="0.685185" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.CaptureCommandSwitchesOnlySubsequentInferenceToFullAnalysis
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.CaptureCommandSwitchesOnlySubsequentInferenceToFullAnalysis
+[       OK ] AsyncPreview.CaptureCommandSwitchesOnlySubsequentInferenceToFullAnalysis (667 ms)
+[----------] 1 test from AsyncPreview (667 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (667 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.CpuBoundInferenceOnOneCoreKeepsPreviewProgress" classname="AsyncPreview.CpuBoundInferenceOnOneCoreKeepsPreviewProgress" time="0.779712" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.CpuBoundInferenceOnOneCoreKeepsPreviewProgress
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.CpuBoundInferenceOnOneCoreKeepsPreviewProgress
+[       OK ] AsyncPreview.CpuBoundInferenceOnOneCoreKeepsPreviewProgress (762 ms)
+[----------] 1 test from AsyncPreview (762 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (762 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AsyncPreview.CaptureAndModelFailureDrainTheOtherWorker" classname="AsyncPreview.CaptureAndModelFailureDrainTheOtherWorker" time="0.029119" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AsyncPreview.CaptureAndModelFailureDrainTheOtherWorker
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AsyncPreview
+[ RUN      ] AsyncPreview.CaptureAndModelFailureDrainTheOtherWorker
+[       OK ] AsyncPreview.CaptureAndModelFailureDrainTheOtherWorker (13 ms)
+[----------] 1 test from AsyncPreview (13 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (13 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AnalyzeTiming.SequentialIntervalsSumToTotalAndPreserveStatus" classname="AnalyzeTiming.SequentialIntervalsSumToTotalAndPreserveStatus" time="0.0180012" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AnalyzeTiming.SequentialIntervalsSumToTotalAndPreserveStatus
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AnalyzeTiming
+[ RUN      ] AnalyzeTiming.SequentialIntervalsSumToTotalAndPreserveStatus
+[       OK ] AnalyzeTiming.SequentialIntervalsSumToTotalAndPreserveStatus (0 ms)
+[----------] 1 test from AnalyzeTiming (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AnalyzeTiming.DisabledProfilingDoesNotReadClockOrChangeAuthenticationResult" classname="AnalyzeTiming.DisabledProfilingDoesNotReadClockOrChangeAuthenticationResult" time="0.0160009" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AnalyzeTiming.DisabledProfilingDoesNotReadClockOrChangeAuthenticationResult
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AnalyzeTiming
+[ RUN      ] AnalyzeTiming.DisabledProfilingDoesNotReadClockOrChangeAuthenticationResult
+[       OK ] AnalyzeTiming.DisabledProfilingDoesNotReadClockOrChangeAuthenticationResult (0 ms)
+[----------] 1 test from AnalyzeTiming (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AnalyzeTiming.CaptureAndEarlyReturnDoNotInventSkippedStageMeasurements" classname="AnalyzeTiming.CaptureAndEarlyReturnDoNotInventSkippedStageMeasurements" time="0.0170958" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AnalyzeTiming.CaptureAndEarlyReturnDoNotInventSkippedStageMeasurements
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AnalyzeTiming
+[ RUN      ] AnalyzeTiming.CaptureAndEarlyReturnDoNotInventSkippedStageMeasurements
+[       OK ] AnalyzeTiming.CaptureAndEarlyReturnDoNotInventSkippedStageMeasurements (0 ms)
+[----------] 1 test from AnalyzeTiming (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="AnalyzeTiming.InternalStagesSurvivePresentationAndAggregateAllowlist" classname="AnalyzeTiming.InternalStagesSurvivePresentationAndAggregateAllowlist" time="0.0172578" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = AnalyzeTiming.InternalStagesSurvivePresentationAndAggregateAllowlist
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AnalyzeTiming
+[ RUN      ] AnalyzeTiming.InternalStagesSurvivePresentationAndAggregateAllowlist
+[       OK ] AnalyzeTiming.InternalStagesSurvivePresentationAndAggregateAllowlist (0 ms)
+[----------] 1 test from AnalyzeTiming (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="BundledModels.FreshInstallationResolvesBothOfflinePacks" classname="BundledModels.FreshInstallationResolvesBothOfflinePacks" time="0.046996" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = BundledModels.FreshInstallationResolvesBothOfflinePacks
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from BundledModels
+[ RUN      ] BundledModels.FreshInstallationResolvesBothOfflinePacks
+[       OK ] BundledModels.FreshInstallationResolvesBothOfflinePacks (21 ms)
+[----------] 1 test from BundledModels (21 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (21 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="BundledModels.ImportedModelsRemainAuthoritativeOnUpgrade" classname="BundledModels.ImportedModelsRemainAuthoritativeOnUpgrade" time="0.0264095" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = BundledModels.ImportedModelsRemainAuthoritativeOnUpgrade
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from BundledModels
+[ RUN      ] BundledModels.ImportedModelsRemainAuthoritativeOnUpgrade
+[       OK ] BundledModels.ImportedModelsRemainAuthoritativeOnUpgrade (9 ms)
+[----------] 1 test from BundledModels (9 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (9 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="BundledModels.MissingOrCorruptBundleDoesNotPassVerification" classname="BundledModels.MissingOrCorruptBundleDoesNotPassVerification" time="0.0319448" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = BundledModels.MissingOrCorruptBundleDoesNotPassVerification
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from BundledModels
+[ RUN      ] BundledModels.MissingOrCorruptBundleDoesNotPassVerification
+[       OK ] BundledModels.MissingOrCorruptBundleDoesNotPassVerification (15 ms)
+[----------] 1 test from BundledModels (15 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (15 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="BundledModels.RejectsUnknownIdsAndMislabeledBundles" classname="BundledModels.RejectsUnknownIdsAndMislabeledBundles" time="0.0409854" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = BundledModels.RejectsUnknownIdsAndMislabeledBundles
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from BundledModels
+[ RUN      ] BundledModels.RejectsUnknownIdsAndMislabeledBundles
+[       OK ] BundledModels.RejectsUnknownIdsAndMislabeledBundles (14 ms)
+[----------] 1 test from BundledModels (14 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (14 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="DisplayTracking.ReplaysFramesFromTheDetectorSourceToTheExactPreviewImage" classname="DisplayTracking.ReplaysFramesFromTheDetectorSourceToTheExactPreviewImage" time="0.0304935" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = DisplayTracking.ReplaysFramesFromTheDetectorSourceToTheExactPreviewImage
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from DisplayTracking
+[ RUN      ] DisplayTracking.ReplaysFramesFromTheDetectorSourceToTheExactPreviewImage
+[       OK ] DisplayTracking.ReplaysFramesFromTheDetectorSourceToTheExactPreviewImage (14 ms)
+[----------] 1 test from DisplayTracking (14 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (14 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="DisplayTracking.FollowsSmallRotationAndScaleWithoutAccumulatingBoundingBoxInflation" classname="DisplayTracking.FollowsSmallRotationAndScaleWithoutAccumulatingBoundingBoxInflation" time="0.0234031" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = DisplayTracking.FollowsSmallRotationAndScaleWithoutAccumulatingBoundingBoxInflation
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from DisplayTracking
+[ RUN      ] DisplayTracking.FollowsSmallRotationAndScaleWithoutAccumulatingBoundingBoxInflation
+[       OK ] DisplayTracking.FollowsSmallRotationAndScaleWithoutAccumulatingBoundingBoxInflation (7 ms)
+[----------] 1 test from DisplayTracking (7 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (7 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="DisplayTracking.ClearsOcclusionAndRequiresANewDetectorResultToRecover" classname="DisplayTracking.ClearsOcclusionAndRequiresANewDetectorResultToRecover" time="0.0225969" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = DisplayTracking.ClearsOcclusionAndRequiresANewDetectorResultToRecover
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from DisplayTracking
+[ RUN      ] DisplayTracking.ClearsOcclusionAndRequiresANewDetectorResultToRecover
+[       OK ] DisplayTracking.ClearsOcclusionAndRequiresANewDetectorResultToRecover (7 ms)
+[----------] 1 test from DisplayTracking (7 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (7 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="DisplayTracking.ClearsMultipleFacesAndRejectsMissingFutureOrLowTextureSource" classname="DisplayTracking.ClearsMultipleFacesAndRejectsMissingFutureOrLowTextureSource" time="0.0218377" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = DisplayTracking.ClearsMultipleFacesAndRejectsMissingFutureOrLowTextureSource
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from DisplayTracking
+[ RUN      ] DisplayTracking.ClearsMultipleFacesAndRejectsMissingFutureOrLowTextureSource
+[       OK ] DisplayTracking.ClearsMultipleFacesAndRejectsMissingFutureOrLowTextureSource (5 ms)
+[----------] 1 test from DisplayTracking (5 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (5 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="DisplayTracking.BoundsHistoryAndExpiresWithoutRenewingTheDetectorTime" classname="DisplayTracking.BoundsHistoryAndExpiresWithoutRenewingTheDetectorTime" time="0.0630644" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = DisplayTracking.BoundsHistoryAndExpiresWithoutRenewingTheDetectorTime
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from DisplayTracking
+[ RUN      ] DisplayTracking.BoundsHistoryAndExpiresWithoutRenewingTheDetectorTime
+[       OK ] DisplayTracking.BoundsHistoryAndExpiresWithoutRenewingTheDetectorTime (48 ms)
+[----------] 1 test from DisplayTracking (48 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (48 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="DisplayTracking.ClearsResolutionChangesAndLongFrameGaps" classname="DisplayTracking.ClearsResolutionChangesAndLongFrameGaps" time="0.0345094" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = DisplayTracking.ClearsResolutionChangesAndLongFrameGaps
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from DisplayTracking
+[ RUN      ] DisplayTracking.ClearsResolutionChangesAndLongFrameGaps
+[       OK ] DisplayTracking.ClearsResolutionChangesAndLongFrameGaps (5 ms)
+[----------] 1 test from DisplayTracking (5 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (5 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="DisplayTracking.PresentationAllowlistNeverForwardsPrivateFields" classname="DisplayTracking.PresentationAllowlistNeverForwardsPrivateFields" time="0.0143937" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = DisplayTracking.PresentationAllowlistNeverForwardsPrivateFields
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from DisplayTracking
+[ RUN      ] DisplayTracking.PresentationAllowlistNeverForwardsPrivateFields
+[       OK ] DisplayTracking.PresentationAllowlistNeverForwardsPrivateFields (0 ms)
+[----------] 1 test from DisplayTracking (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="LivenessModel.AvailabilityFollowsTheActivePack" classname="LivenessModel.AvailabilityFollowsTheActivePack" time="0.0152921" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = LivenessModel.AvailabilityFollowsTheActivePack
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LivenessModel
+[ RUN      ] LivenessModel.AvailabilityFollowsTheActivePack
+[       OK ] LivenessModel.AvailabilityFollowsTheActivePack (0 ms)
+[----------] 1 test from LivenessModel (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="LivenessModel.AntiSpoofThresholdCannotDropBelowMinimum" classname="LivenessModel.AntiSpoofThresholdCannotDropBelowMinimum" time="0.0155486" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = LivenessModel.AntiSpoofThresholdCannotDropBelowMinimum
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LivenessModel
+[ RUN      ] LivenessModel.AntiSpoofThresholdCannotDropBelowMinimum
+[       OK ] LivenessModel.AntiSpoofThresholdCannotDropBelowMinimum (0 ms)
+[----------] 1 test from LivenessModel (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="LivenessModel.AntiSpoofTensorUsesRgbChannelOrderAndUnitScale" classname="LivenessModel.AntiSpoofTensorUsesRgbChannelOrderAndUnitScale" time="0.0144989" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = LivenessModel.AntiSpoofTensorUsesRgbChannelOrderAndUnitScale
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LivenessModel
+[ RUN      ] LivenessModel.AntiSpoofTensorUsesRgbChannelOrderAndUnitScale
+[       OK ] LivenessModel.AntiSpoofTensorUsesRgbChannelOrderAndUnitScale (0 ms)
+[----------] 1 test from LivenessModel (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="LivenessModel.BlinkRequiresClosedThenOpenAndExpires" classname="LivenessModel.BlinkRequiresClosedThenOpenAndExpires" time="0.0154368" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = LivenessModel.BlinkRequiresClosedThenOpenAndExpires
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LivenessModel
+[ RUN      ] LivenessModel.BlinkRequiresClosedThenOpenAndExpires
+[       OK ] LivenessModel.BlinkRequiresClosedThenOpenAndExpires (0 ms)
+[----------] 1 test from LivenessModel (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="LivenessModel.BlinkAdaptsToTypicalOpenEarAndRejectsLongClosure" classname="LivenessModel.BlinkAdaptsToTypicalOpenEarAndRejectsLongClosure" time="0.0226032" status="run">
+		<properties/>
+		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
+Note: Google Test filter = LivenessModel.BlinkAdaptsToTypicalOpenEarAndRejectsLongClosure
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LivenessModel
+[ RUN      ] LivenessModel.BlinkAdaptsToTypicalOpenEarAndRejectsLongClosure
+[       OK ] LivenessModel.BlinkAdaptsToTypicalOpenEarAndRejectsLongClosure (0 ms)
+[----------] 1 test from LivenessModel (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/1" classname="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/1" time="0.0154198" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/0
@@ -648,7 +1480,7 @@ Note: Google Test filter = LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNa
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/2" classname="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/2" time="0.0174268" status="run">
+	<testcase name="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/2" classname="LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/2" time="0.0154495" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNativeIdentity/1
@@ -664,7 +1496,7 @@ Note: Google Test filter = LoginAndUnlock/Serialization.DomainUpnDoesNotChangeNa
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/1" classname="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/1" time="0.0179596" status="run">
+	<testcase name="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/1" classname="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/1" time="0.0161598" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/0
@@ -680,7 +1512,7 @@ Note: Google Test filter = LoginAndUnlock/Serialization.LocalEmptyPasswordStillH
 [  PASSED  ] 1 test.
 </system-out>
 	</testcase>
-	<testcase name="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/2" classname="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/2" time="0.0172235" status="run">
+	<testcase name="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/2" classname="LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/2" time="0.0163311" status="run">
 		<properties/>
 		<system-out>Running main() from D:\Fold\WorkDir\Codex\FaceLoginRewrite\out\build\_deps\googletest-src\googletest\src\gtest_main.cc
 Note: Google Test filter = LoginAndUnlock/Serialization.LocalEmptyPasswordStillHasNativeLayout/1

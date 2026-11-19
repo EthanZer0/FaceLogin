@@ -1,0 +1,123 @@
+{
+  "document": "docs/PROCESS_CHAIN_GRAPH.md",
+  "scope": "Broker/Provider/Vision/Capture/Console/Deploy process and failure-path graph",
+  "tests": {
+    "native": "106/106 passed",
+    "frontend": "57/57 passed",
+    "real_lock_screen": "not_run",
+    "real_camera": "not_run",
+    "real_windows_login": "not_run",
+    "dpi_multi_monitor": "not_run"
+  },
+  "findings": [
+    {
+      "id": "P1-1",
+      "title": "Resident EndSession ACK timeout can leave the session protocol desynchronized",
+      "evidence": [
+        "src/broker/worker.cpp:270-304",
+        "src/broker/broker.cpp:126-141",
+        "src/vision/resident.cpp:53-75"
+      ]
+    },
+    {
+      "id": "P1-2",
+      "title": "Resident model startup can exceed the provider's first read timeout",
+      "evidence": [
+        "src/broker/broker.cpp:821-884",
+        "include/fl/auth_budget.hpp:17"
+      ]
+    },
+    {
+      "id": "P1-3",
+      "title": "LockedOwner empty fallback is fail-open for unlock matching",
+      "evidence": [
+        "src/broker/broker.cpp:84-101",
+        "src/broker/broker.cpp:821",
+        "src/core/matching.cpp:59-60"
+      ]
+    },
+    {
+      "id": "P2-1",
+      "title": "Progress ACK wait is not clamped to the authentication budget",
+      "evidence": [
+        "include/fl/auth_budget.hpp:8-17",
+        "src/broker/broker.cpp:1016"
+      ]
+    },
+    {
+      "id": "P2-2",
+      "title": "Management pipe is single-instance and can be stalled by an interactive user",
+      "evidence": [
+        "src/core/transport.cpp:155-162",
+        "src/broker/broker.cpp:1044"
+      ]
+    },
+    {
+      "id": "P2-3",
+      "title": "Health resident field reports configuration rather than process state",
+      "evidence": [
+        "src/broker/broker.cpp:595"
+      ]
+    },
+    {
+      "id": "P2-4",
+      "title": "One corrupt face template aborts all face template loading",
+      "evidence": [
+        "src/core/storage.cpp:218-243",
+        "src/broker/broker.cpp:846-850"
+      ]
+    },
+    {
+      "id": "P2-5",
+      "title": "Settings reads trigger resident refresh",
+      "evidence": [
+        "src/broker/broker.cpp:1080-1081"
+      ]
+    },
+    {
+      "id": "P2-6",
+      "title": "Resident config comparison includes camera, causing unnecessary model restarts",
+      "evidence": [
+        "src/broker/broker.cpp:254-258"
+      ]
+    },
+    {
+      "id": "P2-7",
+      "title": "Account/storage failures are classified as internal",
+      "evidence": [
+        "include/fl/auth_failure.hpp",
+        "src/core/storage.cpp:202-210"
+      ]
+    },
+    {
+      "id": "P2-8",
+      "title": "Authentication success is not marked as responseSent in Serve",
+      "evidence": [
+        "src/broker/broker.cpp:1043",
+        "src/broker/broker.cpp:1078-1079"
+      ]
+    },
+    {
+      "id": "P3-1",
+      "title": "Diagnostics exposes log tail and camera probing to ordinary interactive users",
+      "evidence": [
+        "src/core/transport.cpp:147",
+        "src/broker/broker.cpp:585-650"
+      ]
+    },
+    {
+      "id": "P3-2",
+      "title": "Logoff handling does not restrict login-entry creation to the active console session",
+      "evidence": [
+        "src/broker/broker.cpp:34-50"
+      ]
+    }
+  ],
+  "next": [
+    "Fix P1-3 owner fail-closed for unlock",
+    "Fix P1-1 resident EndSession failure recovery",
+    "Fix P1-2 authentication startup budget and provider preparing status",
+    "Clamp P2-1 progress ACK to remaining budget",
+    "Real lock-screen, reboot, camera and Windows login acceptance"
+  ]
+}

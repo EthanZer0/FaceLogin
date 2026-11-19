@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-18",
+  "scope": "Collapse provider startup, model loading and camera warm-up into one short LogonUI status",
+  "native_tests_passed": 106,
+  "frontend_tests_passed": 56,
+  "native_build": "passed",
+  "frontend_build": "passed",
+  "packaging": "passed",
+  "installer_bytes": 417648132,
+  "installer_sha256": "935dc53639a24f07f8b6506fd8b2ded183c2db71270779db59d772f0567beb72",
+  "installed_broker_sha256": "9d5b6269b55077dfa3f891fe2b3276e00ea0658d7dba6e7677952da770ea6dab",
+  "installed_provider_sha256": "82e291a3bf56080a100ff317f7c5052ee1d4ef0e6c5e01b53b37202aa3d3b631",
+  "installed_console_sha256": "6d8966726f914adf527b831943a24c7bd8733e8222dd3d92c5cf17eb996b512e",
+  "installed_web_script_sha256": "ae46666874362eb027cb6535e4b0fdc31aa59aedc60078e00d00c5b1ca26b177",
+  "service": {
+    "deploy": "exit 0",
+    "broker_status": "running",
+    "model_ready": true,
+    "liveness_ready": true,
+    "worker_inference_ready": true
+  },
+  "provider_mapping": {
+    "provider.preparing": "provider.preparing",
+    "model.loading": "provider.preparing",
+    "camera.warming": "provider.preparing"
+  },
+  "provider_text": {
+    "zh-CN": "正在准备…",
+    "en-US": "Preparing…",
+    "ko-KR": "준비 중…"
+  },
+  "preserved_console_keys": ["model.loading", "camera.warming"],
+  "real_lock_screen_tested": false
+}

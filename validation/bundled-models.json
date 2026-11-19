@@ -1,7 +1,7 @@
 {
-  "date": "2026-10-27",
-  "base_commit": "01c4d15",
-  "scope": "Two hash-pinned models embedded in the offline installer",
+  "date": "2026-11-12",
+  "base_commit": "34044cf",
+  "scope": "Two complete hash-pinned model packs (detector, recognizer, landmark and InsightFace liveness addon) embedded in the offline installer",
   "default_model": "buffalo_l",
   "models": [
     {
@@ -27,6 +27,13 @@
           "name": "2d106det.onnx",
           "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
           "bytes": 5030888
+        },
+        {
+          "role": "liveness",
+          "name": "liveness.onnx",
+          "sha256": "87a9ac1dbb16a61eec212957e5095e62a8769c1e188af9b0198f253302c4afdb",
+          "bytes": 1484006,
+          "license": "No explicit upstream LICENSE; distribution review required"
         }
       ]
     },
@@ -53,22 +60,31 @@
           "name": "2d106det.onnx",
           "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
           "bytes": 5030888
+        },
+        {
+          "role": "liveness",
+          "name": "liveness.onnx",
+          "sha256": "87a9ac1dbb16a61eec212957e5095e62a8769c1e188af9b0198f253302c4afdb",
+          "bytes": 1484006,
+          "license": "No explicit upstream LICENSE; distribution review required"
         }
       ]
     }
   ],
-  "installed_model_bytes": 478958624,
-  "unique_model_bytes": 457003909,
-  "installer_bytes": 416048216,
-  "installer_mib": 396.77,
-  "installer_sha256": "DFC106173ED155C52D1C0D9C8C07EFDF22A57831F885A6A191C09140BAF218A9",
+  "installed_model_bytes": 481926636,
+  "unique_model_bytes": 458487915,
+  "antispoof_threshold": 0.8,
+  "antispoof_minimum_threshold": 0.05,
+  "installer_bytes": 417531906,
+  "installer_mib": 398.19,
+  "installer_sha256": "D4889154A64E92CA5095F0571C2B49CC008A9DFFEEA46E4D676BD48EA792FDF0",
   "installer_signature": "NotSigned",
-  "native_tests_passed": 74,
-  "frontend_tests_passed": 33,
+  "native_tests_passed": 95,
+  "frontend_tests_passed": 55,
   "native_build": "passed",
   "packaging": "passed",
   "payload_extraction_exit": 0,
-  "payload_extraction_root": "D:\\Fold\\WorkDir\\Codex\\FaceLoginRewrite\\out\\model-payload-f19b2ff9c64f4330a9c669559824140f",
+  "payload_extraction_root": "D:\\Fold\\WorkDir\\Codex\\FaceLoginRewrite\\out\\model-payload-verify",
   "offline_model_probes": [
     {
       "id": "buffalo_l",
@@ -89,6 +105,9 @@
   "actual_upgrade_rollback_tested": false,
   "actual_camera_tested": false,
   "actual_face_recognition_tested": false,
+  "offline_real_face_probe": true,
+  "actual_photo_replay_tested": false,
+  "actual_video_replay_tested": false,
   "runtime_before": {
     "enabled": true,
     "service": "running",
@@ -100,7 +119,7 @@
     "trustedInstall": false
   },
   "existing_user_data_modified": false,
-  "release_acceptance_changed": false,
-  "model_terms": "Non-commercial research only; independent rights/eligibility review required",
+  "release_acceptance_changed": true,
+  "model_terms": "InsightFace non-commercial research only plus facenox Apache-2.0; independent rights/eligibility review required",
   "implementation": "docs/BUNDLED_MODELS.md"
 }

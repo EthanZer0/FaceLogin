@@ -12,6 +12,7 @@ Requires Visual Studio 2022 C++ Build Tools (Windows 10/11 SDK), Git, PowerShell
 ./scripts/build.ps1
 Push-Location web
 npm test
+npm run build
 Pop-Location
 ./scripts/get-inno.ps1
 ./scripts/package.ps1 -AcceptModelTerms
@@ -28,9 +29,9 @@ Read THIRD_PARTY.md before using pretrained weights. InsightFace's pretrained mo
 ./scripts/prepare-model.ps1 -Model antelopev2 -AcceptModelTerms
 ```
 
-These commands download official, hash-pinned archives and prepare minimal offline packs in `dist/models`. Recognition thresholds are development defaults explicitly marked uncalibrated. Do not claim a false-accept rate without held-out evaluation. The development installer now includes both minimal model packs, with shared detector/landmark bytes stored once in the compressed payload. Installation is offline; the default is buffalo_l, with antelopev2 selectable in Settings. Existing imported packs under ProgramData take precedence and are preserved. Bundled weights live under Program Files/FaceLogin3/bundled-models and retain their upstream restrictions.
+These commands download official, hash-pinned archives and prepare complete offline packs in `dist/models`, including the pinned InsightFace liveness addon `liveness.onnx` (80x80 RGB, five-point alignment, live probability). Recognition and liveness thresholds are development defaults explicitly marked uncalibrated. Do not claim a false-accept rate without held-out evaluation. The development installer includes both complete model packs, with shared detector/landmark/liveness bytes stored once in the compressed payload. Installation is offline; the default is buffalo_l, with antelopev2 selectable in Settings. Existing imported packs under ProgramData take precedence and are preserved. Bundled weights live under Program Files/FaceLogin3/bundled-models and retain their upstream restrictions. The InsightFace addon repository does not declare an explicit model LICENSE; redistribution review is required.
 
-For optional passive liveness, run `./scripts/add-antispoof.ps1 -PackDirectory dist/models/buffalo_l` (or the antelopev2 directory) **before** importing the pack. The adapter uses facenox v1.0.0's 128x128 BGR/255 input and two real/spoof logits, with pinned weights and explicit crop/threshold metadata. Photo/replay performance still requires separate validation. Blink uses the included 106-point landmark model; the default remains off.
+The bundled passive-liveness adapter uses the InsightFace addon's 80x80 RGB input, fixed five-point alignment, and a single live probability output. The product default threshold is 0.8, adjustable in Console from 0.05 to 0.99, with 0.05 as the hard floor. Photo, screen-replay and video-replay performance still requires separate validation. Blink uses the included 106-point landmark model and, when the pack provides it, the liveness addon as a second check. New installations default to passive anti-spoofing; administrators can still select off, blink or passive checking. Custom imported packs can be augmented with `./scripts/add-liveness.ps1 -PackDirectory <pack>`, which adds the same 80x80 addon.
 
 ## Install and activate on a test machine
 
@@ -51,7 +52,7 @@ User data lives in `%ProgramData%\FaceLogin3`, separate from installed programs 
 
 See `docs/architecture.md`, `docs/testing.md` and `validation/acceptance.json`. The account resolver classifies Local/AD/MSA/Entra explicitly and never classifies an account from its UPN alone. Native credentials use Negotiate and scenario-specific logon/unlock messages. Entra is reserved and currently rejected rather than advertised as supported. Offline AD fallback requires a previously verified SID-bound identity.
 
-Default liveness is off. Blink requires the pack's 106-point model; passive liveness requires an explicitly compatible optional anti-spoof model. No automatic learning or unknown-face image archive is implemented. CPU is the only execution provider in this version.
+New installations default to passive liveness using the bundled InsightFace liveness addon. Blink requires the pack's 106-point model and additionally uses the addon when present; passive liveness is also available separately. Existing settings are preserved. The Console disables modes unavailable in the active pack and the Broker rejects an unavailable selection. No automatic learning or unknown-face image archive is implemented. CPU is the only execution provider in this version.
 
 ## Console productization
 

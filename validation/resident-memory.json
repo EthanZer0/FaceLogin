@@ -1,0 +1,58 @@
+{
+  "date": "2026-11-18",
+  "scope": "Background memory for low-memory per-attempt workers and the implemented persistent Vision mode",
+  "machine_model": "buffalo_l",
+  "liveness": "antispoof",
+  "measurement": "camera-test sampling plus installed persistent Vision startup and a SYSTEM session probe",
+  "persistent_worker": {
+    "idle_working_set_mb": 234.4,
+    "idle_private_mb": 374.3,
+    "idle_private_mb_earlier_sample": 241.2,
+    "after_session_working_set_mb": 321.8,
+    "after_session_private_mb": 351.6,
+    "camera_resident": false
+  },
+  "processes": {
+    "FaceLoginBroker": {
+      "working_set_mb": 10.8,
+      "private_mb": 1.9
+    },
+    "FaceLoginVision": {
+      "working_set_mb": 329.0,
+      "private_mb": 360.4,
+      "peak_working_set_mb": 368.0
+    },
+    "FaceLoginCapture": {
+      "working_set_mb": 22.4,
+      "private_mb": 10.3,
+      "peak_working_set_mb": 29.6
+    }
+  },
+  "estimates": {
+    "low_memory_idle_broker_only_mb": "10.8 WS / 1.9 private; no Vision or Capture",
+    "full_resident_idle_buffalo_l_mb": "230-240 WS (measured; Broker + persistent Vision, camera closed)",
+    "full_resident_after_session_buffalo_l_mb": "320-330 WS (measured)",
+    "full_resident_antelopev2_mb": "350-500 WS (estimate; needs measurement)"
+  },
+  "reference_v2": {
+    "full_resident_mb": 60,
+    "low_memory_mb": 0.6,
+    "model_files_mb": 34
+  },
+  "model_files_mb": {
+    "buffalo_l": 190.4,
+    "antelopev2": 272.4
+  },
+  "notes": [
+    "Working set is the value commonly shown as process memory; private bytes are commit charge and can be larger.",
+    "The camera-test Vision figure includes model loading, capture and inference; the persistent idle figure is the model-resident process with no camera.",
+    "The final installed resident Vision remained alive after 40 seconds idle; working set was 234.3 MB, private bytes 374.3 MB.",
+    "Low-memory mode keeps Broker resident and creates Vision/Capture per attempt; full mode keeps only Vision resident.",
+    "The persistent process does not keep Capture or the camera open; Capture is created per authentication.",
+    "Original v2 used much smaller models (about 34 MB versus about 190 MB for buffalo_l)."
+  ],
+  "persistent_worker_measured": true,
+  "setting_toggle_tested": true,
+  "camera_used": true,
+  "real_lock_screen_tested": false
+}

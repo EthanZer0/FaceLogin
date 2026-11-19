@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-12",
+  "scope": "Liveness pipeline replacement: InsightFace 80x80 five-point liveness addon, live-probability threshold 0.8 adjustable 0.05–0.99, passive default, capability negotiation, Broker mode validation, blink prompts and bounded blink freshness",
+  "default_liveness": "antispoof",
+  "native_tests_passed": 95,
+  "frontend_tests_passed": 55,
+  "native_build": "passed",
+  "typescript_and_frontend_build": "passed",
+  "anti_spoof": {
+    "model": "liveness.onnx",
+    "input": "InsightFace 80x80 RGB, five-point alignment, live probability",
+    "adapter": "insightface-80-rgb-prob-v1",
+    "threshold_manifest": 0.8,
+    "default_threshold": 0.8,
+    "runtime_minimum_threshold": 0.05,
+    "configurable_range": [0.05, 0.99],
+    "bundled_models": ["buffalo_l", "antelopev2"],
+    "bundled_file_bytes": 1484006,
+    "bundled_file_sha256": "87a9ac1dbb16a61eec212957e5095e62a8769c1e188af9b0198f253302c4afdb",
+    "license": "Upstream insightface-model-addons repository has no explicit LICENSE; distribution review required"
+  },
+  "blink": {
+    "open_eye_ear_sample": 0.09964168816804886,
+    "state": "baseline-relative closed/open with 1.5 s closure timeout and 3 s freshness",
+    "passive_anti_spoof_combined": true,
+    "single_open_frame": "liveness.blinkPrompt",
+    "single_open_frame_anti_spoof_score": 0.9842821955680847,
+    "unit_tests": [
+      "closed/open transition",
+      "freshness expiration",
+      "typical open EAR",
+      "long closure is not a blink"
+    ]
+  },
+  "calibration_probe": {
+    "original_real_live_probability": 0.9842821955680847,
+    "simulated_print_live_probability": 0.4748693108558655,
+    "simulated_screen_moire_live_probability": 0.0008198649156838655,
+    "note": "C++ FaceLoginVision measurements on synthetic transformations; not held-out attack evidence. 0.8 is a development default and still requires real photo/screen/video samples."
+  },
+  "probes": {
+    "buffalo_l_none": {"status": "vision.ready", "live": true, "livenessMode": "none"},
+    "buffalo_l_blink": {"status": "liveness.blinkPrompt", "live": false, "livenessScore": 0.09964168816804886, "antiSpoofScore": 0.9842821955680847},
+    "buffalo_l_antispoof": {"status": "vision.ready", "live": true, "livenessScore": 0.9842821955680847},
+    "antelopev2_none": {"status": "vision.ready", "live": true, "livenessMode": "none"},
+    "antelopev2_blink": {"status": "liveness.blinkPrompt", "live": false, "livenessScore": 0.09964168816804886, "antiSpoofScore": 0.9842821955680847},
+    "antelopev2_antispoof": {"status": "vision.ready", "live": true, "livenessScore": 0.9842821955680847}
+  },
+  "installer_payload_verification": {
+    "installer_bytes": 417531906,
+    "installer_sha256": "D4889154A64E92CA5095F0571C2B49CC008A9DFFEEA46E4D676BD48EA792FDF0",
+    "models_verification_installer_exit": 0,
+    "buffalo_l_roles": ["detector", "recognizer", "landmark", "liveness"],
+    "antelopev2_roles": ["detector", "recognizer", "landmark", "liveness"],
+    "manifest_threshold": 0.8,
+    "liveness_notice_included": true
+  },
+  "actual_camera_tested": false,
+  "actual_human_blink_tested": false,
+  "actual_photo_replay_tested": false,
+  "actual_video_replay_tested": false,
+  "actual_windows_authentication_tested": false,
+  "visual_acceptance": "pending_user",
+  "acceptance": {
+    "liveness_photo_replay": "not_run",
+    "liveness_video_replay": "not_run",
+    "liveness_blink": "not_run"
+  }
+}

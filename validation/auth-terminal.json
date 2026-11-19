@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-18",
+  "scope": "Explicit authentication terminal failure protocol, provider terminal precedence, transport/timeout separation and one attempt deadline budget",
+  "native_tests_passed": 105,
+  "frontend_tests_passed": 56,
+  "native_build": "passed",
+  "packaging": "passed",
+  "installer_bytes": 417645631,
+  "installer_sha256": "10d3b140d191e69bbca82ad31082a04ec3087695c555feb967509ef78ef5a8de",
+  "installed_broker_sha256": "9d5b6269b55077dfa3f891fe2b3276e00ea0658d7dba6e7677952da770ea6dab",
+  "installed_provider_sha256": "6a262ab15393e375999430582c24ac0e9883234c419d21faacddb67413c58482",
+  "installed_console_sha256": "6d8966726f914adf527b831943a24c7bd8733e8222dd3d92c5cf17eb996b512e",
+  "service": {
+    "deploy": "exit 0",
+    "broker_status": "running",
+    "model_ready": true,
+    "liveness_ready": true,
+    "worker_inference_ready": true
+  },
+  "protocol": {
+    "terminal_failure": "AttemptFailed",
+    "terminal_receipt": "AttemptResultAck",
+    "progress_is_advisory": true,
+    "missing_ack_is_logged_not_success": true,
+    "temporary_500ms_wait_removed": true,
+    "failure_kinds": ["liveness", "timeout", "transport", "camera", "auth", "model", "account", "internal"]
+  },
+  "deadline_budget_ms": {
+    "total": 20000,
+    "worker_grace": 3000,
+    "connect": 3000,
+    "progress_ack": 10000,
+    "terminal_ack": 2000,
+    "submission_ack": 10000,
+    "provider_read": 25000
+  },
+  "checks": {
+    "terminal_failure_and_receipt_round_trip": "passed",
+    "delayed_provider_read_still_acknowledges": "passed",
+    "missing_terminal_ack_is_not_success": "passed",
+    "transport_not_classified_as_timeout": "passed",
+    "provider_failure_cannot_be_overwritten_by_cancel": "passed"
+  },
+  "camera_or_real_windows_login_tested": false,
+  "real_lock_screen_liveness_rejection": "not_run",
+  "real_lock_screen_keypress_retry": "not_run"
+}

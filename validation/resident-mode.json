@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-18",
+  "scope": "Full-resident Vision setting with per-attempt camera Capture; default remains low-memory per-attempt workers",
+  "native_tests_passed": 106,
+  "frontend_tests_passed": 57,
+  "native_build": "passed",
+  "frontend_build": "passed",
+  "packaging": "passed",
+  "installer_bytes": 417577029,
+  "installer_sha256": "fb01039fb1aab752d0e9f17c852ec95dd47e68a2a76425843b6b790ca35c2d38",
+  "installed_hashes": {
+    "broker": "5b2b2444d1e3f578914ba82226a7fe36cc807fb3f222bdbdca44f8d5fc6663ee",
+    "vision": "6a54e20aaadb6eb92976b19669bb42c2d2ac10e10bf40d53b9ccf066c0b30d5e",
+    "provider": "9d5c47f7940dfff5549847edf7186d799abb98c14f40d553a0f5adae706491b7",
+    "console": "a69c23ebe2708a5c342604f4a89fdc0c06ce52967e2427f0152ce333112430ae"
+  },
+  "setting": {
+    "key": "resident",
+    "default": false,
+    "low_memory_idle": "Broker only, about 10.6 MB working set; no Vision/Capture",
+    "full_resident_idle": "Broker + Vision, camera closed",
+    "full_resident_idle_working_set_mb": 229.8,
+    "full_resident_idle_private_mb": 241.8,
+    "full_resident_after_session_working_set_mb": 321.8,
+    "full_resident_after_session_private_mb": 351.6
+  },
+  "checks": {
+    "settings_api_enable_starts_resident": "passed",
+    "settings_api_disable_stops_resident": "passed",
+    "service_start_with_resident_true": "passed",
+    "persistent_process_has_no_capture_host_while_idle": "passed",
+    "resident_session_probe": "SYSTEM scheduled task started a capture session and cancelled; persistent Vision remained alive (implementation build; final installer was not re-probed)",
+    "idle_after_40_seconds": "passed; final installed Vision PID 32496 remained alive at 234.3 MB working set",
+    "camera_or_capture_resident": false,
+    "real_lock_screen": "not_run"
+  },
+  "notes": [
+    "The resident process keeps model sessions loaded but does not keep the camera or Capture host open.",
+    "Capture and the camera are created per authentication and released at session end.",
+    "The final installer was installed with resident=false; the resident measurements were taken by temporarily setting resident=true in a backed-up database and restoring it afterward.",
+    "The SYSTEM session probe was a protocol exercise, not a real Windows login or Provider UI acceptance.",
+    "The final installer was verified with resident=false and a temporary resident=true startup check; final-package session probing remains pending."
+  ]
+}

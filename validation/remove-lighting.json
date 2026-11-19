@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-18",
+  "scope": "Remove average-brightness exposure gate, vision.lighting status, lighting advice, and stale hashed web assets",
+  "native_tests_passed": 105,
+  "frontend_tests_passed": 56,
+  "native_build": "passed",
+  "frontend_build": "passed",
+  "packaging": "passed",
+  "installer_bytes": 417626757,
+  "installer_sha256": "ead74598d145db4122727797da9143eb0316c6dc85b228293481146eb552c33c",
+  "installed_broker_sha256": "9d5b6269b55077dfa3f891fe2b3276e00ea0658d7dba6e7677952da770ea6dab",
+  "installed_provider_sha256": "72ca6357b60b6e8782b265203e80a84fec184d3876cd1b426d023d4cbfcabc81",
+  "installed_console_sha256": "6d8966726f914adf527b831943a24c7bd8733e8222dd3d92c5cf17eb996b512e",
+  "installed_web_script_sha256": "008e76d72e04ac97693004e21ebcfc126274f7274964b2e7ff13db409e6a2a25",
+  "service": {
+    "deploy": "exit 0",
+    "broker_status": "running",
+    "model_ready": true,
+    "liveness_ready": true,
+    "worker_inference_ready": true
+  },
+  "removed": {
+    "pipeline_average_brightness_gate": true,
+    "vision_lighting_locale_keys": true,
+    "vision_lighting_status_tone": true,
+    "vision_lighting_test_reference": true,
+    "noMatch_lighting_advice": true,
+    "lighting_adjustment_guidance": true,
+    "installed_stale_hashed_web_assets": true
+  },
+  "preserved": {
+    "laplacian_blur_gate": true,
+    "face_size_and_multi_face_guidance": true
+  },
+  "residual_check": {
+    "source_docs_tests_web_src": "no matches",
+    "installed_locales": "no matches",
+    "installed_web": "no matches",
+    "installed_web_files": ["index.html", "assets/index-CyzE4XlT.css", "assets/index-alZSJeUz.js"]
+  },
+  "real_camera_tested": false,
+  "real_lock_screen_tested": false
+}
