@@ -4,6 +4,7 @@
 #include "fl/console_recovery.hpp"
 #include "fl/console_deployment.hpp"
 #include "fl/deployment.hpp"
+#include "fl/credentials.hpp"
 #include <wrl.h>
 #include <WebView2.h>
 #include <wincred.h>
@@ -47,6 +48,38 @@ void FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr)
     SetWindowPos(h, nullptr, bounds.left, bounds.top, bounds.right-bounds.left, bounds.bottom-bounds.top,
                  SWP_NOZORDER | SWP_NOACTIVATE);
 }
+std::vector<BYTE> CredentialPrefill(ULONG &package)
+{
+    try
+    {
+        HANDLE raw = nullptr;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw))
+            return {};
+        fl::Handle token(raw);
+        auto username = fl::Wide(fl::ResolveToken(token.get()).qualified);
+        if (username.empty())
+            return {};
+
+        wchar_t emptyPassword[] = L"";
+        DWORD size = 0;
+        constexpr DWORD flags = CRED_PACK_GENERIC_CREDENTIALS;
+        CredPackAuthenticationBufferW(flags, username.data(), emptyPassword, nullptr, &size);
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || !size)
+            return {};
+        std::vector<BYTE> prefill(size);
+        if (!CredPackAuthenticationBufferW(flags, username.data(), emptyPassword, prefill.data(), &size))
+            return {};
+        fl::CredentialApis api;
+        package = api.Negotiate();
+        prefill.resize(size);
+        return prefill;
+    }
+    catch (const std::exception &)
+    {
+        // Prefill is optional when Windows cannot resolve or pack the account.
+        return {};
+    }
+}
 fl::Json CredentialDialog()
 {
     CREDUI_INFOW info{};
@@ -59,8 +92,11 @@ fl::Json CredentialDialog()
     LPVOID buffer = nullptr;
     ULONG length = 0;
     BOOL save = FALSE;
-    DWORD error = CredUIPromptForWindowsCredentialsW(&info, 0, &package, nullptr, 0, &buffer, &length, &save,
-                                                     CREDUIWIN_GENERIC);
+    auto prefill = CredentialPrefill(package);
+    const DWORD error = CredUIPromptForWindowsCredentialsW(
+        &info, 0, &package, prefill.empty() ? nullptr : prefill.data(), static_cast<ULONG>(prefill.size()),
+        &buffer, &length, &save, CREDUIWIN_GENERIC);
+    fl::Wipe(prefill);
     if (error)
         throw std::runtime_error("credential.cancelled");
     DWORD u = 0, d = 0, p = 0;
