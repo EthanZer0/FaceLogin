@@ -84,6 +84,14 @@ Source: "..\models\MODEL_TERMS.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\notices\*"; DestDir: "{app}\notices"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 #include "..\.deps\bundled-models\bundled-files.iss"
+[InstallDelete]
+Type: files; Name: "{app}\bundled-models\buffalo_l\facenox-128-quantized.onnx"
+Type: files; Name: "{app}\bundled-models\antelopev2\facenox-128-quantized.onnx"
+#ifndef ModelsVerification
+; Hashed Vite assets are not overwritten by name; remove the old bundle on upgrade
+; so removed UI strings cannot remain in stale files.
+Type: filesandordirs; Name: "{app}\web"
+#endif
 #ifndef ModelsVerification
 [Icons]
 Name: "{group}\FaceLogin 3"; Filename: "{app}\FaceLoginConsole.exe"

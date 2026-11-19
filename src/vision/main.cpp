@@ -2,6 +2,7 @@
 #include "fl/protocol.hpp"
 #include "fl/capture.hpp"
 #include "fl/preview_worker.hpp"
+#include "fl/resident_vision.hpp"
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <iostream>
@@ -40,13 +41,14 @@ int wmain(int argc, wchar_t **argv)
         }
         if (argc >= 4 && std::wstring_view(argv[1]) == L"--image")
         {
-            fl::Pipeline pipeline(argv[3]);
+            auto liveness = argc == 5 ? fl::Utf8(argv[4]) : "none";
+            fl::Pipeline pipeline(argv[3], 2, liveness);
             auto bytes = std::ifstream(argv[2], std::ios::binary);
             std::vector<BYTE> imageBytes((std::istreambuf_iterator<char>(bytes)), {});
             auto frame = cv::imdecode(imageBytes, cv::IMREAD_COLOR);
             if (frame.empty())
                 throw std::runtime_error("image.unavailable");
-            auto result = pipeline.Analyze(frame, argc == 5 ? fl::Utf8(argv[4]) : "none");
+            auto result = pipeline.Analyze(frame, liveness);
             std::cout << result.dump() << '\n';
             return 0;
         }
@@ -60,7 +62,7 @@ int wmain(int argc, wchar_t **argv)
             auto frame = cv::imdecode(imageBytes, cv::IMREAD_COLOR);
             if (frame.empty())
                 throw std::runtime_error("image.unavailable");
-            fl::Pipeline pipeline(argv[3]);
+            fl::Pipeline pipeline(argv[3], 2, "none");
             for (int i = 0; i < iterations; ++i)
             {
                 auto result = pipeline.Analyze(frame, "none", false, true);
@@ -77,6 +79,8 @@ int wmain(int argc, wchar_t **argv)
         if (std::wstring_view(argv[2]) != L"--ipc")
             return 2;
         auto config = fl::Body(fl::ReadEnvelope(pipe.get()));
+        if (config.value("resident", false))
+            return fl::RunResidentVision(pipe.get(), config);
         fl::Camera camera;
         if (config.value("probe", false))
         {
@@ -142,7 +146,10 @@ int wmain(int argc, wchar_t **argv)
             }
             if (config.value("validateInference", false))
             {
-                fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
+                fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()), 2,
+                                      config.value("liveness", std::string("none")),
+                                      config.value("antispoofThreshold", fl::DefaultAntiSpoofThreshold),
+                                      config.value("livenessThreshold", fl::DefaultLivenessProbability));
                 auto result = pipeline.Analyze(cv::Mat::zeros(640, 640, CV_8UC3), "none");
                 inferenceReady = result.value("status", "") == "vision.noFace";
                 if (!capturedFrame.empty())
@@ -164,8 +171,6 @@ int wmain(int argc, wchar_t **argv)
             return 0;
         }
         auto stage = [&](const char *status) {
-            if (!config.value("preview", false))
-                return false;
             fl::Envelope response;
             response.payload = fl::Json::to_cbor(fl::Json{{"status", status}});
             fl::WriteEnvelope(pipe.get(), response);
@@ -173,7 +178,10 @@ int wmain(int argc, wchar_t **argv)
         };
         if (stage("model.loading"))
             return 0;
-        fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()));
+        auto liveness = config.value("liveness", std::string("none"));
+        fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()), 2, liveness,
+                              config.value("antispoofThreshold", fl::DefaultAntiSpoofThreshold),
+                              config.value("livenessThreshold", fl::DefaultLivenessProbability));
         if (stage("camera.warming"))
             return 0;
         fl::CapturedFrames frames(config);
@@ -189,7 +197,7 @@ int wmain(int argc, wchar_t **argv)
                            rotation == 90    ? cv::ROTATE_90_CLOCKWISE
                            : rotation == 180 ? cv::ROTATE_180
                                              : cv::ROTATE_90_COUNTERCLOCKWISE);
-            auto analysis = pipeline.Analyze(frame, config.value("liveness", "none"));
+            auto analysis = pipeline.Analyze(frame, liveness);
             if (config.value("preview", false))
             {
                 cv::Mat preview;

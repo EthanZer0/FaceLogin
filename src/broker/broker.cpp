@@ -1,25 +1,67 @@
+#include "fl/auth_budget.hpp"
+#include "fl/auth_failure.hpp"
+#include "fl/auth_session.hpp"
+#include "fl/auth_terminal.hpp"
 #include "fl/broker.hpp"
+#include "fl/boot_evidence.hpp"
+#include "fl/login_entry.hpp"
 #include "fl/preview.hpp"
+#include "fl/status_gate.hpp"
 #include <wtsapi32.h>
 #include <bcrypt.h>
 #include <deque>
 #include <cstdio>
 namespace fl
 {
+namespace
+{
+void Log(const char *event, Json details);
+}
+uint64_t Broker::SessionEpoch(DWORD session)
+{
+    std::lock_guard lock(sessionEpochMutex_);
+    auto found = sessionEpochs_.find(session);
+    return found == sessionEpochs_.end() ? 0 : found->second;
+}
 void Broker::SessionChanged(DWORD event, DWORD session)
 {
     if (event == WTS_SESSION_LOGOFF || event == WTS_SESSION_LOCK || event == WTS_REMOTE_DISCONNECT ||
         event == WTS_CONSOLE_DISCONNECT)
     {
-        sessionEpoch_++;
+        {
+            std::lock_guard lock(sessionEpochMutex_);
+            ++sessionEpochs_[session];
+        }
         std::lock_guard lock(enrollmentMutex_);
         if (enrollment_ && enrollment_->session == session)
             enrollment_->cancel = true;
     }
-    if (event == WTS_SESSION_LOGOFF)
+    const bool activeConsole = session != MAXDWORD && session == WTSGetActiveConsoleSessionId();
+    if (event == WTS_SESSION_LOGOFF && activeConsole)
     {
-        std::lock_guard lock(autoMutex_);
-        autoClaims_.erase(session);
+        const bool enabled = [this] {
+            std::lock_guard lock(storeMutex_);
+            return store_.Settings().value("coldBootAuto", true);
+        }();
+        if (enabled)
+        {
+            const uint64_t generation = login_entry::Begin(session, 0);
+            if (generation)
+                Log("loginEntry.started", {{"reason", "logoff"}, {"session", session},
+                                        {"generation", generation}});
+        }
+    }
+    else if (event == WTS_SESSION_LOGON && activeConsole)
+    {
+        // A boot event observed before LogonUI created the console session is
+        // retried here after the session id becomes available. Do not complete
+        // the entry: the provider still has to claim it.
+        RefreshBootEvidence("session-logon", session);
+    }
+    else if (event == WTS_SESSION_DESKTOP_READY || event == WTS_SESSION_UNLOCK)
+    {
+        if (login_entry::Complete(session))
+            Log("loginEntry.completed", {{"reason", "desktop"}, {"session", session}});
     }
 }
 namespace
@@ -51,16 +93,19 @@ Secret IncomingPassword(const Json &j)
     Wipe(bytes);
     return secret;
 }
-std::string LockedOwner(DWORD session)
+std::string LockedOwner(DWORD session, bool requireVacantProof = false)
 {
     HANDLE raw = nullptr;
     if (!WTSQueryUserToken(session, &raw))
     {
+        const auto tokenError = GetLastError();
+        if (requireVacantProof && tokenError != ERROR_NO_TOKEN)
+            throw std::runtime_error("auth.sessionOwner");
         LPWSTR user = nullptr;
         DWORD bytes = 0;
         Check(WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, session, WTSUserName, &user, &bytes),
               "auth.sessionOwner");
-        bool empty = !user || !*user;
+        bool empty = user && bytes >= sizeof(wchar_t) && !*user;
         WTSFreeMemory(user);
         if (empty)
             return {};
@@ -69,6 +114,65 @@ std::string LockedOwner(DWORD session)
     Handle token(raw);
     return TokenSid(raw);
 }
+void RequireLiveness(const ModelManifest &manifest, const std::string &mode)
+{
+    if (mode != "none" && mode != "blink" && mode != "antispoof")
+        throw std::runtime_error("settings.liveness");
+    if (!LivenessAvailable(manifest, mode))
+        throw std::runtime_error("liveness.modelMissing");
+}
+void CheckFrameLiveness(const Json &frame, const std::string &mode)
+{
+    // Preview frames before capture deliberately carry no embedding or mode.
+    if (!frame.contains("embedding"))
+        return;
+    if (frame.value("livenessMode", std::string{}) != mode)
+        throw std::runtime_error("liveness.mode");
+}
+Json ResidentConfiguration(const Json &config, const ModelManifest &manifest)
+{
+    return {{"model", config.at("model")}, {"modelDirectory", config.at("modelDirectory")},
+            {"manifest", manifest.document}, {"liveness", config.at("liveness")},
+            {"antispoofThreshold", config.at("antispoofThreshold")},
+            {"livenessThreshold", config.at("livenessThreshold")}};
+}
+struct AuthWorkers
+{
+    Worker *active = nullptr;
+    std::unique_ptr<Worker> attempt;
+    std::unique_ptr<Worker> capture;
+    ULONGLONG deadline;
+    explicit AuthWorkers(ULONGLONG end) : deadline(end) {}
+    ~AuthWorkers()
+    {
+        Stop();
+    }
+    void Stop()
+    {
+        if (active)
+        {
+            try
+            {
+                active->EndSession(std::min<ULONGLONG>(deadline, GetTickCount64() + 700));
+            }
+            catch (const std::exception &error)
+            {
+                Log("auth.sessionStopFailed", {{"error", error.what()}});
+            }
+            catch (...)
+            {
+                Log("auth.sessionStopFailed", {{"error", "unknown"}});
+            }
+        }
+        if (capture)
+            capture->Invalidate();
+        if (attempt)
+            attempt->Invalidate();
+        capture.reset();
+        attempt.reset();
+        active = nullptr;
+    }
+};
 void Log(const char *event, Json details = Json::object())
 {
     static std::mutex mutex;
@@ -94,12 +198,167 @@ void Log(const char *event, Json details = Json::object())
     out << details.dump() << '\n';
 }
 } // namespace
+void Broker::RefreshBootEvidence(const char *reason, DWORD session)
+{
+    std::lock_guard refresh(bootEvidenceMutex_);
+    const auto evidence = QueryLatestKernelBootEvidence();
+    if (!evidence.valid)
+    {
+        Log("loginEntry.bootEvidence",
+            {{"reason", reason}, {"ok", false}, {"error", evidence.error}});
+        return;
+    }
+    const bool creates = evidence.kind == KernelBootKind::FullStartup ||
+                         evidence.kind == KernelBootKind::FastStartup;
+    if (creates && (session == MAXDWORD || session != WTSGetActiveConsoleSessionId()))
+    {
+        Log("loginEntry.bootEvidence",
+            {{"reason", reason}, {"ok", true}, {"pending", true}, {"record", evidence.recordId},
+             {"bootType", evidence.bootType}});
+        return;
+    }
+    const uint64_t last = login_entry::LastBootRecord();
+    if (last == evidence.recordId)
+    {
+        Log("loginEntry.bootEvidence",
+            {{"reason", reason}, {"ok", true}, {"observed", false}, {"record", evidence.recordId}});
+        return;
+    }
+    if (!login_entry::SetLastBootRecord(evidence.recordId))
+    {
+        Log("loginEntry.bootEvidence",
+            {{"reason", reason}, {"ok", false}, {"error", "registry"}, {"record", evidence.recordId}});
+        return;
+    }
+    if (last == 0)
+    {
+        Log("loginEntry.bootEvidence",
+            {{"reason", reason}, {"ok", true}, {"seeded", true}, {"record", evidence.recordId},
+             {"bootType", evidence.bootType}});
+        return;
+    }
+    if (!creates)
+    {
+        Log("loginEntry.bootEvidence",
+            {{"reason", reason}, {"ok", true}, {"coldBoot", false}, {"record", evidence.recordId},
+             {"bootType", evidence.bootType}});
+        return;
+    }
+    bool enabled = false;
+    {
+        std::lock_guard lock(storeMutex_);
+        enabled = store_.Settings().value("coldBootAuto", true);
+    }
+    if (!enabled)
+    {
+        Log("loginEntry.bootEvidence",
+            {{"reason", reason}, {"ok", true}, {"coldBootAuto", false}, {"record", evidence.recordId}});
+        return;
+    }
+    const uint64_t generation = login_entry::Begin(session, evidence.recordId);
+    Log("loginEntry.bootEvidence",
+        {{"reason", reason}, {"ok", generation != 0}, {"coldBoot", true}, {"session", session},
+         {"generation", generation}, {"record", evidence.recordId}, {"bootType", evidence.bootType}});
+}
+void Broker::InitializeLoginEntry()
+{
+    RefreshBootEvidence("service-start", WTSGetActiveConsoleSessionId());
+}
+void Broker::PowerResume()
+{
+    RefreshBootEvidence("power-resume", WTSGetActiveConsoleSessionId());
+}
+void Broker::ScheduleResidentRefresh()
+{
+    {
+        std::lock_guard lock(residentMutex_);
+        residentRefreshPending_ = true;
+    }
+    residentChanged_.notify_one();
+}
+std::shared_ptr<Worker> Broker::FindResident(const Json &config)
+{
+    std::lock_guard lock(residentMutex_);
+    if (resident_ && resident_->Alive() && residentConfig_ == config)
+        return resident_;
+    return {};
+}
+std::string Broker::ResidentStatus(bool configured, const std::optional<Json> &expected)
+{
+    if (!configured)
+        return "off";
+    std::lock_guard lock(residentMutex_);
+    if (!expected)
+        return "degraded";
+    if (resident_ && resident_->Alive() && residentConfig_ == *expected)
+        return resident_->Active() ? "active" : "ready";
+    return residentRefreshPending_ || residentStatus_ == "warming" ? "warming" : "degraded";
+}
+void Broker::RunResidentMaintenance()
+{
+    while (!stop_)
+    {
+        {
+            std::unique_lock lock(residentMutex_);
+            residentChanged_.wait_for(lock, std::chrono::milliseconds(500), [&] {
+                return stop_ || residentRefreshPending_;
+            });
+            if (stop_)
+                return;
+            if (!residentRefreshPending_ && (!resident_ || resident_->Alive()))
+                continue;
+            residentRefreshPending_ = false;
+        }
+        std::shared_ptr<Worker> replacement;
+        std::shared_ptr<Worker> retired;
+        Json desired;
+        std::string status = "off";
+        try
+        {
+            auto config = Configuration();
+            if (config.value("resident", false))
+            {
+                const auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+                RequireLiveness(manifest, config.at("liveness").get<std::string>());
+                desired = ResidentConfiguration(config, manifest);
+                if (FindResident(desired))
+                    continue;
+                {
+                    std::lock_guard lock(residentMutex_);
+                    residentStatus_ = "warming";
+                }
+                const auto deadline = GetTickCount64() + auth::WorkerTimeoutMs;
+                replacement = std::make_shared<Worker>(config, false, deadline, &stop_);
+                replacement->WaitReady(auth::TimeLeft(deadline), &stop_);
+                status = "ready";
+            }
+        }
+        catch (const std::exception &error)
+        {
+            replacement.reset();
+            status = "degraded";
+            Log("resident.startFailed", {{"error", error.what()}});
+        }
+        {
+            std::lock_guard lock(residentMutex_);
+            if (residentRefreshPending_ || stop_)
+                continue;
+            retired = std::exchange(resident_, std::move(replacement));
+            residentConfig_ = std::move(desired);
+            residentStatus_ = status;
+        }
+        if (status == "ready")
+            Log("resident.started", Json::object());
+    }
+}
 Json Broker::Configuration(bool preview)
 {
     std::lock_guard lock(storeMutex_);
     auto j = store_.Settings();
     auto model = j.at("model").get<std::string>();
     j["modelDirectory"] = Utf8(ModelDirectory(model).wstring());
+    j["antispoofThreshold"] = j.value("antispoofThreshold", DefaultAntiSpoofThreshold);
+    j["livenessThreshold"] = j.value("livenessThreshold", DefaultLivenessProbability);
     j["preview"] = preview;
     j["timeoutMs"] = 20000;
     return j;
@@ -161,6 +420,8 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
         if (!lease.owns_lock())
             throw std::runtime_error("camera.busy");
         auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        auto liveness = config.value("liveness", std::string("none"));
+        RequireLiveness(manifest, liveness);
         config["asyncPreview"] = true;
         config["timeoutMs"] = 120000;
         Worker worker(config);
@@ -170,7 +431,7 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
             auto frame = worker.Next(session->cancel);
             if (session->cancel || stop_)
                 break;
-            if (sessionEpoch_ != epoch || LockedOwner(session->session) != session->sid)
+            if (SessionEpoch(session->session) != epoch || LockedOwner(session->session) != session->sid)
                 throw std::runtime_error("enrollment.sessionChanged");
             auto now = GetTickCount64();
             if (now - session->heartbeat > 10000)
@@ -196,6 +457,7 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
             else if (kind == "analysis")
             {
                 analysisReady = true;
+                CheckFrameLiveness(frame, liveness);
                 overlay = PreviewPresentation(frame);
                 analysisFrame = frame.value("frameId", uint64_t(0));
                 auto captured = frame.value("capturedAt", uint64_t(0));
@@ -227,12 +489,12 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                         auto nonce = Nonce();
                         {
                             std::lock_guard lock(storeMutex_);
-                            if (session->cancel || sessionEpoch_ != epoch)
+                            if (session->cancel || SessionEpoch(session->session) != epoch)
                                 throw std::runtime_error("enrollment.sessionChanged");
                             pending_ = Pending{
                                 identity.sid,           nonce,
                                 manifest.compatibility, frame.at("embedding").get<std::vector<float>>(),
-                                now + 120000,           epoch};
+                                now + 120000,           epoch, session->session};
                             session->nonce = nonce;
                         }
                         preview::AttachOverlay(visible, overlay, analysisFrame, analysisCaptured,
@@ -248,7 +510,13 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
                             session->latest = std::move(visible);
                             session->finished = true;
                         }
-                        Log("enrollment.captured");
+                        Log("enrollment.captured",
+                            {{"liveness", liveness},
+                             {"livenessScore", frame.value("livenessScore", 0.0)},
+                             {"antiSpoofScore", frame.value("antiSpoofScore", 0.0)},
+                             {"threshold", config.value("antispoofThreshold", DefaultAntiSpoofThreshold)},
+                             {"livenessThreshold",
+                              config.value("livenessThreshold", DefaultLivenessProbability)}});
                         return;
                     }
                 }
@@ -286,6 +554,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
     if (type == Message::ListCameras)
     {
         auto config = Configuration();
+        config["resident"] = false;
         config["probe"] = true;
         config["enumerateOnly"] = true;
         Worker probe(config);
@@ -293,6 +562,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
     }
     if (type == Message::StartPreview)
     {
+        std::lock_guard command(enrollmentCommands_);
         auto identity = ResolveToken(p.token.get());
         {
             std::lock_guard lock(enrollmentMutex_);
@@ -301,7 +571,9 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         }
         StopEnrollment();
         auto config = Configuration(true);
-        ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        config["resident"] = false;
+        auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        RequireLiveness(manifest, config.value("liveness", std::string("none")));
         auto session = std::make_shared<Enrollment>();
         auto format = body.value("previewFormat", std::string{});
         if (!format.empty() && format != "jpeg-base64-v1")
@@ -314,7 +586,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
             std::lock_guard lock(enrollmentMutex_);
             enrollment_ = session;
         }
-        enrollmentThread_ = std::thread([this, session, identity, config, epoch = sessionEpoch_.load()] {
+        enrollmentThread_ = std::thread([this, session, identity, config, epoch = SessionEpoch(p.session)] {
             Preview(session, identity, config, epoch);
         });
         return {{"token", session->token}};
@@ -322,6 +594,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
     if (type == Message::EnrollmentStatus || type == Message::CaptureEnrollment ||
         type == Message::CancelEnrollment)
     {
+        std::lock_guard command(enrollmentCommands_);
         std::shared_ptr<Enrollment> session;
         {
             std::lock_guard lock(enrollmentMutex_);
@@ -384,31 +657,58 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
     if (type == Message::Health || type == Message::Diagnostics)
     {
         auto settings = Configuration();
+        std::optional<Json> expectedResident;
         Json status{{"version", "3.0.0"},
                     {"model", settings["model"]},
-                    {"liveness", settings["liveness"]},
+                    {"liveness", settings.value("liveness", std::string("none"))},
+                    {"antispoofThreshold",
+                     settings.value("antispoofThreshold", DefaultAntiSpoofThreshold)},
+                    {"livenessThreshold",
+                     settings.value("livenessThreshold", DefaultLivenessProbability)},
+                    {"resident", settings.value("resident", false)},
                     {"identity", p.system ? Json::object() : Json(ResolveToken(p.token.get()))},
-                    {"modelReady", false}};
+                    {"modelReady", false},
+                    {"livenessReady", false},
+                    {"availableLiveness", Json::array({"none"})}};
         try
         {
             auto m = ModelManifest::Load(Wide(settings.at("modelDirectory").get<std::string>()));
+            auto mode = settings.value("liveness", std::string("none"));
             status["modelReady"] = true;
             status["compatibility"] = m.compatibility;
+            status["availableLiveness"] = AvailableLiveness(m);
+            status["livenessReady"] = LivenessAvailable(m, mode);
+            expectedResident = ResidentConfiguration(settings, m);
         }
         catch (const std::exception &e)
         {
             status["modelError"] = e.what();
         }
+        status["residentStatus"] = ResidentStatus(status.value("resident", false), expectedResident);
         if (type == Message::Diagnostics)
         {
-            std::ifstream input(DataDir() / "logs" / "broker.jsonl");
+            const bool privileged = p.admin || p.system;
+            if (body.value("validateCapture", false) && !privileged)
+                throw std::runtime_error("ipc.adminRequired");
+            status["diagnosticDetail"] = privileged;
+            std::ifstream input;
+            input.open(DataDir() / "logs" / "broker.jsonl");
             std::string line;
             std::deque<Json> lines;
             while (std::getline(input, line))
             {
                 auto parsed = Json::parse(line, nullptr, false);
-                if (!parsed.is_discarded())
-                    lines.push_back(parsed);
+                if (!parsed.is_object())
+                    continue;
+                if (privileged)
+                    lines.push_back(std::move(parsed));
+                else if (parsed.contains("event") && parsed["event"].is_string() &&
+                         parsed.contains("timestamp") && parsed["timestamp"].is_string())
+                {
+                    const auto event = parsed["event"].get<std::string>();
+                    if (event == "service.started" || event == "service.stopped" || event == "resident.started")
+                        lines.push_back({{"event", event}, {"timestamp", parsed["timestamp"]}});
+                }
                 if (lines.size() > 100)
                     lines.pop_front();
             }
@@ -417,15 +717,19 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                 std::lock_guard lock(enrollmentMutex_);
                 status["previewPerformance"] = previewPerformance_;
             }
+            if (!privileged)
+                return status;
             std::unique_lock lease(cameraMutex_, std::try_to_lock);
             if (lease.owns_lock())
             {
                 try
                 {
-                    settings["probe"] = true;
-                    settings["validateInference"] = status.value("modelReady", false);
-                    settings["validateCapture"] = body.value("validateCapture", false);
-                    Worker probe(settings);
+                    auto probeConfig = settings;
+                    probeConfig["resident"] = false;
+                    probeConfig["probe"] = true;
+                    probeConfig["validateInference"] = status.value("modelReady", false);
+                    probeConfig["validateCapture"] = body.value("validateCapture", false);
+                    Worker probe(probeConfig);
                     auto result = probe.Next(stop_);
                     status["cameras"] = result.at("devices");
                     status["workerPrivateStoreReadable"] = result.at("privateStoreReadable");
@@ -454,13 +758,16 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
     }
     if (type == Message::BeginEnrollment)
     {
-        auto epoch = sessionEpoch_.load();
+        auto epoch = SessionEpoch(p.session);
         std::unique_lock lease(cameraMutex_, std::try_to_lock);
         if (!lease.owns_lock())
             throw std::runtime_error("camera.busy");
         auto identity = ResolveToken(p.token.get());
         auto config = Configuration(true);
+        config["resident"] = false;
         auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        auto liveness = config.value("liveness", std::string("none"));
+        RequireLiveness(manifest, liveness);
         Worker worker(config);
         ULONGLONG end = GetTickCount64() + 20000;
         Json last;
@@ -469,9 +776,13 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         {
             if (LockedOwner(p.session) != p.sid)
                 throw std::runtime_error("enrollment.sessionChanged");
-            last = worker.Next(stop_);
-            if (sessionEpoch_ != epoch)
+            auto remaining = end > GetTickCount64() ? end - GetTickCount64() : 0;
+            if (!remaining)
+                break;
+            last = worker.Next(stop_, static_cast<DWORD>(remaining));
+            if (SessionEpoch(p.session) != epoch)
                 throw std::runtime_error("enrollment.sessionChanged");
+            CheckFrameLiveness(last, liveness);
             if (last.value("status", "") == "vision.ready" && last.value("live", false))
                 good++;
             else
@@ -493,7 +804,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                                manifest.compatibility,
                                last.at("embedding").get<std::vector<float>>(),
                                GetTickCount64() + 120000,
-                               epoch};
+                               epoch, p.session};
         }
         Json result{{"nonce", nonce}, {"identity", identity}};
         if (last.contains("preview"))
@@ -503,7 +814,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         }
         return result;
     }
-    std::lock_guard lock(storeMutex_);
+    std::unique_lock lock(storeMutex_);
     if (type == Message::ListFaces)
     {
         auto settings = store_.Settings();
@@ -517,21 +828,27 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         {
         }
         Json faces = Json::array();
-        for (auto &f : store_.Faces())
+        auto rows = store_.ReadFaceRows();
+        for (auto &f : rows.usable)
             if (f.sid == p.sid)
                 faces.push_back({{"id", f.id},
                                  {"label", f.label},
                                  {"compatible", f.compatibility == compat},
                                  {"createdAt", f.createdAt}});
+        for (const auto &f : rows.damaged)
+            if (f.sid == p.sid)
+                faces.push_back({{"id", f.id}, {"label", f.label}, {"compatible", false},
+                                 {"damaged", true}, {"createdAt", f.createdAt}});
         return {{"faces", faces}, {"settings", settings}};
     }
     if (type == Message::CommitEnrollment)
     {
-        if (!pending_ || pending_->sid != p.sid || pending_->nonce != body.at("nonce").get<std::string>() ||
-            GetTickCount64() > pending_->expires || pending_->epoch != sessionEpoch_)
+        if (!pending_ || pending_->sid != p.sid || pending_->session != p.session || pending_->nonce != body.at("nonce").get<std::string>() ||
+            GetTickCount64() > pending_->expires || pending_->epoch != SessionEpoch(p.session))
             throw std::runtime_error("enrollment.expired");
         auto pending = std::move(*pending_);
         pending_.reset();
+        lock.unlock();
         auto identity = ResolveToken(p.token.get());
         auto secret = IncomingPassword(body);
         ValidatePassword(identity, secret);
@@ -540,14 +857,22 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         face.label = body.value("label", "Face");
         face.compatibility = pending.compatibility;
         face.embedding = std::move(pending.embedding);
+        lock.lock();
+        if (SessionEpoch(p.session) != pending.epoch)
+            throw std::runtime_error("enrollment.sessionChanged");
         store_.Enroll(identity, secret, secret.view().empty(), face);
         return {{"saved", true}};
     }
     if (type == Message::UpdatePassword)
     {
+        const auto epoch = SessionEpoch(p.session);
+        lock.unlock();
         auto identity = ResolveToken(p.token.get());
         auto secret = IncomingPassword(body);
         ValidatePassword(identity, secret);
+        lock.lock();
+        if (SessionEpoch(p.session) != epoch)
+            throw std::runtime_error("enrollment.sessionChanged");
         store_.UpdatePassword(identity, secret, secret.view().empty());
         return {{"saved", true}};
     }
@@ -569,7 +894,20 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         if (body.value("model", current.at("model").get<std::string>()) !=
             current.at("model").get<std::string>())
             throw std::runtime_error("model.useActivation");
-        store_.Settings(body);
+        auto mode = body.value("liveness", current.value("liveness", std::string("none")));
+        auto manifest = ModelManifest::Load(ModelDirectory(current.at("model").get<std::string>()));
+        RequireLiveness(manifest, mode);
+        auto updated = current;
+        updated.update(body);
+        if (updated != current)
+        {
+            store_.Settings(updated);
+            const auto applied = store_.Settings();
+            if (applied["resident"] != current["resident"] || applied["liveness"] != current["liveness"] ||
+                applied["antispoofThreshold"] != current["antispoofThreshold"] ||
+                applied["livenessThreshold"] != current["livenessThreshold"])
+                ScheduleResidentRefresh();
+        }
         return {{"saved", true}};
     }
     if (type == Message::ActivateModel)
@@ -577,51 +915,164 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         auto id = body.at("model").get<std::string>();
         if (id != "buffalo_l" && id != "antelopev2")
             throw std::runtime_error("model.unsupported");
-        ModelManifest::Load(ModelDirectory(id));
+        auto manifest = ModelManifest::Load(ModelDirectory(id));
         auto settings = store_.Settings();
+        auto mode = settings.value("liveness", std::string("none"));
+        RequireLiveness(manifest, mode);
+        const bool changed = settings["model"] != id;
         settings["model"] = id;
-        store_.Settings(settings);
+        if (changed)
+            store_.Settings(settings);
+        if (settings.value("resident", false))
+            ScheduleResidentRefresh();
         return {{"saved", true}, {"reenrollmentRequired", true}};
     }
     throw std::runtime_error("ipc.unsupported");
 }
-void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request)
+void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, bool &terminalStarted)
 {
-    auto epoch = sessionEpoch_.load();
+    const ULONGLONG end = GetTickCount64() + auth::TotalMs;
+    auto epoch = SessionEpoch(p.session);
     if (request.type != Message::BeginAuthentication)
         throw std::runtime_error("auth.notStarted");
     if (!request.attempt)
         throw std::runtime_error("auth.attempt");
-    auto original = Body(request);
-    auto owner = LockedOwner(p.session);
+    const auto scenario = auth::ValidateScenario(Body(request).at("scenario").get<int>());
+    auto readOwner = [&] {
+        if (p.session == MAXDWORD || p.session != WTSGetActiveConsoleSessionId() || SessionEpoch(p.session) != epoch)
+            throw std::runtime_error("auth.sessionChanged");
+        return auth::BoundOwner(scenario, LockedOwner(p.session, true));
+    };
+    auto owner = readOwner();
     std::unique_lock lease(cameraMutex_, std::try_to_lock);
     if (!lease.owns_lock())
         throw std::runtime_error("camera.busy");
+    auto sendProgress = [&](const std::string &status) {
+        Envelope progress = request;
+        progress.type = Message::Progress;
+        SetBody(progress, {{"status", status}});
+        try
+        {
+            WriteEnvelope(pipe, progress, &stop_, auth::TimeLeft(end, auth::ProgressAckMs));
+            auto ack = ReadEnvelope(pipe, &stop_, auth::TimeLeft(end, auth::ProgressAckMs));
+            if (ack.attempt != request.attempt || ack.request != request.request || ack.session != p.session)
+                throw std::runtime_error("ipc.correlation");
+            if (ack.type == Message::CancelAuthentication)
+                throw std::runtime_error("auth.cancelled");
+            if (ack.type != Message::Progress)
+                throw std::runtime_error("ipc.type");
+        }
+        catch (const std::exception &error)
+        {
+            if (std::string_view(error.what()).starts_with("ipc.timeout") && !auth::Remaining(end, GetTickCount64()))
+                throw std::runtime_error("vision.timeout");
+            throw;
+        }
+    };
+    sendProgress("provider.preparing");
     auto config = Configuration();
+    config["timeoutMs"] = auth::WorkerTimeoutMs;
     auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
-    std::vector<FaceTemplate> faces;
+    auto liveness = config.value("liveness", std::string("none"));
+    RequireLiveness(manifest, liveness);
+    FaceRows rows;
     {
         std::lock_guard lock(storeMutex_);
-        faces = store_.Faces();
+        rows = store_.ReadFaceRows();
     }
+    if (!rows.damaged.empty())
+        Log("store.facesDamaged", {{"count", rows.damaged.size()}});
+    if (!rows.CanMatch(manifest.compatibility, owner))
+        throw std::runtime_error("store.facesDamaged");
+    const auto &faces = rows.usable;
     Attempt attempt;
     attempt.Begin(request.attempt, p.session);
     attempt.Transition(request.attempt, p.session, AuthState::Capturing);
-    Worker worker(config);
+    auto resident = config.value("resident", false) ? FindResident(ResidentConfiguration(config, manifest)) : nullptr;
+    AuthWorkers workers(end);
+    if (resident)
+    {
+        try
+        {
+            auto captureConfig = config;
+            captureConfig["frameAclSid"] = Utf8(resident->Sid());
+            workers.capture = std::make_unique<Worker>(captureConfig, true, end, &stop_);
+            resident->StartSession(*workers.capture, ++residentSessionSequence_, config.value("rotation", 0),
+                                   auth::TimeLeft(end, 2000), &stop_);
+            workers.active = resident.get();
+        }
+        catch (const std::exception &error)
+        {
+            Log("resident.sessionFailed", {{"error", error.what()}});
+            resident->Invalidate();
+            if (workers.capture)
+                workers.capture->Invalidate();
+            workers.capture.reset();
+            resident.reset();
+            ScheduleResidentRefresh();
+        }
+    }
+    if (!workers.active)
+    {
+        auto fallback = config;
+        fallback["resident"] = false;
+        workers.attempt = std::make_unique<Worker>(fallback, false, end, &stop_);
+        workers.active = workers.attempt.get();
+    }
+    Worker &worker = *workers.active;
     int consecutive = 0;
     std::string candidate;
-    ULONGLONG end = GetTickCount64() + 20000;
-    Json final;
+    ProgressStatusGate progressGate;
+    double lastLivenessScore = 0, lastAntiSpoofScore = 0;
     while (GetTickCount64() < end && !stop_)
     {
-        if (LockedOwner(p.session) != owner)
+        if (readOwner() != owner)
             throw std::runtime_error("auth.sessionChanged");
-        auto frame = worker.Next(stop_);
-        if (sessionEpoch_ != epoch)
+        auto remaining = end > GetTickCount64() ? end - GetTickCount64() : 0;
+        if (!remaining)
+            break;
+        Json frame;
+        try
+        {
+            frame = worker.Next(stop_, static_cast<DWORD>(std::min<uint64_t>(remaining, auth::WorkerTimeoutMs)));
+        }
+        catch (const std::exception &error)
+        {
+            const std::string message = error.what();
+            if (message.starts_with("ipc.timeout") || message.starts_with("ipc.transfer") ||
+                message.starts_with("ipc.disconnected") || message.starts_with("ipc.result"))
+            {
+                Log("auth.workerFailed", {{"error", message}});
+                // If the attempt deadline itself expired, report the real
+                // recognition timeout. A worker failure before that deadline is
+                // a transport/service failure and must stay distinct.
+                if (message.starts_with("ipc.timeout") && GetTickCount64() >= end)
+                    throw std::runtime_error("vision.timeout");
+                throw std::runtime_error(message);
+            }
+            throw;
+        }
+        if (SessionEpoch(p.session) != epoch)
             throw std::runtime_error("auth.sessionChanged");
+        if (frame.contains("livenessScore") && frame["livenessScore"].is_number())
+            lastLivenessScore = frame["livenessScore"].get<double>();
+        if (frame.contains("antiSpoofScore") && frame["antiSpoofScore"].is_number())
+            lastAntiSpoofScore = frame["antiSpoofScore"].get<double>();
+        if ((liveness == "antispoof" || liveness == "blink") && lastAntiSpoofScore == 0)
+            lastAntiSpoofScore = lastLivenessScore;
+        const bool antiFailed =
+            frame.contains("embedding") && frame.value("status", std::string{}) == "liveness.antispoofFailed";
+        if (antiFailed)
+        {
+            // Stop the camera and session as soon as anti-spoofing rejects a
+            // frame. A resident Vision process stays loaded for the next attempt.
+            workers.Stop();
+            throw std::runtime_error("liveness.antispoofFailed");
+        }
         std::optional<Match> match;
         if (frame.contains("embedding"))
         {
+            CheckFrameLiveness(frame, liveness);
             if (frame.at("compatibility") != manifest.compatibility)
                 throw std::runtime_error("model.compatibility");
             match = MatchFace(frame.at("embedding").get<std::vector<float>>(), faces, manifest.compatibility,
@@ -636,17 +1087,20 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request)
             consecutive = 0;
         if (consecutive >= 2)
         {
-            worker.Continue(true);
+            workers.Stop();
             attempt.Transition(request.attempt, p.session, AuthState::Verifying);
             Identity identity;
             Secret password;
+            if (readOwner() != owner || (!owner.empty() && candidate != owner))
+                throw std::runtime_error("auth.sessionChanged");
+            auth::TimeLeft(end);
             {
                 std::lock_guard lock(storeMutex_);
                 auto stored = store_.Account(candidate);
                 identity = ResolveSid(candidate, &stored);
                 password = store_.Password(candidate);
             }
-            if (LockedOwner(p.session) != owner)
+            if (readOwner() != owner)
                 throw std::runtime_error("auth.sessionChanged");
             attempt.Transition(request.attempt, p.session, AuthState::ReadyToSubmit);
             auto encrypted = ProtectBytes({reinterpret_cast<const BYTE *>(password.c_str()),
@@ -654,11 +1108,15 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request)
             Envelope result = request;
             result.type = Message::AuthenticationResult;
             SetBody(result, {{"ok", true}, {"identity", identity}, {"credential", encrypted}});
-            WriteEnvelope(pipe, result, &stop_);
+            if (readOwner() != owner)
+                throw std::runtime_error("auth.sessionChanged");
+            const auto deliveryTimeout = auth::TimeLeft(end, auth::TerminalAckMs);
+            terminalStarted = true;
+            WriteEnvelope(pipe, result, &stop_, deliveryTimeout);
             attempt.Transition(request.attempt, p.session, AuthState::Submitted);
             try
             {
-                auto submitted = ReadEnvelope(pipe, &stop_, 10000);
+                auto submitted = ReadEnvelope(pipe, &stop_, auth::SubmissionAckMs);
                 if (submitted.type != Message::SubmissionResult || submitted.attempt != request.attempt ||
                     submitted.session != p.session || submitted.request != request.request)
                     throw std::runtime_error("auth.submission");
@@ -666,72 +1124,99 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request)
                                    Body(submitted).value("accepted", false) ? AuthState::Completed
                                                                             : AuthState::Failed);
                 auto reported = Body(submitted);
-                Log("auth.submissionReported", {{"status", reported.value("status", uint32_t(0))},
-                                                {"substatus", reported.value("substatus", uint32_t(0))}});
+                Log("auth.submissionReported",
+                    {{"status", reported.value("status", uint32_t(0))},
+                     {"substatus", reported.value("substatus", uint32_t(0))},
+                     {"liveness", liveness},
+                     {"livenessScore", lastLivenessScore},
+                     {"antiSpoofScore", lastAntiSpoofScore},
+                     {"threshold", config.value("antispoofThreshold", DefaultAntiSpoofThreshold)},
+                     {"livenessThreshold",
+                      config.value("livenessThreshold", DefaultLivenessProbability)}});
             }
             catch (...)
             {
-                Log("auth.submissionUnreported");
+                Log("auth.submissionUnreported",
+                    {{"liveness", liveness},
+                     {"livenessScore", lastLivenessScore},
+                     {"antiSpoofScore", lastAntiSpoofScore},
+                     {"threshold", config.value("antispoofThreshold", DefaultAntiSpoofThreshold)},
+                     {"livenessThreshold",
+                      config.value("livenessThreshold", DefaultLivenessProbability)}});
             }
             return;
         }
-        Envelope progress = request;
-        progress.type = Message::Progress;
-        SetBody(progress,
-                {{"status", match                         ? frame.value("status", "vision.ready")
-                            : frame.contains("embedding") ? "vision.noMatch"
-                                                          : frame.value("status", "vision.noFace")}});
-        WriteEnvelope(pipe, progress, &stop_);
-        auto ack = ReadEnvelope(pipe, &stop_, 3000);
-        if (ack.attempt != request.attempt || ack.session != p.session || ack.request != request.request ||
-            ack.type == Message::CancelAuthentication)
-            throw std::runtime_error("auth.cancelled");
-        if (ack.type != Message::Progress)
-            throw std::runtime_error("ipc.type");
-        worker.Continue();
+        const auto progressStatus =
+            antiFailed                            ? std::string("liveness.antispoofFailed")
+            : match && frame.value("live", false) ? std::string("vision.recognizing")
+            : match                               ? frame.value("status", "vision.recognizing")
+            : frame.contains("embedding")          ? std::string("vision.noMatch")
+                                                  : frame.value("status", "vision.noFace");
+        // A match becomes terminal only after two consecutive live frames. Until
+        // then show "recognizing", never a success-looking status. Also debounce
+        // transient multi-face/no-face frames so the overlay does not alternate.
+        sendProgress(progressGate.Update(progressStatus));
+        try
+        {
+            worker.Continue(false, 0, auth::TimeLeft(end, 2000), &stop_);
+        }
+        catch (const std::exception &error)
+        {
+            Log("auth.workerFailed", {{"error", error.what()}});
+            throw;
+        }
     }
     throw std::runtime_error("vision.timeout");
 }
-void Broker::Serve(bool auth)
+void Broker::Serve(HANDLE pipe, bool auth)
 {
     while (!stop_)
     {
         try
         {
-            auto pipe = Listen(auth ? AuthPipe : ManagementPipe, auth, stop_);
+            AcceptListener(pipe, stop_);
             Envelope request;
             bool received = false;
             bool responseSent = false;
             try
             {
-                request = ReadEnvelope(pipe.get(), &stop_);
-                received = true;
-                auto peer = InspectPeer(pipe.get());
+                request = ReadEnvelope(pipe, &stop_, auth ? auth::ConnectMs : 1500);
+                auto peer = InspectPeer(pipe);
+                received = !auth;
                 Authorize(peer, auth, request.type, request.session);
+                received = true;
                 if (auth && request.type == Message::ClaimAutomaticAttempt)
                 {
-                    bool allowed = false;
+                    const auto body = Body(request);
+                    const uint64_t generation = body.value("generation", uint64_t(0));
+                    const DWORD session = body.value("session", DWORD(0));
+                    bool enabled = false;
                     {
-                        std::scoped_lock lock(storeMutex_, autoMutex_);
-                        if (store_.Settings().value("coldBootAuto", true) &&
-                            LockedOwner(peer.session).empty() && !store_.Faces().empty())
-                            allowed = autoClaims_.insert(peer.session).second;
+                        std::lock_guard lock(storeMutex_);
+                        enabled = store_.Settings().value("coldBootAuto", true);
                     }
+                    const bool allowed =
+                        enabled && session != MAXDWORD && session == peer.session &&
+                        session == WTSGetActiveConsoleSessionId() && login_entry::TryClaim(generation, session);
+                    Log("auth.autoClaim",
+                        {{"session", peer.session},
+                         {"generation", generation},
+                         {"allowed", allowed}});
                     Envelope response = request;
                     SetBody(response, {{"ok", true}, {"allowed", allowed}});
-                    WriteEnvelope(pipe.get(), response, &stop_);
                     responseSent = true;
-                    ReadEnvelope(pipe.get(), &stop_, 2000);
+                    WriteEnvelope(pipe, response, &stop_, 2000);
+                    ReadEnvelope(pipe, &stop_, 2000);
                 }
                 else if (auth)
-                    Authenticate(pipe.get(), peer, request);
+                    Authenticate(pipe, peer, request, responseSent);
                 else
                 {
                     Envelope response = request;
                     SetBody(response, {{"ok", true}, {"data", Manage(peer, request.type, Body(request))}});
-                    WriteEnvelope(pipe.get(), response, &stop_);
                     responseSent = true;
-                    auto receipt = ReadEnvelope(pipe.get(), &stop_, 3000);
+                    WriteEnvelope(pipe, response, &stop_, 3000);
+                    auto receipt = ReadEnvelope(pipe, &stop_, 3000);
                     if (receipt.type != Message::Progress || receipt.request != request.request ||
                         receipt.session != request.session)
                         throw std::runtime_error("ipc.receipt");
@@ -739,29 +1224,46 @@ void Broker::Serve(bool auth)
             }
             catch (const std::exception &e)
             {
-                auto code = std::string(e.what());
-                code = code.substr(0, code.find_first_of(":;"));
-                Log("request.failed", {{"code", code}, {"operation", static_cast<int>(request.type)}});
+                const auto code = auth::FailureKey(e.what());
+                Log("request.failed",
+                    {{"code", code}, {"error", e.what()}, {"operation", static_cast<int>(request.type)},
+                     {"attempt", request.attempt}});
                 if (received && !responseSent)
                 {
-                    try
+                    if (auth)
                     {
-                        Envelope response = request;
-                        response.type = auth ? Message::AuthenticationResult : request.type;
-                        SetBody(response, {{"ok", false}, {"error", e.what()}});
-                        WriteEnvelope(pipe.get(), response, &stop_, 2000);
-                        if (!auth)
-                            ReadEnvelope(pipe.get(), &stop_, 2000);
+                        // Terminal failure is a first-class message with an explicit
+                        // receipt. Do not rely on a sleep or on the provider observing
+                        // the pipe close after the frame.
+                        const auto delivery = auth::DeliverFailure(pipe, request, code, &stop_);
+                        if (!delivery.acknowledged)
+                            Log("auth.terminalAckFailed",
+                                {{"attempt", request.attempt}, {"error", delivery.error}});
+                        Log("auth.terminal",
+                            {{"attempt", request.attempt}, {"code", code},
+                             {"kind", auth::FailureKind(code)}, {"written", delivery.written},
+                             {"acknowledged", delivery.acknowledged}});
                     }
-                    catch (...)
+                    else
                     {
+                        try
+                        {
+                            Envelope response = request;
+                            SetBody(response, {{"ok", false}, {"error", e.what()}});
+                            WriteEnvelope(pipe, response, &stop_, 2000);
+                            ReadEnvelope(pipe, &stop_, 2000);
+                        }
+                        catch (...)
+                        {
+                        }
                     }
                 }
             }
-            DisconnectNamedPipe(pipe.get());
+            DisconnectNamedPipe(pipe);
         }
         catch (const std::exception &)
         {
+            DisconnectNamedPipe(pipe);
             if (!stop_)
                 Sleep(100);
         }
@@ -770,9 +1272,29 @@ void Broker::Serve(bool auth)
 void Broker::Run()
 {
     Log("service.started");
-    std::thread auth([this] { Serve(true); });
-    Serve(false);
-    auth.join();
+    constexpr DWORD ManagementInstances = 4;
+    auto authPipe = CreateListener(AuthPipe, true, true, 1);
+    std::vector<Handle> managementPipes;
+    for (DWORD index = 0; index < ManagementInstances; ++index)
+        managementPipes.push_back(CreateListener(ManagementPipe, false, index == 0, ManagementInstances));
+    std::vector<std::jthread> management;
+    std::jthread resident;
+    try
+    {
+        for (auto &listener : managementPipes)
+            management.emplace_back([this, pipe = std::move(listener)] { Serve(pipe.get(), false); });
+        resident = std::jthread([this] { RunResidentMaintenance(); });
+        Serve(authPipe.get(), true);
+    }
+    catch (...)
+    {
+        stop_ = true;
+        residentChanged_.notify_one();
+        throw;
+    }
+    residentChanged_.notify_one();
+    management.clear();
+    resident.join();
     StopEnrollment();
     Log("service.stopped");
 }

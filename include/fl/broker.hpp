@@ -5,6 +5,8 @@
 #include <mutex>
 #include <thread>
 #include <set>
+#include <condition_variable>
+#include <map>
 namespace fl
 {
 class Worker
@@ -24,27 +26,53 @@ class Worker
     Handle pipe_, process_, job_, frame_;
     std::unique_ptr<Worker> capture_;
     bool captureOnly_ = false;
+    bool resident_ = false;
+    std::atomic_uint64_t residentSession_ = 0;
+    std::atomic_bool unusable_ = false;
+    std::wstring workerSid_;
 
   public:
-    Worker(const Json &, bool captureOnly = false);
+    Worker(const Json &, bool captureOnly = false, ULONGLONG deadline = 0, std::atomic_bool *stop = nullptr);
     ~Worker();
-    Json Next(std::atomic_bool &);
-    void Continue(bool stop = false, uint64_t captureEpoch = 0);
+    Json Next(std::atomic_bool &, DWORD timeout = 30000);
+    void Continue(bool stop = false, uint64_t captureEpoch = 0, DWORD timeout = 2000,
+                  std::atomic_bool *cancel = nullptr);
+    void WaitReady(DWORD timeout, std::atomic_bool *stop);
+    void StartSession(Worker &capture, uint64_t generation, int rotation, DWORD timeout, std::atomic_bool *stop);
+    void EndSession(ULONGLONG deadline = 0);
+    void Invalidate() noexcept;
+    bool Alive() const;
+    bool Active() const
+    {
+        return residentSession_.load() != 0;
+    }
+    const std::wstring &Sid() const
+    {
+        return workerSid_;
+    }
 };
 class Broker
 {
     Store store_;
     std::mutex storeMutex_, cameraMutex_;
+    std::mutex residentMutex_;
+    std::condition_variable residentChanged_;
+    std::shared_ptr<Worker> resident_;
+    Json residentConfig_;
+    bool residentRefreshPending_ = true;
+    std::string residentStatus_ = "off";
+    uint64_t residentSessionSequence_ = 0;
     std::atomic_bool &stop_;
-    std::mutex autoMutex_;
-    std::set<DWORD> autoClaims_;
-    std::atomic_uint64_t sessionEpoch_ = 0;
+    std::mutex sessionEpochMutex_, bootEvidenceMutex_;
+    std::map<DWORD, uint64_t> sessionEpochs_;
+    uint64_t SessionEpoch(DWORD session);
     struct Pending
     {
         std::string sid, nonce, compatibility;
         std::vector<float> embedding;
         ULONGLONG expires = 0;
         uint64_t epoch = 0;
+        DWORD session = 0;
     };
     std::optional<Pending> pending_;
     struct Enrollment
@@ -61,6 +89,7 @@ class Broker
         Json latest{{"state", "preparing"}, {"status", "camera.warming"}, {"sequence", 0}};
     };
     std::mutex enrollmentMutex_;
+    std::mutex enrollmentCommands_;
     std::shared_ptr<Enrollment> enrollment_;
     std::thread enrollmentThread_;
     Json previewPerformance_ = Json::object();
@@ -68,14 +97,21 @@ class Broker
     void Preview(std::shared_ptr<Enrollment>, Identity, Json, uint64_t);
     Json Configuration(bool preview = false);
     Json Manage(const Peer &, Message, const Json &);
-    void Authenticate(HANDLE, const Peer &, const Envelope &);
-    void Serve(bool auth);
+    void Authenticate(HANDLE, const Peer &, const Envelope &, bool &terminalStarted);
+    void Serve(HANDLE, bool auth);
+    void RefreshBootEvidence(const char *reason, DWORD session);
+    void ScheduleResidentRefresh();
+    void RunResidentMaintenance();
+    std::shared_ptr<Worker> FindResident(const Json &config);
+    std::string ResidentStatus(bool configured, const std::optional<Json> &expected);
 
   public:
     explicit Broker(std::atomic_bool &stop) : store_(DataDir() / "accounts.sqlite"), stop_(stop)
     {
     }
     ~Broker();
+    void InitializeLoginEntry();
+    void PowerResume();
     void Run();
     void SessionChanged(DWORD event, DWORD session);
 };

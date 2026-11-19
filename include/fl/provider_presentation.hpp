@@ -50,6 +50,39 @@ inline bool IsVisible(DisplayState state, bool selected, bool advised)
     return selected && advised && state != DisplayState::Submitted && state != DisplayState::Cancelled &&
            state != DisplayState::Completed;
 }
+// Never expose internal transport/worker exception text in LogonUI. Only these
+// namespaces are allowed to reach Locale(); everything else maps to a generic
+// retryable message. Diagnostic detail stays in the broker log.
+inline std::string StatusKey(std::string_view status)
+{
+    const auto end = status.find_first_of(":;");
+    std::string key(status.substr(0, end));
+    if (key.empty())
+        return "provider.waiting";
+    // The vision worker reports model loading and camera warm-up as separate
+    // progress frames. In LogonUI they are one initialization phase; keep the
+    // overlay text stable instead of cycling through three messages.
+    if (key == "model.loading" || key == "camera.warming")
+        return "provider.preparing";
+    for (std::string_view prefix : {"provider.", "vision.", "liveness.", "camera.", "model.", "identity.",
+                                    "enrollment.", "credential."})
+        if (key.starts_with(prefix))
+            return key;
+    if (key == "ipc.timeout" || key == "ipc.denied" || key == "ipc.adminRequired" ||
+        key == "ipc.transfer" || key == "ipc.result" || key == "ipc.disconnected")
+        return key;
+    if (key == "auth.cancelled" || key == "auth.sessionChanged")
+        return key;
+    if (key == "account.missing" || key == "store.corrupt" || key == "store.emptyState")
+        return "provider.accountRepair";
+    if (key == "auth.sessionOwner")
+        return "provider.ownerUnavailable";
+    if (key.starts_with("store."))
+        return "provider.storageUnavailable";
+    if (key == "service.unavailable")
+        return key;
+    return "provider.error";
+}
 inline Tone StatusTone(DisplayState state, std::string_view status)
 {
     if (state == DisplayState::Failed)
@@ -59,8 +92,9 @@ inline Tone StatusTone(DisplayState state, std::string_view status)
     if (state != DisplayState::Recognizing)
         return Tone::Neutral;
     if (status == "vision.noFace" || status == "vision.noMatch" || status == "vision.multipleFaces" ||
-        status == "vision.tooSmall" || status == "vision.lighting" || status == "vision.blurry" ||
-        status == "liveness.waiting")
+        status == "vision.tooSmall" || status == "vision.blurry" || status == "liveness.waiting" ||
+        status == "liveness.blinkPrompt" || status == "liveness.antispoofPrompt" ||
+        status == "liveness.antispoofFailed")
         return Tone::Guidance;
     return Tone::Progress;
 }

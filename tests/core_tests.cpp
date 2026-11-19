@@ -1,11 +1,63 @@
 #include <gtest/gtest.h>
+#include "fl/auth_failure.hpp"
 #include "fl/identity.hpp"
 #include "fl/protocol.hpp"
 #include "fl/matching.hpp"
 #include "fl/storage.hpp"
 #include "fl/model.hpp"
+#include "fl/status_gate.hpp"
 #include <limits>
 using namespace fl;
+TEST(ProgressStatusGate, DebouncesTransientFaceGuidanceWithoutHidingPersistentState)
+{
+    ProgressStatusGate gate;
+    EXPECT_EQ(gate.Update("vision.recognizing"), "vision.recognizing");
+    EXPECT_EQ(gate.Update("vision.multipleFaces"), "vision.recognizing");
+    EXPECT_EQ(gate.Update("vision.multipleFaces"), "vision.recognizing");
+    EXPECT_EQ(gate.Update("vision.multipleFaces"), "vision.multipleFaces");
+    EXPECT_EQ(gate.Update("vision.recognizing"), "vision.recognizing");
+    EXPECT_EQ(gate.Update("vision.multipleFaces"), "vision.recognizing");
+}
+TEST(ProgressStatusGate, RequiresTwoFramesForNoFaceAndNoMatch)
+{
+    ProgressStatusGate gate;
+    EXPECT_EQ(gate.Update("vision.noFace"), "vision.recognizing");
+    EXPECT_EQ(gate.Update("vision.noFace"), "vision.noFace");
+    EXPECT_EQ(gate.Update("vision.noMatch"), "vision.noFace");
+    EXPECT_EQ(gate.Update("vision.noMatch"), "vision.noMatch");
+}
+TEST(AuthProtocol, TerminalFailureAndReceiptRoundTrip)
+{
+    Envelope failed;
+    failed.type = Message::AttemptFailed;
+    failed.request = 11;
+    failed.attempt = 12;
+    failed.session = 3;
+    SetBody(failed, {{"ok", false}, {"kind", "liveness"}, {"code", "liveness.antispoofFailed"}});
+    auto decoded = Decode(Encode(failed));
+    EXPECT_EQ(decoded.type, Message::AttemptFailed);
+    EXPECT_FALSE(Body(decoded).value("ok", true));
+    EXPECT_EQ(Body(decoded).value("code", ""), "liveness.antispoofFailed");
+
+    Envelope ack;
+    ack.type = Message::AttemptResultAck;
+    ack.request = 11;
+    ack.attempt = 12;
+    ack.session = 3;
+    SetBody(ack, Json::object());
+    EXPECT_EQ(Decode(Encode(ack)).type, Message::AttemptResultAck);
+}
+TEST(AuthProtocol, TransportIsNotClassifiedAsRecognitionTimeout)
+{
+    EXPECT_EQ(auth::FailureKind("liveness.antispoofFailed"), "liveness");
+    EXPECT_EQ(auth::FailureKind("vision.timeout"), "timeout");
+    EXPECT_EQ(auth::FailureKind("ipc.transfer: 232;worker.exit=1"), "transport");
+    EXPECT_EQ(auth::FailureKind("ipc.timeout"), "transport");
+    EXPECT_EQ(auth::FailureKind("camera.busy"), "camera");
+    EXPECT_EQ(auth::FailureKind("auth.sessionChanged"), "auth");
+    EXPECT_EQ(auth::FailureKind("model.compatibility"), "model");
+    EXPECT_EQ(auth::FailureKind("unit.failed"), "internal");
+}
 TEST(Identity, UpnIsNotClassificationEvidence)
 {
     EXPECT_EQ(Classify("CORP", "PC"), AccountKind::ActiveDirectory);
@@ -170,6 +222,28 @@ TEST_F(Database, LimitRollsBackAccountUpdate)
     EXPECT_EQ(db.Faces().size(), 10);
     EXPECT_EQ(db.Password(identity.sid).view(), L"original");
 }
+TEST_F(Database, DamagedProfilesRemainVisibleAndDoNotReduceTheCrossAccountMargin)
+{
+    Store store(path);
+    store.Enroll(identity, Secret(L"test"), false, {0, identity.sid, "good", "r50", Vector()});
+    store.Enroll(identity, Secret(L"test"), false, {0, identity.sid, "damaged", "r50", Vector()});
+    sqlite3 *raw = nullptr;
+    ASSERT_EQ(sqlite3_open(Utf8(path.wstring()).c_str(), &raw), SQLITE_OK);
+    const std::unique_ptr<sqlite3, decltype(&sqlite3_close)> db(raw, sqlite3_close);
+    ASSERT_EQ(sqlite3_exec(db.get(), "UPDATE faces SET embedding=X'' WHERE label='damaged'",
+                           nullptr, nullptr, nullptr), SQLITE_OK);
+    const auto rows = store.ReadFaceRows();
+    ASSERT_EQ(rows.usable.size(), 1u);
+    ASSERT_EQ(rows.damaged.size(), 1u);
+    EXPECT_EQ(rows.damaged.front().label, "damaged");
+    EXPECT_TRUE(rows.damaged.front().embedding.empty());
+    EXPECT_TRUE(rows.CanMatch("r50", identity.sid));
+    EXPECT_FALSE(rows.CanMatch("r50", "another-owner"));
+    EXPECT_FALSE(rows.CanMatch("r50", ""));
+    EXPECT_TRUE(rows.CanMatch("different-model", ""));
+    store.DeleteFace(identity.sid, rows.damaged.front().id);
+    EXPECT_TRUE(store.ReadFaceRows().damaged.empty());
+}
 TEST_F(Database, EmptyPasswordMustBeExplicit)
 {
     Store db(path);
@@ -197,12 +271,29 @@ TEST_F(Database, SettingsValidation)
 {
     Store db(path);
     auto j = db.Settings();
-    EXPECT_EQ(j["liveness"], "none");
+    EXPECT_EQ(j["liveness"], "antispoof");
     j["rotation"] = 45;
     EXPECT_THROW(db.Settings(j), std::exception);
     j["rotation"] = 90;
     db.Settings(j);
     EXPECT_EQ(db.Settings()["rotation"], 90);
+    j["liveness"] = "unknown";
+    EXPECT_THROW(db.Settings(j), std::exception);
+    j["liveness"] = "blink";
+    db.Settings(j);
+    EXPECT_EQ(db.Settings()["liveness"], "blink");
+    EXPECT_FLOAT_EQ(db.Settings()["antispoofThreshold"], 2.0f);
+    j["antispoofThreshold"] = 0.2f;
+    EXPECT_THROW(db.Settings(j), std::exception);
+    j["antispoofThreshold"] = 2.5f;
+    db.Settings(j);
+    EXPECT_FLOAT_EQ(db.Settings()["antispoofThreshold"], 2.5f);
+    EXPECT_FALSE(j["resident"]);
+    j["resident"] = true;
+    db.Settings(j);
+    EXPECT_TRUE(db.Settings()["resident"]);
+    j["resident"] = "true";
+    EXPECT_THROW(db.Settings(j), std::exception);
 }
 TEST_F(Database, RejectsFutureSchemaWithoutDowngrading)
 {

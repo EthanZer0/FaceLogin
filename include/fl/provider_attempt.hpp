@@ -24,6 +24,9 @@ struct AttemptSnapshot
     Phase phase = Phase::Waiting;
     std::string status = "provider.waiting";
     bool running = false;
+    // Set once a failure/cancellation/completion has been recorded. Progress
+    // callbacks are advisory and may never overwrite a terminal outcome.
+    bool terminal = false;
 };
 struct CredentialData
 {

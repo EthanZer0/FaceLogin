@@ -22,6 +22,8 @@ jobs:
           Push-Location web
           npm test
           if ($LASTEXITCODE -ne 0) { throw 'Frontend tests failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
           Pop-Location
           node scripts/test-overlay-latency.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Overlay latency benchmark failed' }

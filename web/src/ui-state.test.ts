@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { mergeSettingsDraft, validFaceName, isErrorEvent } from "./ui-state";
+import {
+  livenessChoices,
+  mergeSettingsDraft,
+  validFaceName,
+  isErrorEvent,
+} from "./ui-state";
 
 describe("Console state boundaries", () => {
   it("keeps unsaved fields across model import while accepting service model changes", () => {
@@ -16,6 +21,32 @@ describe("Console state boundaries", () => {
       rotation: 90,
     });
     expect(draft.model).toBe("stale");
+  });
+  it("keeps an unsaved resident toggle while accepting other service settings", () => {
+    const saved = { model: "buffalo_l", resident: false, rotation: 0 };
+    const draft = { ...saved, resident: true };
+    const received = { ...saved, rotation: 90 };
+    expect(mergeSettingsDraft(saved, draft, received)).toEqual({
+      ...received,
+      resident: true,
+    });
+  });
+  it("disables liveness modes missing from the active model", () => {
+    const choices = livenessChoices(["none", "blink"], (key) => key);
+    expect(choices).toEqual([
+      { value: "none", label: "liveness.none", disabled: false },
+      { value: "blink", label: "liveness.blink", disabled: false },
+      {
+        value: "antispoof",
+        label: "liveness.antispoof · liveness.unavailable",
+        disabled: true,
+      },
+    ]);
+    expect(
+      livenessChoices(undefined, (key) => key).every(
+        (choice) => !choice.disabled,
+      ),
+    ).toBe(true);
   });
   it("rejects empty, control and oversized names while allowing Unicode names", () => {
     for (const name of [" ", "x\u0000y", "a".repeat(81), "x\ny"])

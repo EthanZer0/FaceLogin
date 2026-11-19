@@ -46,7 +46,7 @@ Envelope Decode(std::span<const BYTE> b)
     if (Get<uint32_t>(b, o) != 0x33474c46 || Get<uint16_t>(b, o) != 1)
         throw std::runtime_error("ipc.version");
     auto t = Get<uint16_t>(b, o);
-    if (t < 1 || t > static_cast<uint16_t>(Message::ListCameras))
+    if (t < 1 || t >= static_cast<uint16_t>(Message::Last))
         throw std::runtime_error("ipc.type");
     auto n = Get<uint32_t>(b, o);
     if (n > MaxPayload || b.size() != 32ull + n)

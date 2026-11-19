@@ -78,18 +78,33 @@ cv::Mat Align(const cv::Mat &image, const std::array<cv::Point2f, 5> &p)
     cv::warpAffine(image, out, transform, {112, 112}, cv::INTER_LINEAR, cv::BORDER_CONSTANT);
     return out;
 }
-Pipeline::Pipeline(const std::filesystem::path &dir, int threads) : model_(ModelManifest::Load(dir))
+Pipeline::Pipeline(const std::filesystem::path &dir, int threads, std::string_view liveness,
+                   float antispoofThreshold, float livenessThreshold)
+    : model_(ModelManifest::Load(dir)),
+      antispoofThreshold_(antispoofThreshold),
+      livenessThreshold_(livenessThreshold)
 {
+    if (liveness != "none" && liveness != "blink" && liveness != "antispoof" && liveness != "all")
+        throw std::runtime_error("liveness.mode");
     options_.SetIntraOpNumThreads(std::clamp(threads, 1, 4));
     options_.SetInterOpNumThreads(1);
     options_.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
     options_.AddConfigEntry("session.intra_op.allow_spinning", "0");
     detector_ = std::make_unique<Ort::Session>(env_, (dir / model_.detector).c_str(), options_);
     recognizer_ = std::make_unique<Ort::Session>(env_, (dir / model_.recognizer).c_str(), options_);
-    if (!model_.landmark.empty())
+    const bool all = liveness == "all";
+    if ((all || liveness == "blink") && !model_.landmark.empty())
         landmark_ = std::make_unique<Ort::Session>(env_, (dir / model_.landmark).c_str(), options_);
-    if (!model_.antispoof.empty())
+    else if (liveness == "blink")
+        throw std::runtime_error("liveness.modelMissing");
+    // Prefer the InsightFace 80x80 five-point liveness adapter. Keep the
+    // old 128x128 facenox path readable for already imported packs.
+    if ((all || liveness == "blink" || liveness == "antispoof") && !model_.liveness.empty())
+        liveness_ = std::make_unique<Ort::Session>(env_, (dir / model_.liveness).c_str(), options_);
+    if ((all || liveness == "blink" || liveness == "antispoof") && !model_.antispoof.empty())
         antispoof_ = std::make_unique<Ort::Session>(env_, (dir / model_.antispoof).c_str(), options_);
+    if (liveness == "antispoof" && !liveness_ && !antispoof_)
+        throw std::runtime_error("liveness.modelMissing");
 }
 std::vector<Detection> Pipeline::Detect(const cv::Mat &image, AnalysisTimings &timings)
 {
@@ -165,7 +180,7 @@ std::vector<float> Pipeline::Recognize(const cv::Mat &chip)
         throw std::runtime_error("vision.recognizerShape");
     return Normalize({out[0].GetTensorData<float>(), 512});
 }
-bool Pipeline::Blink(const cv::Mat &image, const Detection &d)
+bool Pipeline::Blink(const cv::Mat &image, const Detection &d, float *score)
 {
     if (!landmark_)
         throw std::runtime_error("liveness.modelMissing");
@@ -188,15 +203,78 @@ bool Pipeline::Blink(const cv::Mat &image, const Detection &d)
         return static_cast<float>(vertical / (6 * cv::norm(point(inner) - point(outer)) + 1e-8));
     };
     float value = (ear(35, 39, {41, 40, 42}, {36, 33, 37}) + ear(89, 93, {96, 94, 95}, {91, 87, 90})) / 2;
-    if (!std::isfinite(value))
-        return false;
-    if (value < .09f)
-        eyesClosed_ = true;
-    if (eyesClosed_ && value > .13f)
-        blinkSeen_ = true;
-    return blinkSeen_;
+    if (score && std::isfinite(value))
+        *score = value;
+    return blink_.Observe(value, GetTickCount64());
 }
-bool Pipeline::AntiSpoof(const cv::Mat &image, const Detection &d)
+std::vector<float> AntiSpoofTensor(const cv::Mat &bgr)
+{
+    if (bgr.empty() || bgr.type() != CV_8UC3)
+        throw std::runtime_error("liveness.crop");
+    cv::Mat rgb;
+    cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
+    std::vector<float> input(3 * rgb.total());
+    const size_t plane = rgb.total();
+    for (int r = 0; r < rgb.rows; r++)
+        for (int c = 0; c < rgb.cols; c++)
+            for (int k = 0; k < 3; k++)
+                input[k * plane + size_t(r) * rgb.cols + c] = rgb.at<cv::Vec3b>(r, c)[k] / 255.f;
+    return input;
+}
+bool Pipeline::Liveness(const cv::Mat &image, const Detection &d, float *score)
+{
+    if (!liveness_)
+        throw std::runtime_error("liveness.modelMissing");
+    auto &config = model_.document.at("liveness");
+    if (config.at("adapter") != "insightface-80-rgb-prob-v1")
+        throw std::runtime_error("liveness.adapter");
+    // Fixed five-point destination from the InsightFace liveness addon.
+    const std::array<cv::Point2f, 5> destination{{{32.03f, 38.06f},
+                                                   {47.89f, 37.98f},
+                                                   {40.01f, 47.08f},
+                                                   {33.50f, 56.36f},
+                                                   {46.63f, 56.29f}}};
+    cv::Mat a(10, 4, CV_64F), b(10, 1, CV_64F);
+    for (int k = 0; k < 5; ++k)
+    {
+        if (!std::isfinite(d.points[k].x) || !std::isfinite(d.points[k].y))
+            throw std::runtime_error("vision.landmarks");
+        a.at<double>(2 * k, 0) = d.points[k].x;
+        a.at<double>(2 * k, 1) = -d.points[k].y;
+        a.at<double>(2 * k, 2) = 1;
+        a.at<double>(2 * k, 3) = 0;
+        a.at<double>(2 * k + 1, 0) = d.points[k].y;
+        a.at<double>(2 * k + 1, 1) = d.points[k].x;
+        a.at<double>(2 * k + 1, 2) = 0;
+        a.at<double>(2 * k + 1, 3) = 1;
+        b.at<double>(2 * k) = destination[k].x;
+        b.at<double>(2 * k + 1) = destination[k].y;
+    }
+    cv::Mat x;
+    if (!cv::solve(a, b, x, cv::DECOMP_SVD) || !std::isfinite(x.at<double>(0)) ||
+        std::hypot(x.at<double>(0), x.at<double>(1)) < 1e-6)
+        throw std::runtime_error("liveness.crop");
+    cv::Mat transform = (cv::Mat_<double>(2, 3) << x.at<double>(0), -x.at<double>(1), x.at<double>(2),
+                         x.at<double>(1), x.at<double>(0), x.at<double>(3));
+    cv::Mat valid, crop;
+    cv::warpAffine(cv::Mat::ones(image.size(), CV_8UC1) * 255, valid, transform, {80, 80}, cv::INTER_LINEAR,
+                   cv::BORDER_CONSTANT, cv::Scalar(0));
+    const double oob = std::clamp(1.0 - cv::mean(valid)[0] / 255.0, 0.0, 1.0);
+    if (oob > .30)
+        return false;
+    cv::warpAffine(image, crop, transform, {80, 80}, cv::INTER_LINEAR, cv::BORDER_REPLICATE);
+    auto input = AntiSpoofTensor(crop);
+    auto out = Run(*liveness_, input, {1, 3, 80, 80});
+    if (out.size() != 1 || out[0].GetTensorTypeAndShapeInfo().GetElementCount() != 1)
+        throw std::runtime_error("liveness.output");
+    const double probability = out[0].GetTensorData<float>()[0];
+    if (score && std::isfinite(probability))
+        *score = static_cast<float>(probability);
+    const float configured =
+        livenessThreshold_ > 0 ? livenessThreshold_ : config.value("threshold", DefaultLivenessProbability);
+    return std::isfinite(probability) && probability >= LivenessProbability(configured);
+}
+bool Pipeline::AntiSpoof(const cv::Mat &image, const Detection &d, float *score)
 {
     if (!antispoof_)
         throw std::runtime_error("liveness.modelMissing");
@@ -216,17 +294,18 @@ bool Pipeline::AntiSpoof(const cv::Mat &image, const Detection &d)
     cv::copyMakeBorder(image(clipped), padded, clipped.y - y, y + side - clipped.y - clipped.height,
                        clipped.x - x, x + side - clipped.x - clipped.width, cv::BORDER_REFLECT_101);
     cv::resize(padded, chip, {128, 128}, 0, 0, side < 128 ? cv::INTER_LANCZOS4 : cv::INTER_AREA);
-    std::vector<float> input(3 * 128 * 128);
-    for (int r = 0; r < 128; r++)
-        for (int c = 0; c < 128; c++)
-            for (int k = 0; k < 3; k++)
-                input[k * 128 * 128 + r * 128 + c] = chip.at<cv::Vec3b>(r, c)[k] / 255.f;
+    auto input = AntiSpoofTensor(chip);
     auto out = Run(*antispoof_, input, {1, 3, 128, 128});
     if (out.size() != 1 || out[0].GetTensorTypeAndShapeInfo().GetElementCount() != 2)
         throw std::runtime_error("liveness.output");
     auto scores = out[0].GetTensorData<float>();
     double difference = static_cast<double>(scores[0]) - scores[1];
-    return std::isfinite(difference) && difference >= config.at("threshold").get<double>();
+    if (score && std::isfinite(difference))
+        *score = static_cast<float>(difference);
+    const float configured =
+        antispoofThreshold_ > 0 ? antispoofThreshold_ : config.value("threshold", DefaultAntiSpoofThreshold);
+    const float threshold = AntiSpoofThreshold(configured);
+    return std::isfinite(difference) && difference >= threshold;
 }
 Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool extractIdentity, bool measure)
 {
@@ -248,8 +327,7 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
     };
     if (faces.size() != 1)
     {
-        eyesClosed_ = false;
-        blinkSeen_ = false;
+        blink_.Reset();
         livenessIdentity_.clear();
     }
     if (faces.empty())
@@ -271,29 +349,38 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
     cv::Laplacian(gray, laplace, CV_64F);
     cv::Scalar mean, stddev;
     cv::meanStdDev(laplace, mean, stddev);
-    double brightness = cv::mean(gray)[0];
     timings.Mark("quality");
-    if (brightness < 25 || brightness > 235)
-        return status("vision.lighting");
     if (stddev[0] * stddev[0] < 25)
         return status("vision.blurry");
     if (!extractIdentity)
         return status("enrollment.previewReady");
     bool live = true;
+    float livenessScore = 0;
     auto embedding = Recognize(chip);
     timings.Mark("recognition");
+    bool antiSpoofPassed = true;
+    float antiSpoofScore = 0;
+    auto runAntiSpoof = [&](float *value) {
+        if (liveness_)
+            return Liveness(image, d, value);
+        return AntiSpoof(image, d, value);
+    };
     if (liveness == "blink")
     {
         if (livenessIdentity_.empty() || Cosine(embedding, livenessIdentity_) < model_.threshold)
         {
-            eyesClosed_ = false;
-            blinkSeen_ = false;
+            blink_.Reset();
             livenessIdentity_ = embedding;
         }
-        live = Blink(image, d);
+        live = Blink(image, d, &livenessScore);
+        if (liveness_ || antispoof_)
+        {
+            antiSpoofPassed = runAntiSpoof(&antiSpoofScore);
+            live = live && antiSpoofPassed;
+        }
     }
     else if (liveness == "antispoof")
-        live = AntiSpoof(image, d);
+        live = runAntiSpoof(&livenessScore);
     else if (liveness != "none")
         throw std::runtime_error("liveness.mode");
     if (liveness != "none")
@@ -301,11 +388,21 @@ Json Pipeline::Analyze(const cv::Mat &image, const std::string &liveness, bool e
     Json points = Json::array();
     for (auto &p : d.points)
         points.push_back({p.x, p.y});
-    display.update({{"status", live ? "vision.ready" : "liveness.waiting"},
+    auto statusKey = live                            ? "vision.ready"
+                     : liveness == "blink" && !antiSpoofPassed ? "liveness.antispoofFailed"
+                     : liveness == "blink"           ? "liveness.blinkPrompt"
+                     : liveness == "antispoof"       ? "liveness.antispoofFailed"
+                                                     : "liveness.waiting";
+    display.update({{"status", statusKey},
                     {"landmarks", points},
                     {"embedding", embedding},
                     {"live", live},
+                    {"livenessMode", liveness},
                     {"compatibility", model_.compatibility}});
+    if (liveness != "none" && std::isfinite(livenessScore))
+        display["livenessScore"] = livenessScore;
+    if (liveness == "blink" && (liveness_ || antispoof_) && std::isfinite(antiSpoofScore))
+        display["antiSpoofScore"] = antiSpoofScore;
     timings.Complete(display);
     return display;
 }

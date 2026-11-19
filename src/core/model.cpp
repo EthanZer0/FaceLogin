@@ -23,7 +23,8 @@ Json VerifyBundledModels(const std::filesystem::path &root)
     for (auto id : {"buffalo_l", "antelopev2"})
     {
         auto manifest = ModelManifest::Load(root / id);
-        if (manifest.id != id || manifest.landmark.empty() || manifest.document.at("files").size() != 3)
+        if (manifest.id != id || manifest.landmark.empty() || manifest.liveness.empty() ||
+            manifest.document.at("files").size() != 4)
             throw std::runtime_error("model.incomplete");
         models.push_back({{"id", id}, {"compatibility", manifest.compatibility}});
     }
@@ -97,11 +98,49 @@ ModelManifest ModelManifest::Load(const std::filesystem::path &dir)
             m.recognizer = file;
         else if (role == "landmark")
             m.landmark = file;
+        else if (role == "liveness")
+            m.liveness = file;
         else if (role == "antispoof")
             m.antispoof = file;
     }
     if (m.recognizer.empty() || m.detector.empty())
         throw std::runtime_error("model.incomplete");
+    if (m.liveness.empty())
+    {
+        if (j.contains("liveness"))
+            throw std::runtime_error("model.incomplete");
+    }
+    else
+    {
+        if (!j.contains("liveness"))
+            throw std::runtime_error("liveness.adapter");
+        auto &a = j.at("liveness");
+        if (a.at("adapter") != "insightface-80-rgb-prob-v1")
+            throw std::runtime_error("liveness.adapter");
+        float threshold = a.at("threshold").get<float>();
+        if (!std::isfinite(threshold) || threshold < 0 || threshold > 1)
+            throw std::runtime_error("liveness.threshold");
+    }
+    if (m.antispoof.empty())
+    {
+        // A manifest that declares the optional section but no file is corrupt.
+        if (j.contains("antispoof"))
+            throw std::runtime_error("model.incomplete");
+    }
+    else
+    {
+        if (!j.contains("antispoof"))
+            throw std::runtime_error("liveness.adapter");
+        auto &a = j.at("antispoof");
+        if (a.at("adapter") != "facenox-bgr128-logits-v1")
+            throw std::runtime_error("liveness.adapter");
+        float scale = a.at("cropScale").get<float>();
+        float threshold = a.at("threshold").get<float>();
+        if (!std::isfinite(scale) || scale < 1 || scale > 4)
+            throw std::runtime_error("liveness.crop");
+        if (!std::isfinite(threshold) || threshold < 0 || threshold > 20)
+            throw std::runtime_error("liveness.threshold");
+    }
     m.compatibility = m.id + ":" + j.at("files").at("recognizer").at("sha256").get<std::string>() +
                       ":arcface-rgb-127.5-v1:arcface-five-point-v1";
     return m;

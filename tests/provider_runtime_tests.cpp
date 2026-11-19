@@ -163,6 +163,42 @@ TEST(ProviderAttempt, ReadyExpiresWithoutUiCallbackAndCannotBeConsumed)
     EXPECT_EQ(runner.Snapshot().status, "provider.expired");
     EXPECT_FALSE(runner.Consume());
 }
+TEST(ProviderAttempt, ClosedAuthPipeIsReportedAsCommunicationFailure)
+{
+    AttemptRunner runner([] {});
+    ASSERT_TRUE(runner.Start(
+        [](auto &, const auto &) -> CredentialData {
+            throw std::runtime_error("ipc.transfer: 232;worker.exit=0");
+        },
+        {}));
+    ASSERT_TRUE(runner.WaitIdle(2000));
+    EXPECT_EQ(runner.Snapshot().phase, Phase::Failed);
+    EXPECT_EQ(runner.Snapshot().status, "ipc.transfer: 232;worker.exit=0");
+    EXPECT_TRUE(runner.Snapshot().terminal);
+}
+TEST(ProviderAttempt, TerminalFailureCannotBeOverwrittenByCancelOrProgress)
+{
+    AttemptRunner runner([] {});
+    std::atomic_bool release = false;
+    ASSERT_TRUE(runner.Start(
+        [&](auto &, const ProgressCallback &progress) -> CredentialData {
+            progress("vision.recognizing");
+            while (!release)
+                Sleep(1);
+            throw std::runtime_error("liveness.antispoofFailed");
+        },
+        {}));
+    ASSERT_TRUE(WaitFor([&] { return runner.Snapshot().status == "vision.recognizing"; }));
+    release = true;
+    ASSERT_TRUE(runner.WaitIdle(2000));
+    ASSERT_EQ(runner.Snapshot().phase, Phase::Failed);
+    ASSERT_EQ(runner.Snapshot().status, "liveness.antispoofFailed");
+    runner.Cancel();
+    runner.Complete(false);
+    EXPECT_EQ(runner.Snapshot().phase, Phase::Failed);
+    EXPECT_EQ(runner.Snapshot().status, "liveness.antispoofFailed");
+    EXPECT_TRUE(runner.Snapshot().terminal);
+}
 TEST(ProviderAttempt, FailureRequiresExplicitNewAttemptAndDestructionCancelsWorker)
 {
     std::atomic_bool observed = false;

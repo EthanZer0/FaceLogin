@@ -57,7 +57,7 @@ function send<T = any>(action: string, body: unknown = {}): Promise<T> {
         pending.delete(id);
         reject(new Error("ipc.timeout"));
       },
-      ["importModel", "recover", "deploy"].includes(action) ? 300000 : 45000,
+      ["recover", "deploy"].includes(action) ? 300000 : 45000,
     );
     pending.set(id, { resolve, reject, timer });
     window.chrome!.webview.postMessage({ id, action, body });

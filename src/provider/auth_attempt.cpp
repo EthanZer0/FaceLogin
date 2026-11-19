@@ -1,3 +1,4 @@
+#include "fl/auth_budget.hpp"
 #include "fl/provider_attempt.hpp"
 #include "fl/provider_thread.hpp"
 #include "fl/credentials.hpp"
@@ -8,6 +9,24 @@
 
 namespace fl::provider
 {
+namespace
+{
+void AcknowledgeTerminal(HANDLE pipe, const Envelope &request, std::atomic_bool &cancel)
+{
+    // The failure frame stays the source of truth even if the receipt cannot be
+    // written. The broker has its own bounded wait and will log a missing ACK.
+    try
+    {
+        Envelope ack = request;
+        ack.type = Message::AttemptResultAck;
+        SetBody(ack, Json::object());
+        WriteEnvelope(pipe, ack, &cancel, auth::TerminalAckMs);
+    }
+    catch (...)
+    {
+    }
+}
+} // namespace
 struct AttemptRunner::State
 {
     mutable std::mutex mutex;
@@ -50,6 +69,7 @@ bool AttemptRunner::Start(AuthenticationBackend backend, std::shared_ptr<void> l
         state->snapshot.phase = Phase::Recognizing;
         state->snapshot.status = "provider.preparing";
         state->snapshot.running = true;
+        state->snapshot.terminal = false;
     }
     bool started = LaunchRetainedThread([state, operation, backend = std::move(backend),
                                          lifetime = std::move(lifetime), ttl] {
@@ -67,7 +87,8 @@ bool AttemptRunner::Start(AuthenticationBackend backend, std::shared_ptr<void> l
             auto result = backend(operation->cancelled, [state, operation, changed](const std::string &text) {
                 {
                     std::lock_guard lock(state->mutex);
-                    if (operation->cancelled || state->operation != operation)
+                    if (operation->cancelled || state->operation != operation ||
+                        state->snapshot.terminal)
                         return;
                     state->snapshot.status = text;
                 }
@@ -92,6 +113,7 @@ bool AttemptRunner::Start(AuthenticationBackend backend, std::shared_ptr<void> l
                 state->result.reset();
                 state->snapshot.phase = Phase::Failed;
                 state->snapshot.status = "provider.expired";
+                state->snapshot.terminal = true;
             }
         }
         catch (const std::exception &error)
@@ -102,6 +124,7 @@ bool AttemptRunner::Start(AuthenticationBackend backend, std::shared_ptr<void> l
                 state->result.reset();
                 state->snapshot.phase = Phase::Failed;
                 state->snapshot.status = error.what();
+                state->snapshot.terminal = true;
             }
         }
         catch (...)
@@ -112,6 +135,7 @@ bool AttemptRunner::Start(AuthenticationBackend backend, std::shared_ptr<void> l
                 state->result.reset();
                 state->snapshot.phase = Phase::Failed;
                 state->snapshot.status = "auth.failed";
+                state->snapshot.terminal = true;
             }
         }
         {
@@ -131,6 +155,7 @@ bool AttemptRunner::Start(AuthenticationBackend backend, std::shared_ptr<void> l
         state->snapshot.running = false;
         state->snapshot.phase = Phase::Failed;
         state->snapshot.status = "provider.startFailed";
+        state->snapshot.terminal = true;
         state->operation.reset();
         state->condition.notify_all();
     }
@@ -141,13 +166,14 @@ void AttemptRunner::Cancel(const std::string &reason)
     std::function<void()> changed;
     {
         std::lock_guard lock(state_->mutex);
-        if (state_->snapshot.phase == Phase::Submitted)
+        if (state_->snapshot.phase == Phase::Submitted || state_->snapshot.terminal)
             return;
         if (state_->operation)
             state_->operation->cancelled = true;
         state_->result.reset();
         state_->snapshot.phase = Phase::Cancelled;
         state_->snapshot.status = reason;
+        state_->snapshot.terminal = true;
         state_->condition.notify_all();
         changed = state_->changed;
     }
@@ -159,12 +185,15 @@ void AttemptRunner::Complete(bool accepted, const std::string &failure)
     std::function<void()> changed;
     {
         std::lock_guard lock(state_->mutex);
+        if (state_->snapshot.terminal)
+            return;
         if (state_->operation)
             state_->operation->cancelled = true;
         state_->result.reset();
         state_->condition.notify_all();
         state_->snapshot.phase = accepted ? Phase::Completed : Phase::Failed;
         state_->snapshot.status = accepted ? "provider.completed" : failure;
+        state_->snapshot.terminal = true;
         changed = state_->changed;
     }
     if (changed)
@@ -178,6 +207,7 @@ void AttemptRunner::ResetCompleted()
     {
         state_->snapshot.phase = Phase::Waiting;
         state_->snapshot.status = "provider.waiting";
+        state_->snapshot.terminal = false;
     }
 }
 AttemptSnapshot AttemptRunner::Snapshot() const
@@ -195,6 +225,7 @@ std::optional<CredentialData> AttemptRunner::Consume()
         state_->result.reset();
         state_->snapshot.phase = Phase::Failed;
         state_->snapshot.status = "provider.expired";
+        state_->snapshot.terminal = true;
         state_->condition.notify_all();
         return {};
     }
@@ -220,7 +251,7 @@ CredentialData AuthenticateWithBroker(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenari
     CredentialData data;
     if (cancel)
         throw std::runtime_error("auth.cancelled");
-    data.pipe = fl::Connect(fl::AuthPipe);
+    data.pipe = fl::Connect(fl::AuthPipe, fl::auth::ConnectMs);
     if (cancel)
         throw std::runtime_error("auth.cancelled");
     data.request.type = Message::BeginAuthentication;
@@ -229,10 +260,11 @@ CredentialData AuthenticateWithBroker(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenari
     Check(ProcessIdToSessionId(GetCurrentProcessId(), &session), "ipc.session");
     data.request.session = session;
     SetBody(data.request, {{"scenario", static_cast<int>(scenario)}});
-    WriteEnvelope(data.pipe.get(), data.request, &cancel);
+    const auto deadline = GetTickCount64() + fl::auth::ProviderReadMs;
+    WriteEnvelope(data.pipe.get(), data.request, &cancel, fl::auth::TimeLeft(deadline, fl::auth::ConnectMs));
     for (;;)
     {
-        auto response = ReadEnvelope(data.pipe.get(), &cancel);
+        auto response = ReadEnvelope(data.pipe.get(), &cancel, fl::auth::TimeLeft(deadline));
         if (response.attempt != data.request.attempt || response.request != data.request.request ||
             response.session != session)
             throw std::runtime_error("ipc.correlation");
@@ -243,11 +275,23 @@ CredentialData AuthenticateWithBroker(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenari
             Envelope ack = data.request;
             ack.type = Message::Progress;
             SetBody(ack, Json::object());
-            WriteEnvelope(data.pipe.get(), ack, &cancel);
+            WriteEnvelope(data.pipe.get(), ack, &cancel,
+                          fl::auth::TimeLeft(deadline, fl::auth::ProgressAckMs));
             continue;
         }
+        if (response.type == Message::AttemptFailed)
+        {
+            AcknowledgeTerminal(data.pipe.get(), data.request, cancel);
+            throw std::runtime_error(body.value("code", body.value("error", "auth.failed")));
+        }
         if (response.type != Message::AuthenticationResult || !body.value("ok", false))
+        {
+            // Compatibility with a broker that still reports failure as an
+            // AuthenticationResult(ok=false). Acknowledge it when possible, but
+            // keep the original failure text as the source of truth.
+            AcknowledgeTerminal(data.pipe.get(), data.request, cancel);
             throw std::runtime_error(body.value("error", "auth.failed"));
+        }
         data.identity = body.at("identity").get<Identity>();
         if (auto found = users.find(data.identity.sid); found != users.end())
         {

@@ -20,6 +20,8 @@ import { trackingOverlay } from "./tracking-overlay";
 import UiIcon from "./components/UiIcon.vue";
 import UiButton from "./components/UiButton.vue";
 import UiSelect from "./components/UiSelect.vue";
+import UiSegmented from "./components/UiSegmented.vue";
+import UiSlider from "./components/UiSlider.vue";
 import UiSwitch from "./components/UiSwitch.vue";
 import UiHelp from "./components/UiHelp.vue";
 import UiDialog from "./components/UiDialog.vue";
@@ -27,7 +29,12 @@ import { call, onSessionInvalidated } from "./bridge";
 import { translate } from "./i18n";
 import { useAutoDismiss } from "./auto-dismiss";
 import { deploymentStatusKey, type DeploymentStatus } from "./deployment-state";
-import { mergeSettingsDraft, validFaceName, isErrorEvent } from "./ui-state";
+import {
+  livenessChoices,
+  mergeSettingsDraft,
+  validFaceName,
+  isErrorEvent,
+} from "./ui-state";
 type Page = "enroll" | "faces" | "settings" | "diagnostics";
 const settingsOnly =
   new URLSearchParams(location.search).get("mode") === "admin";
@@ -69,8 +76,11 @@ const settings = ref<any>({
   model: "buffalo_l",
   camera: "",
   rotation: 0,
-  liveness: "none",
+  liveness: "antispoof",
+  antispoofThreshold: 2.0,
+  livenessThreshold: 0.8,
   coldBootAuto: true,
+  resident: false,
   language: "auto",
 });
 const savedSettings = ref(""),
@@ -79,8 +89,7 @@ const savedSettings = ref(""),
       savedSettings.value !== "" &&
       JSON.stringify(settings.value) !== savedSettings.value,
   );
-const model = ref("buffalo_l"),
-  logs = ref<any[]>([]),
+const logs = ref<any[]>([]),
   logFilter = ref("all"),
   diagnostic = ref<any>(null);
 const filteredLogs = computed(() =>
@@ -98,18 +107,31 @@ let timer: ReturnType<typeof setTimeout> | undefined,
 const running = computed(() =>
   ["preparing", "preview", "capturing"].includes(frame.value.state),
 );
-const cameraName = computed(() =>
-  settings.value.camera
-    ? cameras.value.find((c) => c.id === settings.value.camera)?.name ||
-      t("ui.deviceDisconnected")
-    : cameras.value[0]?.name || t("camera.default"),
-);
 const currentUser = computed(
   () => health.value?.identity?.username || t("account.current"),
 );
 const compatibleCount = computed(
   () => faces.value.filter((f) => f.compatible).length,
 );
+const modelOptions = computed(() => [
+  { value: "buffalo_l", label: t("ui.modelStandard") },
+  { value: "antelopev2", label: t("ui.modelAccurate") },
+]);
+const logFilterOptions = computed(() => [
+  { value: "all", label: t("ui.allEvents") },
+  { value: "errors", label: t("ui.errorsOnly") },
+]);
+const captureStateText = computed(() => {
+  const key: Record<string, string> = {
+    idle: "ui.stateIdle",
+    preparing: "ui.statePreparing",
+    preview: "ui.statePreview",
+    capturing: "ui.stateCapturing",
+    ready: "ui.stateReady",
+    failed: "ui.stateFailed",
+  };
+  return t(key[frame.value.state] || "ui.stateIdle");
+});
 const modal = ref<any>(null),
   dialogOpen = ref(false),
   nameInput = ref<HTMLInputElement>(),
@@ -127,7 +149,7 @@ function displayDate(value: number) {
 }
 function showError(reason: unknown) {
   const key = reason instanceof Error ? reason.message : String(reason);
-  if (key === "credential.cancelled" || key === "model.importCancelled") {
+  if (key === "credential.cancelled") {
     notice.value = t(key);
     return;
   }
@@ -150,14 +172,26 @@ async function run(task: () => Promise<void>) {
 async function refresh(preserveDraft = false) {
   const draft = preserveDraft && dirty.value ? { ...settings.value } : null;
   const saved = savedSettings.value ? JSON.parse(savedSettings.value) : {};
-  const selectedModel = model.value;
   const result = await call<any>("faces");
   faces.value = result.faces;
+  // Schema-1 settings rows may predate liveness/cold-boot fields. Normalize
+  // them before the admin can save the otherwise valid existing settings.
+  const received = {
+    model: "buffalo_l",
+    camera: "",
+    rotation: 0,
+    liveness: "antispoof",
+    antispoofThreshold: 2.0,
+    livenessThreshold: 0.8,
+    coldBootAuto: true,
+    resident: false,
+    language: "auto",
+    ...(result.settings || {}),
+  };
   settings.value = draft
-    ? mergeSettingsDraft(saved, draft, result.settings)
-    : result.settings;
-  savedSettings.value = JSON.stringify(result.settings);
-  model.value = preserveDraft ? selectedModel : result.settings.model;
+    ? mergeSettingsDraft(saved, draft, received)
+    : received;
+  savedSettings.value = JSON.stringify(received);
   health.value = await call("health");
 }
 async function refreshCameras() {
@@ -179,7 +213,6 @@ const previewError = ref("");
 const renderedFrame = ref<any>({});
 const previewOverlay = new PreviewOverlay();
 const previewLatency = new PreviewLatency();
-const overlaySlow = ref(false);
 let overlayAnimation = 0;
 function markers(metadata: any) {
   const now = performance.now();
@@ -218,7 +251,6 @@ function resetOverlay() {
   overlayAnimation = 0;
   previewOverlay.reset();
   previewLatency.reset();
-  overlaySlow.value = false;
 }
 let lastRenderedId = -1,
   displayFps = 0;
@@ -333,7 +365,6 @@ async function poll(epoch: number) {
         },
         performance.now(),
       );
-      overlaySlow.value = previewOverlay.slow;
       if (previewUrl && result.frameId !== lastRenderedId)
         setImage(previewUrl, {
           ...result,
@@ -443,10 +474,13 @@ const rotationOptions = [0, 90, 180, 270].map((value) => ({
   label: `${value}°`,
 }));
 const livenessOptions = computed(() =>
-  ["none", "blink", "antispoof"].map((value) => ({
-    value,
-    label: t("liveness." + value),
-  })),
+  livenessChoices(health.value?.availableLiveness, t),
+);
+const livenessUnavailable = computed(
+  () =>
+    settings.value.liveness !== "none" &&
+    !!health.value?.availableLiveness &&
+    !health.value.availableLiveness.includes(settings.value.liveness),
 );
 const languageOptions = computed(() => [
   { value: "auto", label: t("ui.followSystem") },
@@ -454,21 +488,6 @@ const languageOptions = computed(() => [
   { value: "en-US", label: "English" },
   { value: "ko-KR", label: "한국어" },
 ]);
-const statusText = computed(
-  () =>
-    previewError.value ||
-    t(
-      frame.value.state === "ready"
-        ? "ui.captureReady"
-        : overlaySlow.value &&
-            frame.value.state === "preview" &&
-            ["enrollment.previewReady", "vision.noFace"].includes(
-              frame.value.status,
-            )
-          ? "ui.previewAnalysisSlow"
-          : frame.value.status || "ui.positionGuidance",
-    ),
-);
 const modalTitle = computed(() =>
   modal.value?.kind === "about"
     ? t("ui.about")
@@ -533,7 +552,6 @@ async function confirmModal() {
     if (item.kind === "rename")
       await call("rename", { id: item.face.id, label: editName.value.trim() });
     if (item.kind === "delete") await call("delete", { id: item.face.id });
-    if (item.kind === "model") await call("activate", { model: model.value });
     if (item.kind === "deploy") {
       await call("deploy", { confirmed: true });
       completed = true;
@@ -562,7 +580,7 @@ async function confirmModal() {
     } else {
       // Mutation has succeeded. A refresh failure must not offer a duplicate submission.
       completed = true;
-      await refresh(item.kind === "model");
+      await refresh();
       notice.value = t("status.saved");
     }
   } catch (reason) {
@@ -595,14 +613,19 @@ async function confirmModal() {
     if (completed) dismiss();
   }
 }
-async function importModel() {
-  await call("importModel");
-  await refresh(true);
-  notice.value = t("status.saved");
-}
 async function saveSettings() {
+  const threshold = Number(settings.value.livenessThreshold);
+  if (!Number.isFinite(threshold) || threshold < 0.05 || threshold > 0.99) {
+    error.value = t("liveness.threshold");
+    return;
+  }
+  const saved = savedSettings.value ? JSON.parse(savedSettings.value) : {};
+  if (settings.value.model !== saved.model)
+    await call("activate", { model: settings.value.model });
+  settings.value.livenessThreshold = Math.round(threshold * 100) / 100;
   await call("settings", settings.value);
   savedSettings.value = JSON.stringify(settings.value);
+  await refresh();
   notice.value = t("status.saved");
 }
 async function loadDiagnostics() {
@@ -666,42 +689,46 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="instrument">
-    <header class="nameplate">
-      <UiIcon name="brand" :size="32" class="brand-symbol" />
-      <h1>FaceLogin <span>Console</span></h1>
-      <UiButton
-        variant="ghost"
-        class="version"
-        :disabled="busy"
-        :aria-label="t('ui.about')"
-        @click="openModal('about')"
-        >{{ info.version }}<UiIcon name="info" :size="16"
-      /></UiButton>
+    <header class="topbar">
+      <div class="brand">
+        <UiIcon name="brand" :size="24" class="brand-symbol" />
+        <h1>FaceLogin <span>Console</span></h1>
+      </div>
+      <nav class="tabs" :aria-label="t('ui.navigation')">
+        <button
+          v-for="item in pages"
+          :key="item"
+          type="button"
+          :class="{ active: page === item }"
+          :aria-current="page === item ? 'page' : undefined"
+          :disabled="busy"
+          @click="navigate(item)"
+        >
+          {{ t("ui.nav." + item)
+          }}<span v-if="item === 'faces' && faces.length" class="tab-count">{{
+            faces.length
+          }}</span>
+        </button>
+      </nav>
+      <div class="top-status">
+        <span class="service-indicator" role="status"
+          ><UiIcon v-if="busy" name="spinner" :size="14" /><i
+            v-else
+            :class="{ on: health }"
+          /><span>{{
+            t(busy ? "status.working" : health ? "ui.connected" : "ui.offline")
+          }}</span></span
+        >
+        <UiButton
+          variant="ghost"
+          class="version"
+          :disabled="busy"
+          :aria-label="t('ui.about')"
+          @click="openModal('about')"
+          >{{ info.version }}<UiIcon name="info" :size="14"
+        /></UiButton>
+      </div>
     </header>
-    <nav class="tabs" :aria-label="t('ui.navigation')">
-      <button
-        v-for="item in pages"
-        :key="item"
-        type="button"
-        :class="{ active: page === item }"
-        :aria-current="page === item ? 'page' : undefined"
-        :disabled="busy"
-        @click="navigate(item)"
-      >
-        {{ t("ui.nav." + item)
-        }}<span v-if="item === 'faces' && faces.length" class="tab-count">{{
-          faces.length
-        }}</span>
-      </button>
-      <span class="service-indicator" role="status"
-        ><UiIcon v-if="busy" name="spinner" :size="14" /><i
-          v-else
-          :class="{ on: health }"
-        /><span>{{
-          t(busy ? "status.working" : health ? "ui.connected" : "ui.offline")
-        }}</span></span
-      >
-    </nav>
     <Transition name="notice"
       ><div
         v-if="error || notice"
@@ -711,14 +738,9 @@ onBeforeUnmount(() => {
         @mouseenter="notification.setHovered(true)"
         @mouseleave="notification.setHovered(false)"
       >
-        <UiIcon :name="error ? 'warning' : 'check'" /><span>{{
-          error || notice
-        }}</span
-        ><UiButton
-          variant="ghost"
-          :disabled="busy"
-          @click="openModal('message', { message: error || notice })"
-          >{{ t("ui.details") }}</UiButton
+        <UiIcon :name="error ? 'warning' : 'check'" /><span
+          :title="error || notice"
+          >{{ error || notice }}</span
         ><UiButton
           variant="ghost"
           icon="close"
@@ -738,201 +760,198 @@ onBeforeUnmount(() => {
           :aria-labelledby="page + '-title'"
         >
           <template v-if="page === 'enroll'">
-            <div class="section-heading">
-              <h2 id="enroll-title">{{ t("ui.enrollTitle") }}</h2>
-              <span class="account-chip">{{ currentUser }}</span>
-            </div>
-            <div class="device-line">
-              <span :title="cameraName">{{ cameraName }}</span
-              ><span>{{
-                t(
-                  settings.model === "antelopev2"
-                    ? "ui.modelAccurate"
-                    : "ui.modelStandard",
-                )
-              }}</span>
-            </div>
-            <div class="viewfinder" :class="{ live: !!image }">
-              <img v-if="image" :src="image" :alt="t('enrollment.preview')" />
-              <svg
-                v-if="image && renderedFrame.width && renderedFrame.height"
-                class="overlay"
-                :viewBox="`0 0 ${renderedFrame.width} ${renderedFrame.height}`"
-                preserveAspectRatio="xMidYMid meet"
-                aria-hidden="true"
-              >
-                <rect
-                  v-for="(box, index) in renderedFrame.boxes || []"
-                  :key="index"
-                  :x="box[0]"
-                  :y="box[1]"
-                  :width="box[2]"
-                  :height="box[3]"
-                />
-                <circle
-                  v-for="(point, index) in renderedFrame.landmarks || []"
-                  :key="'p' + index"
-                  :cx="point[0]"
-                  :cy="point[1]"
-                  r="3"
-                />
-              </svg>
-              <Transition name="preview"
-                ><div v-if="!image" class="viewfinder-placeholder">
-                  <UiIcon name="brand" :size="88" class="preview-brand" />
-                  <p>
-                    {{ t(previewPlaceholderKey(frame.state, !!previewError)) }}
-                  </p>
-                  <span>{{
-                    t(session ? "ui.previewWaiting" : "ui.previewPrivacy")
-                  }}</span>
-                </div></Transition
-              >
-              <Transition name="popover"
-                ><div
-                  v-if="frame.state === 'preparing'"
-                  class="preview-loading"
-                >
-                  <UiIcon name="spinner" :size="18" /><span>{{
-                    t(frame.status || "ui.preparing")
-                  }}</span>
-                </div></Transition
-              >
-              <span v-if="image" class="viewport-label"
-                ><i :class="{ on: running }" />{{
-                  t(frame.state === "ready" ? "ui.captureReady" : "ui.live")
-                }}</span
-              >
-            </div>
-            <div class="capture-status" aria-live="polite">
-              <i
-                class="status-pip"
-                :class="{
-                  on:
-                    !previewError &&
-                    (frame.state === 'ready' ||
-                      frame.status === 'vision.ready'),
-                }"
-              /><span class="status-message">{{ statusText }}</span
-              ><UiHelp :text="statusText" :label="t('ui.details')" /><span
-                class="capture-metrics"
-                ><span v-if="frame.width"
-                  >{{ frame.width }} × {{ frame.height }}</span
-                ><span
-                  >{{ frame.accepted || 0 }} / {{ frame.target || 2 }}</span
-                ></span
-              >
-            </div>
-            <div v-if="frame.state === 'ready'" class="review-panel">
-              <div class="name-field">
-                <input
-                  id="face-label"
-                  v-model="label"
-                  maxlength="80"
-                  :aria-label="t('face.label')"
-                  :placeholder="t('ui.labelExample')"
-                  :disabled="busy"
-                  @keydown.enter.prevent="!busy && run(commit)"
-                /><UiHelp
-                  :text="t('ui.passwordNative')"
-                  :label="t('ui.help')"
-                />
+            <div class="page-toolbar">
+              <div class="page-heading">
+                <h2 id="enroll-title">{{ t("ui.enrollTitle") }}</h2>
+                <span class="page-meta">{{ currentUser }}</span>
               </div>
-              <UiButton
-                :disabled="busy"
-                icon="refresh"
-                @click="run(startPreview)"
-                >{{ t("ui.retake") }}</UiButton
-              ><UiButton
-                variant="primary"
-                :disabled="busy"
-                @click="run(commit)"
-                >{{ t("action.verifySave") }}</UiButton
-              >
             </div>
-            <div v-else class="capture-actions">
-              <UiButton
-                v-if="running"
-                :disabled="busy"
-                icon="stop"
-                @click="run(() => stopPreview())"
-                >{{ t("ui.stopCamera") }}</UiButton
-              >
-              <UiButton
-                v-if="!running"
-                variant="primary"
-                icon="camera"
-                :disabled="busy || !health?.modelReady || faces.length >= 10"
-                @click="run(startPreview)"
-                >{{
-                  t(frame.state === "failed" ? "ui.retry" : "ui.openCamera")
-                }}</UiButton
-              >
-              <UiButton
-                v-else
-                variant="primary"
-                icon="camera"
-                :disabled="
-                  busy || frame.state !== 'preview' || !image || !!previewError
-                "
-                @click="run(capture)"
-                >{{ t("ui.startCapture") }}</UiButton
-              >
-              <UiHelp
-                v-if="faces.length >= 10"
-                :text="t('ui.profileLimit')"
-                :label="t('ui.details')"
-              />
-              <UiButton
-                v-if="!health?.modelReady"
-                variant="ghost"
-                :disabled="busy"
-                @click="
-                  health
-                    ? navigate('settings')
-                    : run(async () => {
-                        await refresh();
-                        await refreshCameras();
-                      })
-                "
-                >{{
-                  t(health ? "ui.configureModel" : "ui.reconnect")
-                }}</UiButton
-              >
-              <UiHelp
-                v-if="!health?.modelReady"
-                :text="t(health ? 'ui.modelNeeded' : 'service.unavailable')"
-                :label="t('ui.details')"
-              />
+            <div class="enroll-stage">
+              <div class="viewfinder" :class="{ live: !!image }">
+                <img
+                  v-if="image"
+                  :src="image"
+                  :alt="t('enrollment.preview')"
+                />
+                <svg
+                  v-if="image && renderedFrame.width && renderedFrame.height"
+                  class="overlay"
+                  :viewBox="`0 0 ${renderedFrame.width} ${renderedFrame.height}`"
+                  preserveAspectRatio="xMidYMid meet"
+                  aria-hidden="true"
+                >
+                  <rect
+                    v-for="(box, index) in renderedFrame.boxes || []"
+                    :key="index"
+                    :x="box[0]"
+                    :y="box[1]"
+                    :width="box[2]"
+                    :height="box[3]"
+                  />
+                  <circle
+                    v-for="(point, index) in renderedFrame.landmarks || []"
+                    :key="'p' + index"
+                    :cx="point[0]"
+                    :cy="point[1]"
+                    r="3"
+                  />
+                </svg>
+                <Transition name="preview"
+                  ><div v-if="!image" class="viewfinder-placeholder">
+                    <UiIcon name="brand" :size="72" class="preview-brand" />
+                    <p>
+                      {{
+                        t(previewPlaceholderKey(frame.state, !!previewError))
+                      }}
+                    </p>
+                  </div></Transition
+                >
+                <div class="viewfinder-status" role="status" aria-live="polite">
+                  <i
+                    class="status-pip"
+                    :class="{
+                      on:
+                        !previewError &&
+                        (frame.state === 'ready' ||
+                          frame.status === 'vision.ready'),
+                    }"
+                  /><span>{{ captureStateText }}</span>
+                </div>
+                <span class="viewfinder-count"
+                  >{{ frame.accepted || 0 }} / {{ frame.target || 2 }}</span
+                >
+                <span
+                  v-if="frame.width && frame.state !== 'ready'"
+                  class="viewfinder-resolution"
+                  >{{ frame.width }} × {{ frame.height }}</span
+                >
+                <Transition name="popover"
+                  ><div
+                    v-if="frame.state === 'preparing'"
+                    class="preview-loading"
+                  >
+                    <UiIcon name="spinner" :size="18" /><span>{{
+                      t(frame.status || "ui.preparing")
+                    }}</span>
+                  </div></Transition
+                >
+                <div class="enroll-actions viewfinder-actions">
+                <div v-if="frame.state === 'ready'" class="save-dock">
+                  <div class="save-name">
+                    <label for="face-label">{{ t("face.label") }}</label>
+                    <input
+                      id="face-label"
+                      v-model="label"
+                      maxlength="80"
+                      :aria-label="t('face.label')"
+                      :placeholder="t('ui.labelExample')"
+                      :disabled="busy"
+                      @keydown.enter.prevent="!busy && run(commit)"
+                    /><UiHelp
+                      :text="t('ui.passwordNative')"
+                      :label="t('ui.help')"
+                    />
+                  </div>
+                  <div class="save-actions">
+                    <UiButton
+                      :disabled="busy"
+                      icon="refresh"
+                      @click="run(startPreview)"
+                      >{{ t("ui.retake") }}</UiButton
+                    ><UiButton
+                      variant="primary"
+                      :disabled="busy"
+                      @click="run(commit)"
+                      >{{ t("action.verifySave") }}</UiButton
+                    >
+                  </div>
+                </div>
+                <template v-else>
+                  <div class="action-row">
+                    <UiButton
+                      v-if="frame.state === 'preview'"
+                      variant="primary"
+                      icon="camera"
+                      :disabled="busy || !image || !!previewError"
+                      @click="run(capture)"
+                      >{{ t("ui.startCapture") }}</UiButton
+                    ><UiButton
+                      v-if="running"
+                      :disabled="busy"
+                      icon="stop"
+                      @click="run(() => stopPreview())"
+                      >{{ t("ui.stopCamera") }}</UiButton
+                    >
+                    <UiButton
+                      v-if="!running"
+                      variant="primary"
+                      icon="camera"
+                      :disabled="
+                        busy || !health?.modelReady || faces.length >= 10
+                      "
+                      :title="
+                        faces.length >= 10 ? t('ui.profileLimit') : undefined
+                      "
+                      @click="run(startPreview)"
+                      >{{
+                        t(
+                          frame.state === "failed"
+                            ? "ui.retry"
+                            : "ui.openCamera",
+                        )
+                      }}</UiButton
+                    >
+                  </div>
+                  <UiButton
+                    v-if="!health?.modelReady"
+                    variant="ghost"
+                    :disabled="busy"
+                    @click="
+                      health
+                        ? navigate('settings')
+                        : run(async () => {
+                            await refresh();
+                            await refreshCameras();
+                          })
+                    "
+                    >{{
+                      t(health ? "ui.configureModel" : "ui.reconnect")
+                    }}</UiButton
+                  >
+                </template>
+                </div>
+              </div>
             </div>
           </template>
           <template v-else-if="page === 'faces'">
-            <div class="section-heading">
-              <h2 id="faces-title">{{ t("ui.facesTitle") }}</h2>
-              <span class="count-badge">{{ faces.length }} / 10</span>
-            </div>
-            <div class="scroll-content">
-              <div class="library-summary">
-                <div>
-                  <span>{{ t("account.current") }}</span
-                  ><strong>{{ currentUser }}</strong>
-                </div>
-                <div>
-                  <span>{{ t("ui.usableProfiles") }}</span
-                  ><strong>{{ compatibleCount }} / {{ faces.length }}</strong>
-                </div>
-                <UiButton
-                  variant="primary"
-                  icon="plus"
-                  :disabled="busy || faces.length >= 10"
-                  @click="navigate('enroll')"
-                  >{{ t("action.enroll") }}</UiButton
-                >
+            <div class="page-toolbar">
+              <div class="page-heading">
+                <h2 id="faces-title">{{ t("ui.facesTitle") }}</h2>
+                <span class="count-badge">{{ faces.length }} / 10</span>
               </div>
-              <div v-if="!faces.length" class="empty-state">
-                <UiIcon name="brand" :size="48" />
-                <h3>{{ t("ui.noProfiles") }}</h3>
-                <p>{{ t("face.empty") }}</p>
+            </div>
+            <div class="faces-summary">
+              <span
+                ><small>{{ t("ui.account") }}</small
+                ><strong>{{ currentUser }}</strong></span
+              >
+              <span
+                ><small>{{ t("ui.available") }}</small
+                ><strong>{{ compatibleCount }} / {{ faces.length }}</strong></span
+              >
+              <UiButton
+                class="faces-add"
+                variant="primary"
+                icon="plus"
+                :disabled="busy || faces.length >= 10"
+                @click="navigate('enroll')"
+                >{{ t("action.enroll") }}</UiButton
+              >
+            </div>
+            <div class="scroll-content faces-content">
+              <div v-if="!faces.length" class="empty-state compact">
+                <UiIcon name="brand" :size="32" />
+                <span>{{ t("ui.noProfiles") }}</span>
                 <UiButton
                   variant="primary"
                   icon="plus"
@@ -940,7 +959,12 @@ onBeforeUnmount(() => {
                   >{{ t("ui.enrollFirst") }}</UiButton
                 >
               </div>
-              <div v-else class="face-list">
+              <div v-else class="face-table">
+                <div class="face-table-head" aria-hidden="true">
+                  <span></span><span>{{ t("ui.name") }}</span
+                  ><span>{{ t("ui.createdAt") }}</span
+                  ><span>{{ t("ui.actions") }}</span>
+                </div>
                 <article
                   v-for="(face, index) in faces"
                   :key="face.id"
@@ -951,40 +975,38 @@ onBeforeUnmount(() => {
                   }}</span>
                   <div class="face-information">
                     <h3>{{ face.label }}</h3>
-                    <p>
-                      <span
-                        :class="
-                          face.compatible ? 'state-good' : 'state-warning'
-                        "
-                        >{{
-                          t(
-                            face.compatible
-                              ? "face.compatible"
-                              : "face.reenroll",
-                          )
-                        }}</span
-                      ><span class="separator">·</span
-                      >{{ displayDate(face.createdAt) }}
-                    </p>
+                    <span
+                      :class="face.compatible ? 'state-good' : 'state-warning'"
+                      >{{
+                        t(
+                          face.damaged ? "face.damaged" : face.compatible ? "face.compatible" : "face.reenroll",
+                        )
+                      }}</span
+                    >
                   </div>
-                  <UiButton
-                    variant="ghost"
-                    icon="edit"
-                    :disabled="busy"
-                    @click="openModal('rename', { face })"
-                    >{{ t("ui.rename") }}</UiButton
-                  ><UiButton
-                    variant="ghost"
-                    class="danger-text"
-                    icon="trash"
-                    :disabled="busy"
-                    @click="openModal('delete', { face })"
-                    >{{ t("action.delete") }}</UiButton
-                  >
+                  <time class="face-date">{{ displayDate(face.createdAt) }}</time>
+                  <div class="face-actions">
+                    <UiButton
+                      variant="ghost"
+                      icon="edit"
+                      :aria-label="t('ui.rename')"
+                      :title="t('ui.rename')"
+                      :disabled="busy"
+                      @click="openModal('rename', { face })"
+                    /><UiButton
+                      variant="ghost"
+                      class="danger-text"
+                      icon="trash"
+                      :aria-label="t('action.delete')"
+                      :title="t('action.delete')"
+                      :disabled="busy"
+                      @click="openModal('delete', { face })"
+                    />
+                  </div>
                 </article>
               </div>
-              <div class="credential-row">
-                <div class="setting-label">
+              <section class="credential-section">
+                <div class="credential-heading">
                   <h3>{{ t("ui.credentialTitle") }}</h3>
                   <UiHelp
                     :text="t('ui.credentialHelp')"
@@ -1001,196 +1023,203 @@ onBeforeUnmount(() => {
                   "
                   >{{ t("ui.updatePassword") }}</UiButton
                 >
-              </div>
+              </section>
             </div>
           </template>
           <template v-else-if="page === 'settings'">
-            <div class="section-heading">
-              <h2 id="settings-title">{{ t("ui.settingsTitle") }}</h2>
-              <span class="badge">{{
-                t(info.admin ? "ui.admin" : "ui.personal")
-              }}</span>
+            <div class="page-toolbar">
+              <div class="page-heading">
+                <h2 id="settings-title">{{ t("ui.settingsTitle") }}</h2>
+                <span class="badge">{{
+                  t(info.admin ? "ui.admin" : "ui.personal")
+                }}</span>
+              </div>
+            </div>
+            <div v-if="!info.admin" class="permission-note compact">
+              <span>{{ t("settings.admin") }}</span
+              ><UiButton
+                :disabled="busy"
+                icon="external"
+                @click="
+                  run(async () => {
+                    await call('admin');
+                  })
+                "
+                >{{ t("ui.openAdmin") }}</UiButton
+              >
             </div>
             <div class="scroll-content settings-content">
-              <div v-if="!info.admin" class="permission-note">
-                <span>{{ t("settings.admin") }}</span
-                ><UiButton
-                  :disabled="busy"
-                  icon="external"
-                  @click="
-                    run(async () => {
-                      await call('admin');
-                    })
-                  "
-                  >{{ t("ui.openAdmin") }}</UiButton
-                >
-              </div>
-              <section
-                class="settings-group"
-                :aria-label="t('settings.camera')"
-              >
-                <h3>{{ t("settings.camera") }}</h3>
-                <div class="setting-row">
-                  <div class="setting-label">
-                    <label for="camera">{{ t("ui.cameraDevice") }}</label
-                    ><UiHelp :text="t('ui.cameraHelp')" :label="t('ui.help')" />
+              <div class="settings-layout">
+                <section class="settings-panel">
+                  <div class="panel-head">
+                    <h3>{{ t("settings.camera") }}</h3>
                   </div>
-                  <div class="inline-field">
+                  <div class="setting-row">
+                    <div class="setting-label">
+                      <label for="camera">{{ t("ui.cameraDevice") }}</label
+                      ><UiHelp
+                        :text="t('ui.cameraHelp')"
+                        :label="t('ui.help')"
+                      />
+                    </div>
+                    <div class="inline-field">
+                      <UiSelect
+                        id="camera"
+                        v-model="settings.camera"
+                        :options="cameraOptions"
+                        :label="t('ui.cameraDevice')"
+                        :disabled="busy || cameraRefreshing || !info.admin"
+                      /><UiButton
+                        icon="refresh"
+                        :aria-label="t('ui.refreshDevices')"
+                        :loading="cameraRefreshing"
+                        :disabled="busy || !info.admin"
+                        @click="refreshCameraList"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-label">
+                      <label for="rotation">{{ t("camera.rotation") }}</label
+                      ><UiHelp
+                        :text="t('ui.rotationHelp')"
+                        :label="t('ui.help')"
+                      />
+                    </div>
                     <UiSelect
-                      id="camera"
-                      v-model="settings.camera"
-                      :options="cameraOptions"
-                      :label="t('ui.cameraDevice')"
-                      :disabled="busy || cameraRefreshing || !info.admin"
-                    /><UiButton
-                      icon="refresh"
-                      :aria-label="t('ui.refreshDevices')"
-                      :loading="cameraRefreshing"
+                      id="rotation"
+                      v-model="settings.rotation"
+                      :options="rotationOptions"
+                      :label="t('camera.rotation')"
                       :disabled="busy || !info.admin"
-                      @click="refreshCameraList"
                     />
                   </div>
-                </div>
-                <div class="setting-row">
-                  <div class="setting-label">
-                    <label for="rotation">{{ t("camera.rotation") }}</label
-                    ><UiHelp
-                      :text="t('ui.rotationHelp')"
+                </section>
+                <section class="settings-panel">
+                  <div class="panel-head">
+                    <h3>{{ t("model.title") }}</h3>
+                    <UiHelp
+                      :text="t('model.switchWarning')"
                       :label="t('ui.help')"
                     />
                   </div>
-                  <UiSelect
-                    id="rotation"
-                    v-model="settings.rotation"
-                    :options="rotationOptions"
-                    :label="t('camera.rotation')"
-                    :disabled="busy || !info.admin"
-                  />
-                </div>
-              </section>
-              <section class="settings-group" :aria-label="t('model.title')">
-                <div class="setting-label group-heading">
-                  <h3>{{ t("model.title") }}</h3>
-                  <UiHelp
-                    :text="t('model.switchWarning')"
-                    :label="t('ui.help')"
-                  />
-                </div>
-                <div class="model-options">
-                  <label
-                    v-for="id in ['buffalo_l', 'antelopev2']"
-                    :key="id"
-                    class="model-option"
-                    :class="{
-                      selected: model === id,
-                      disabled: busy || !info.admin,
-                    }"
-                    ><input
-                      v-model="model"
-                      type="radio"
-                      :value="id"
-                      name="model"
-                      :disabled="busy || !info.admin"
-                    /><span
-                      ><strong>{{
-                        t(
-                          id === "buffalo_l"
-                            ? "ui.modelStandard"
-                            : "ui.modelAccurate",
-                        )
-                      }}</strong
-                      ><small
-                        >{{ id }} ·
-                        {{
-                          id === "buffalo_l" ? "ResNet50" : "ResNet100"
-                        }}</small
-                      ></span
-                    ><span
-                      v-if="health?.model === id && health?.modelReady"
-                      class="model-active"
-                      ><UiIcon name="check" :size="14" />{{
-                        t("ui.activeModel")
-                      }}</span
-                    ></label
-                  >
-                </div>
-                <div class="actions">
-                  <UiButton
-                    icon="external"
-                    :disabled="busy || !info.admin"
-                    @click="run(importModel)"
-                    >{{ t("ui.importModel") }}</UiButton
-                  ><UiButton
-                    :disabled="
-                      busy ||
-                      !info.admin ||
-                      (model === health?.model && health?.modelReady)
-                    "
-                    @click="openModal('model')"
-                    >{{ t("action.activate") }}</UiButton
-                  >
-                </div>
-              </section>
-              <section
-                class="settings-group"
-                :aria-label="t('ui.authentication')"
-              >
-                <h3>{{ t("ui.authentication") }}</h3>
-                <div class="setting-row">
-                  <div class="setting-label">
-                    <label for="liveness">{{ t("liveness.title") }}</label
-                    ><UiHelp
+                  <div class="setting-row model-setting">
+                    <div class="setting-label">
+                      <label>{{ t("ui.model") }}</label>
+                    </div>
+                    <div class="model-control">
+                      <UiSegmented
+                        v-model="settings.model"
+                        class="model-segment"
+                        :options="modelOptions"
+                        :label="t('model.title')"
+                        :disabled="busy || !info.admin"
+                      />
+                    </div>
+                  </div>
+                </section>
+                <section class="settings-panel">
+                  <div class="panel-head">
+                    <h3>{{ t("ui.authentication") }}</h3>
+                    <UiHelp
                       :text="t('ui.livenessHelp') + ' ' + t('liveness.notice')"
                       :label="t('ui.help')"
-                    /><span
-                      v-if="settings.liveness === 'none'"
-                      class="state-tag"
-                      >{{ t("ui.livenessOff") }}</span
-                    >
-                  </div>
-                  <UiSelect
-                    id="liveness"
-                    v-model="settings.liveness"
-                    :options="livenessOptions"
-                    :label="t('liveness.title')"
-                    :disabled="busy || !info.admin"
-                  />
-                </div>
-                <div class="setting-row">
-                  <div class="setting-label">
-                    <label id="coldboot-label">{{
-                      t("ui.autoRecognize")
-                    }}</label
-                    ><UiHelp
-                      :text="t('ui.coldBootHelp')"
-                      :label="t('ui.help')"
                     />
                   </div>
-                  <UiSwitch
-                    v-model="settings.coldBootAuto"
-                    :label="t('ui.autoRecognize')"
-                    :disabled="busy || !info.admin"
-                  />
-                </div>
-              </section>
-              <section class="settings-group" :aria-label="t('ui.appearance')">
-                <h3>{{ t("ui.appearance") }}</h3>
-                <div class="setting-row">
-                  <div class="setting-label">
-                    <label for="language">{{ t("settings.language") }}</label
-                    ><UiHelp
-                      :text="t('ui.languageHelp')"
-                      :label="t('ui.help')"
+                  <div class="setting-row">
+                    <div class="setting-label">
+                      <label>{{ t("liveness.title") }}</label>
+                      <span
+                        v-if="settings.liveness === 'none'"
+                        class="state-tag"
+                        >{{ t("ui.livenessOff") }}</span
+                      >
+                      <span
+                        v-else-if="livenessUnavailable"
+                        class="state-tag warning"
+                        >{{ t("liveness.unavailable") }}</span
+                      >
+                    </div>
+                    <UiSegmented
+                      v-model="settings.liveness"
+                      :options="livenessOptions"
+                      :label="t('liveness.title')"
+                      :disabled="busy || !info.admin"
                     />
                   </div>
-                  <UiSelect
-                    id="language"
-                    v-model="language"
-                    :options="languageOptions"
-                    :label="t('settings.language')"
-                  />
-                </div>
-              </section>
+                  <UiSlider
+                    v-if="settings.liveness !== 'none'"
+                    id="antispoof-threshold"
+                    v-model="settings.livenessThreshold"
+                    :min="0.05"
+                    :max="0.99"
+                    :step="0.01"
+                    :default="0.8"
+                    :label="t('liveness.thresholdLabel')"
+                    :default-label="t('ui.sliderDefault')"
+                    :low-label="t('ui.sliderLow')"
+                    :reset-label="t('ui.sliderReset')"
+                    :disabled="busy || !info.admin"
+                  >
+                    <template #help>
+                      <UiHelp
+                        :text="t('liveness.thresholdHelp')"
+                        :label="t('ui.help')"
+                      />
+                    </template>
+                  </UiSlider>
+                  <div class="setting-row">
+                    <div class="setting-label">
+                      <label id="coldboot-label">{{
+                        t("ui.autoRecognize")
+                      }}</label
+                      ><UiHelp
+                        :text="t('ui.coldBootHelp')"
+                        :label="t('ui.help')"
+                      />
+                    </div>
+                    <UiSwitch
+                      v-model="settings.coldBootAuto"
+                      :label="t('ui.autoRecognize')"
+                      :disabled="busy || !info.admin"
+                    />
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-label">
+                      <label id="resident-label">{{ t("ui.resident") }}</label
+                      ><UiHelp
+                        :text="t('ui.residentHelp')"
+                        :label="t('ui.help')"
+                      />
+                    </div>
+                    <UiSwitch
+                      v-model="settings.resident"
+                      :label="t('ui.resident')"
+                      :disabled="busy || !info.admin"
+                    />
+                  </div>
+                </section>
+                <section class="settings-panel">
+                  <div class="panel-head">
+                    <h3>{{ t("ui.appearance") }}</h3>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-label">
+                      <label for="language">{{ t("settings.language") }}</label
+                      ><UiHelp
+                        :text="t('ui.languageHelp')"
+                        :label="t('ui.help')"
+                      />
+                    </div>
+                    <UiSelect
+                      id="language"
+                      v-model="language"
+                      :options="languageOptions"
+                      :label="t('settings.language')"
+                    />
+                  </div>
+                </section>
+              </div>
             </div>
             <div v-if="info.admin" class="save-bar">
               <span :class="{ unsaved: dirty }">{{
@@ -1211,95 +1240,17 @@ onBeforeUnmount(() => {
             </div>
           </template>
           <template v-else>
-            <div class="section-heading">
-              <h2 id="diagnostics-title">{{ t("ui.diagnosticsTitle") }}</h2>
-              <UiButton
-                icon="refresh"
-                :disabled="busy"
-                @click="run(loadDiagnostics)"
-                >{{ t("ui.runCheck") }}</UiButton
-              >
-            </div>
-            <div class="scroll-content">
-              <div class="health-grid">
-                <div>
-                  <span>{{ t("ui.broker") }}</span
-                  ><strong :class="health ? 'state-good' : 'state-warning'">{{
-                    t(health ? "ui.connected" : "ui.offline")
-                  }}</strong>
-                </div>
-                <div>
-                  <span>{{ t("model.title") }}</span
-                  ><strong
-                    :class="health?.modelReady ? 'state-good' : 'state-warning'"
-                    >{{
-                      t(health?.modelReady ? "ui.verified" : "ui.needsSetup")
-                    }}</strong
-                  >
-                </div>
-                <div>
-                  <span>{{ t("ui.faceProfiles") }}</span
-                  ><strong>{{ compatibleCount }} / {{ faces.length }}</strong>
-                </div>
+            <div class="page-toolbar">
+              <div class="page-heading">
+                <h2 id="diagnostics-title">{{ t("ui.diagnosticsTitle") }}</h2>
               </div>
-              <div v-if="diagnostic" class="check-result">
-                <UiIcon
-                  :name="diagnostic.workerInferenceReady ? 'check' : 'warning'"
-                /><span>{{
-                  t(
-                    diagnostic.workerInferenceReady
-                      ? "ui.inferenceChecked"
-                      : "ui.checkIncomplete",
-                  )
-                }}</span
-                ><span v-if="diagnostic.cameraError" class="state-warning">{{
-                  t(diagnostic.cameraError)
-                }}</span>
-              </div>
-              <div class="log-heading">
-                <h3>{{ t("ui.events") }}</h3>
-                <UiSelect
-                  v-model="logFilter"
-                  :label="t('ui.logFilter')"
-                  :options="[
-                    { value: 'all', label: t('ui.allEvents') },
-                    { value: 'errors', label: t('ui.errorsOnly') },
-                  ]"
-                />
-              </div>
-              <div
-                class="log-viewer"
-                :class="{ 'is-empty': !filteredLogs.length }"
-                role="log"
-                :aria-label="t('ui.events')"
-              >
-                <p v-if="!filteredLogs.length" class="log-empty">
-                  {{ t(diagnostic ? "ui.noEvents" : "ui.checkPrompt") }}
-                </p>
-                <div
-                  v-for="(entry, index) in filteredLogs"
-                  :key="index"
-                  class="log-entry"
-                  :class="{ failure: isErrorEvent(entry) }"
+              <div class="toolbar-actions">
+                <UiButton
+                  icon="refresh"
+                  :disabled="busy"
+                  @click="run(loadDiagnostics)"
+                  >{{ t("ui.refresh") }}</UiButton
                 >
-                  <time>{{ entry.timestamp || "—" }}</time>
-                  <div>
-                    <strong>{{ eventTitle(entry.event) }}</strong>
-                    <p v-if="entry.code">{{ t(entry.code) }}</p>
-                    <small v-if="typeof entry.status === 'number'"
-                      >NTSTATUS 0x{{
-                        (entry.status >>> 0).toString(16).padStart(8, "0")
-                      }}
-                      / 0x{{
-                        ((entry.substatus || 0) >>> 0)
-                          .toString(16)
-                          .padStart(8, "0")
-                      }}</small
-                    >
-                  </div>
-                </div>
-              </div>
-              <div class="actions">
                 <UiButton
                   icon="download"
                   :disabled="!diagnostic || busy"
@@ -1307,61 +1258,172 @@ onBeforeUnmount(() => {
                   >{{ t("action.export") }}</UiButton
                 >
               </div>
-              <details v-if="diagnostic" class="technical">
-                <summary>{{ t("ui.technicalDetails") }}</summary>
-                <pre>{{ JSON.stringify(diagnostic, null, 2) }}</pre>
-              </details>
-              <div class="deployment-panel">
-                <div>
-                  <h3>{{ t("deployment.title") }}</h3>
-                  <p>
-                    {{
-                      t(
-                        deploymentState?.trustedInstall === false
-                          ? "deployment.installRequired"
-                          : "deployment.description",
-                      )
-                    }}
+            </div>
+            <div class="diag-summary">
+              <div>
+                <span>{{ t("ui.broker") }}</span
+                ><strong :class="health ? 'state-good' : 'state-warning'">{{
+                  t(health ? "ui.connected" : "ui.offline")
+                }}</strong>
+              </div>
+              <div>
+                <span>{{ t("ui.model") }}</span
+                ><strong
+                  :class="health?.modelReady ? 'state-good' : 'state-warning'"
+                  >{{
+                    t(health?.modelReady ? "ui.verified" : "ui.needsSetup")
+                  }}</strong
+                >
+              </div>
+              <div>
+                <span>{{ t("ui.faceProfiles") }}</span
+                ><strong>{{ compatibleCount }} / {{ faces.length }}</strong>
+              </div>
+              <div>
+                <span>{{ t("ui.inference") }}</span>
+                <strong
+                  :class="
+                    typeof diagnostic?.workerInferenceReady === 'boolean'
+                      ? diagnostic.workerInferenceReady
+                        ? 'state-good'
+                        : 'state-warning'
+                      : undefined
+                  "
+                  >{{
+                    typeof diagnostic?.workerInferenceReady === "boolean"
+                      ? t(
+                          diagnostic.workerInferenceReady
+                            ? "ui.verified"
+                            : "ui.needsSetup",
+                        )
+                      : "—"
+                  }}</strong
+                >
+              </div>
+            </div>
+            <div v-if="diagnostic && diagnostic.diagnosticDetail !== false" class="check-result compact">
+              <UiIcon
+                :name="diagnostic.workerInferenceReady ? 'check' : 'warning'"
+              /><span>{{
+                t(
+                  diagnostic.workerInferenceReady
+                    ? "ui.inferenceChecked"
+                    : "ui.checkIncomplete",
+                )
+              }}</span
+              ><span v-if="diagnostic.cameraError" class="state-warning truncate">{{
+                t(diagnostic.cameraError)
+              }}</span>
+            </div>
+            <div class="diag-content">
+              <section class="log-panel">
+                <div class="panel-head">
+                  <h3>{{ t("ui.events") }}</h3>
+                  <UiSegmented
+                    v-model="logFilter"
+                    :options="logFilterOptions"
+                    :label="t('ui.logFilter')"
+                  />
+                </div>
+                <div
+                  class="log-viewer"
+                  :class="{ 'is-empty': !filteredLogs.length }"
+                  role="log"
+                  :aria-label="t('ui.events')"
+                >
+                  <p v-if="!filteredLogs.length" class="log-empty">
+                    {{ t(diagnostic ? "ui.noEvents" : "ui.checkPrompt") }}
                   </p>
+                  <div
+                    v-for="(entry, index) in filteredLogs"
+                    :key="index"
+                    class="log-entry"
+                    :class="{ failure: isErrorEvent(entry) }"
+                  >
+                    <time>{{ entry.timestamp || "—" }}</time>
+                    <div>
+                      <strong>{{ eventTitle(entry.event) }}</strong>
+                      <p v-if="entry.code">{{ t(entry.code) }}</p>
+                      <small v-if="typeof entry.status === 'number'"
+                        >NTSTATUS 0x{{
+                          (entry.status >>> 0).toString(16).padStart(8, "0")
+                        }}
+                        / 0x{{
+                          ((entry.substatus || 0) >>> 0)
+                            .toString(16)
+                            .padStart(8, "0")
+                        }}</small
+                      >
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <div class="maintenance">
+                <section class="maintenance-row">
+                  <div class="maintenance-label">
+                    <h3>{{ t("deployment.title") }}</h3>
+                    <UiHelp
+                      :text="
+                        t(
+                          deploymentState?.trustedInstall === false
+                            ? 'deployment.installRequired'
+                            : 'deployment.description',
+                        )
+                      "
+                      :label="t('ui.help')"
+                    />
+                  </div>
                   <span class="deployment-status" role="status">{{
                     t(deploymentStatusText)
                   }}</span>
-                </div>
-                <UiButton
-                  variant="primary"
-                  icon="power"
-                  :disabled="
-                    busy ||
-                    recoveryPending ||
-                    deploymentPending ||
-                    deploymentState?.trustedInstall === false
-                  "
-                  @click="openModal('deploy')"
-                  >{{
-                    t(
-                      deploymentState?.enabled &&
-                        deploymentState?.service === "running"
-                        ? "deployment.repair"
-                        : "deployment.action",
-                    )
-                  }}</UiButton
-                >
-              </div>
-              <div class="recovery-panel">
-                <div>
-                  <h3>{{ t("recovery.title") }}</h3>
-                  <p>{{ t("recovery.description") }}</p>
-                </div>
-                <UiButton
-                  icon="shield"
-                  :disabled="
-                    busy || recoveryDone || recoveryPending || deploymentPending
-                  "
-                  @click="openModal('recover')"
-                  >{{
-                    t(recoveryDone ? "recovery.completed" : "recovery.action")
-                  }}</UiButton
-                >
+                  <UiButton
+                    variant="primary"
+                    icon="power"
+                    :disabled="
+                      busy ||
+                      recoveryPending ||
+                      deploymentPending ||
+                      deploymentState?.trustedInstall === false
+                    "
+                    @click="openModal('deploy')"
+                    >{{
+                      t(
+                        deploymentState?.enabled &&
+                          deploymentState?.service === "running"
+                          ? "deployment.repair"
+                          : "deployment.action",
+                      )
+                    }}</UiButton
+                  >
+                </section>
+                <section class="maintenance-row">
+                  <div class="maintenance-label">
+                    <h3>{{ t("recovery.title") }}</h3>
+                    <UiHelp
+                      :text="t('recovery.description')"
+                      :label="t('ui.help')"
+                    />
+                  </div>
+                  <UiButton
+                    icon="shield"
+                    :disabled="
+                      busy ||
+                      recoveryDone ||
+                      recoveryPending ||
+                      deploymentPending
+                    "
+                    @click="openModal('recover')"
+                    >{{
+                      t(
+                        recoveryDone ? "recovery.completed" : "recovery.action",
+                      )
+                    }}</UiButton
+                  >
+                </section>
+                <details v-if="diagnostic" class="technical">
+                  <summary>{{ t("ui.technicalDetails") }}</summary>
+                  <pre>{{ JSON.stringify(diagnostic, null, 2) }}</pre>
+                </details>
               </div>
             </div>
           </template>
@@ -1401,17 +1463,11 @@ onBeforeUnmount(() => {
           <p>{{ t("ui.aboutDescription") }}</p>
           <p>{{ t("privacy.noPhotos") }}</p></template
         >
-        <p v-else-if="modal.kind === 'message'" class="message-details">
-          {{ modal.message }}
-        </p>
         <p v-else-if="modal.kind === 'delete'">
           {{ t("ui.deleteHelp") }} <strong>“{{ modal.face.label }}”</strong>
         </p>
         <p v-else-if="modal.kind === 'deploy'">{{ t("deployment.confirm") }}</p>
         <p v-else-if="modal.kind === 'recover'">{{ t("recovery.confirm") }}</p>
-        <p v-else-if="modal.kind === 'model'">
-          {{ t("model.switchWarning") }} <strong>{{ model }}</strong>
-        </p>
         <p v-else>{{ t("ui.discardHelp") }}</p>
         <Transition name="notice"
           ><p
@@ -1427,7 +1483,7 @@ onBeforeUnmount(() => {
       <template #actions
         ><template v-if="modal"
           ><UiButton
-            v-if="modal.kind === 'about' || modal.kind === 'message'"
+            v-if="modal.kind === 'about'"
             variant="primary"
             autofocus
             @click="dismiss"

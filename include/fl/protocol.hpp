@@ -25,7 +25,14 @@ enum class Message : uint16_t
     CaptureEnrollment,
     CancelEnrollment,
     RenameFace,
-    ListCameras
+    ListCameras,
+    // Broker -> provider: terminal failure. This is separate from
+    // AuthenticationResult, which now only carries a successful credential.
+    AttemptFailed,
+    // Provider -> broker: receipt for a terminal failure. The broker waits for
+    // this frame before disconnecting the auth pipe.
+    AttemptResultAck,
+    Last
 };
 struct Envelope
 {
@@ -76,6 +83,10 @@ Json Body(const Envelope &);
 Json PreviewPresentation(const Json &);
 Json TrackingPresentation(const Json &);
 void SetBody(Envelope &, const Json &);
+inline bool IsTerminalMessage(Message type)
+{
+    return type == Message::AuthenticationResult || type == Message::AttemptFailed;
+}
 Envelope ReadEnvelope(HANDLE, std::atomic_bool *stop = nullptr, DWORD timeout = 30000);
 void WriteEnvelope(HANDLE, const Envelope &, std::atomic_bool *stop = nullptr, DWORD timeout = 30000);
 Handle Connect(const wchar_t *pipe, DWORD timeout = 3000);
@@ -89,5 +100,6 @@ struct Peer
 Peer InspectPeer(HANDLE pipe);
 void Authorize(const Peer &, bool auth, Message, uint32_t session);
 Envelope Call(Message, const Json &, uint64_t attempt = 0, DWORD timeout = 30000);
-Handle Listen(const wchar_t *, bool auth, std::atomic_bool &stop);
+Handle CreateListener(const wchar_t *, bool auth, bool first, DWORD instances);
+void AcceptListener(HANDLE, std::atomic_bool &stop);
 } // namespace fl

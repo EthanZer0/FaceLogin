@@ -2,19 +2,22 @@
 
 FaceLogin source code is MIT licensed. The model weights in this installer have separate terms.
 This installer includes InsightFace buffalo_l and antelopev2 detection, recognition and
-106-point landmark weights. Upstream limits these pretrained weights to non-commercial
-research. Downloading or bundling the files does not remove that restriction. This package
-does not grant commercial-use or unrestricted-redistribution rights. Obtain appropriate
-permission from the model rights holder before use or distribution outside those terms.
+106-point landmark weights, plus the InsightFace liveness addon (liveness.onnx).
+Upstream limits the InsightFace pretrained weights to non-commercial research. Downloading
+or bundling the files does not remove that restriction. This package does not grant
+commercial-use or unrestricted-redistribution rights. Obtain appropriate permission from the
+model rights holder before use or distribution outside those terms.
 
-本安装包包含 InsightFace buffalo_l、antelopev2 的检测、识别和 106 点地标权重。
-FaceLogin 源代码的 MIT 许可不覆盖这些权重。上游将预训练权重限定为非商业研究用途；
+本安装包包含 InsightFace buffalo_l、antelopev2 的检测、识别和 106 点地标权重，
+以及 InsightFace liveness addon（liveness.onnx）。
+FaceLogin 源代码的 MIT 许可不覆盖 InsightFace 权重。上游将 InsightFace 预训练权重限定为非商业研究用途；
 打包或下载方式不会改变其限制。本软件不授予商业使用或不受限制的再分发权利。
 超出上述范围的使用或分发，需要另行取得模型权利方的适当授权。
 
 이 설치 프로그램에는 InsightFace buffalo_l 및 antelopev2의 검출, 인식,
-106점 랜드마크 가중치가 포함됩니다. FaceLogin 소스의 MIT 라이선스는 모델에 적용되지 않습니다.
-사전 학습된 가중치는 비상업적 연구용으로 제한되며, 패키징이나 다운로드 방식은 제한을
+106점 랜드마크 가중치와 InsightFace liveness addon(liveness.onnx)이 포함됩니다.
+FaceLogin 소스의 MIT 라이선스는 InsightFace 모델에 적용되지 않습니다.
+InsightFace 사전 학습된 가중치는 비상업적 연구용으로 제한되며, 패키징이나 다운로드 방식은 제한을
 변경하지 않습니다. 범위를 벗어나는 사용 및 배포에는 모델 권리자의 적절한 허가가 필요합니다.
 
 Upstream terms:
@@ -23,4 +26,12 @@ https://github.com/deepinsight/insightface/blob/master/python-package/docs/model
 
 Each bundled manifest records the official archive URL, SHA-256 digests and preprocessing
 identity. Thresholds remain development defaults and do not establish an evaluated false-accept rate.
-Optional third-party passive-liveness weights are not part of these bundled InsightFace packs.
+
+The installer also includes the InsightFace liveness addon
+(liveness.onnx, 80x80 RGB, live probability). Its provenance and hash are recorded in
+models/catalog.json, bundled manifest files and notices/INSIGHTFACE-LIVENESS-NOTICE.txt.
+The upstream insightface-model-addons repository did not declare an explicit LICENSE when
+reviewed; no MIT/Apache/commercial redistribution right is asserted. Confirm weight rights
+with the rights holder before distribution. Photo, screen-replay and virtual-camera resistance
+still require separate validation; bundling the weight does not establish an evaluated attack
+rejection rate.

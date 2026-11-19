@@ -14,7 +14,7 @@ inline RECT WindowBounds(RECT work, UINT dpi, SIZE frame, std::optional<POINT> o
     const LONG availableHeight = std::max<LONG>(1, work.bottom - work.top);
     const LONG mx = std::min(margin, (availableWidth - 1) / 2);
     const LONG my = std::min(margin, (availableHeight - 1) / 2);
-    const LONG width = std::min<LONG>(MulDiv(880, dpi, 96) + frame.cx, availableWidth - 2 * mx);
+    const LONG width = std::min<LONG>(MulDiv(800, dpi, 96) + frame.cx, availableWidth - 2 * mx);
     const LONG height = std::min<LONG>(MulDiv(800, dpi, 96) + frame.cy, availableHeight - 2 * my);
     const LONG left = origin ? std::clamp(origin->x, work.left + mx, work.right - mx - width)
                              : work.left + (availableWidth - width) / 2;

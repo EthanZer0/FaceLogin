@@ -1,4 +1,5 @@
 #include "fl/credentials.hpp"
+#include "fl/login_entry.hpp"
 #include "fl/protocol.hpp"
 #include "fl/storage.hpp"
 #include "status_surface.hpp"
@@ -17,6 +18,14 @@ namespace
 {
 std::atomic<long> objects = 0;
 HMODULE module = nullptr;
+std::wstring LocalizedStatus(std::string_view status)
+{
+    auto key = fl::provider::StatusKey(status);
+    auto text = fl::Locale(key);
+    if (text == key)
+        text = fl::Locale("provider.error");
+    return fl::Wide(text);
+}
 struct ComApartment
 {
     HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -45,7 +54,7 @@ HRESULT Copy(std::wstring_view s, PWSTR *out)
 }
 const CREDENTIAL_PROVIDER_FIELD_TYPE fields[] = {CPFT_LARGE_TEXT, CPFT_SMALL_TEXT, CPFT_SUBMIT_BUTTON,
                                                  CPFT_COMMAND_LINK};
-class Credential : public IConnectableCredentialProviderCredential
+class Credential : public ICredentialProviderCredential
 {
     std::atomic<ULONG> refs_{1};
     CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario_;
@@ -55,6 +64,10 @@ class Credential : public IConnectableCredentialProviderCredential
     uint64_t presentationSerial_ = 0;
     uint64_t activation_ = 0, notified_ = 0;
     std::atomic_bool automatic_ = false;
+    bool loginEntry_ = false;
+    bool loginClaimTried_ = false;
+    uint64_t loginGeneration_ = 0;
+    DWORD loginSession_ = 0xFFFFFFFF;
     fl::provider::UserMap users_;
     std::function<void()> switchToPassword_;
     std::shared_ptr<fl::provider::ProviderEventsBinding> providerEvents_;
@@ -83,7 +96,7 @@ class Credential : public IConnectableCredentialProviderCredential
     }
     std::wstring StatusText() const
     {
-        return fl::Wide(fl::Locale(runner_.Snapshot().status));
+        return LocalizedStatus(runner_.Snapshot().status);
     }
     void PublishUi() noexcept
     {
@@ -100,7 +113,7 @@ class Credential : public IConnectableCredentialProviderCredential
                 value.overlayAllowed = inputAvailable_ && inputActive_;
             }
             auto state = static_cast<fl::provider::DisplayState>(snapshot.phase);
-            value.text = fl::Wide(fl::Locale(snapshot.status));
+            value.text = LocalizedStatus(snapshot.status);
             value.tone = fl::provider::StatusTone(state, snapshot.status);
             value.busy = snapshot.phase == fl::provider::Phase::Recognizing ||
                          snapshot.phase == fl::provider::Phase::Ready ||
@@ -279,6 +292,37 @@ class Credential : public IConnectableCredentialProviderCredential
     {
         automatic_ = true;
     }
+    bool Automatic() const
+    {
+        return automatic_.load();
+    }
+    bool LoginEntry() const
+    {
+        return loginEntry_;
+    }
+    void RefreshLoginEntry()
+    {
+        const uint64_t generation = fl::login_entry::GetGeneration();
+        const DWORD session = WTSGetActiveConsoleSessionId();
+        if (generation != loginGeneration_)
+            loginClaimTried_ = false;
+        loginGeneration_ = generation;
+        loginSession_ = session;
+        const bool pending = fl::login_entry::IsPending(generation, session);
+        loginEntry_ = scenario_ == CPUS_LOGON && pending &&
+                      fl::login_entry::GetAutoAttemptGeneration() != generation;
+    }
+    void EnsureAutomaticClaim()
+    {
+        if (!loginEntry_ || loginClaimTried_)
+            return;
+        loginClaimTried_ = true;
+        if (fl::login_entry::TryClaim(loginGeneration_, loginSession_))
+        {
+            automatic_ = true;
+            loginEntry_ = false;
+        }
+    }
     void SetSwitch(std::function<void()> callback)
     {
         switchToPassword_ = std::move(callback);
@@ -327,9 +371,8 @@ class Credential : public IConnectableCredentialProviderCredential
         if (!out)
             return E_POINTER;
         *out = nullptr;
-        if (id == IID_IUnknown || id == IID_ICredentialProviderCredential ||
-            id == IID_IConnectableCredentialProviderCredential)
-            *out = static_cast<IConnectableCredentialProviderCredential *>(this);
+        if (id == IID_IUnknown || id == IID_ICredentialProviderCredential)
+            *out = static_cast<ICredentialProviderCredential *>(this);
         if (!*out)
             return E_NOINTERFACE;
         AddRef();
@@ -351,6 +394,8 @@ class Credential : public IConnectableCredentialProviderCredential
         if (!events)
             return E_POINTER;
         UnAdvise();
+        RefreshLoginEntry();
+        EnsureAutomaticClaim();
         {
             std::lock_guard lock(control_);
             advised_ = true;
@@ -384,6 +429,8 @@ class Credential : public IConnectableCredentialProviderCredential
     {
         if (!autologon)
             return E_POINTER;
+        RefreshLoginEntry();
+        EnsureAutomaticClaim();
         bool newlySelected;
         {
             std::lock_guard lock(control_);
@@ -485,62 +532,6 @@ class Credential : public IConnectableCredentialProviderCredential
         SetDeselected();
         if (switchToPassword_)
             switchToPassword_();
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE Connect(IQueryContinueWithStatus *query) override
-    {
-        ComApartment apartment;
-        if (automatic_)
-        {
-            BOOL automatic;
-            SetSelected(&automatic);
-        }
-        {
-            std::lock_guard lock(control_);
-            if (!selected_)
-                return E_ABORT;
-        }
-        automatic_ = false;
-        if (!dispatch_.load())
-            StartDispatch();
-        if (runner_.Snapshot().phase != fl::provider::Phase::Ready)
-            StartTask();
-        for (;;)
-        {
-            auto snapshot = runner_.Snapshot();
-            if (snapshot.phase != fl::provider::Phase::Recognizing)
-            {
-                PublishUi();
-                return snapshot.phase == fl::provider::Phase::Ready ? S_OK : E_FAIL;
-            }
-            if (query)
-            {
-                if (query->QueryContinue() != S_OK)
-                {
-                    runner_.Cancel();
-                    PublishUi();
-                    return E_ABORT;
-                }
-                auto text = StatusText();
-                query->SetStatusMessage(text.c_str());
-            }
-            // Pump COM calls while LogonUI is synchronously waiting in Connect().
-            fl::Handle timer{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-            if (timer)
-            {
-                DWORD index;
-                HANDLE handle = timer.get();
-                CoWaitForMultipleHandles(COWAIT_DISPATCH_CALLS | COWAIT_DISPATCH_WINDOW_MESSAGES, 40, 1,
-                                         &handle, &index);
-            }
-            else
-                Sleep(40);
-        }
-    }
-    HRESULT STDMETHODCALLTYPE Disconnect() override
-    {
-        runner_.Cancel();
-        QueueUi();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetSerialization(CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE *response,
@@ -666,7 +657,6 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
     std::atomic<ULONG> refs_{1};
     Credential *credential_ = nullptr;
     Microsoft::WRL::ComPtr<ICredentialProviderUserArray> users_;
-    bool automaticQueried_ = false;
     bool hidden_ = false;
     std::shared_ptr<fl::provider::ProviderEventsBinding> events_ =
         std::make_shared<fl::provider::ProviderEventsBinding>();
@@ -722,7 +712,10 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
         if (!ProcessIdToSessionId(GetCurrentProcessId(), &session))
             return HRESULT_FROM_WIN32(GetLastError());
         if (credential_ && scenario_ == scenario && session_ == session)
+        {
+            credential_->RefreshLoginEntry();
             return S_OK;
+        }
         if (credential_)
         {
             credential_->Shutdown();
@@ -739,9 +732,9 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
                 hidden_ = true;
                 events_->Notify();
             });
+            credential_->RefreshLoginEntry();
         }
         hidden_ = false;
-        automaticQueried_ = false;
         return credential_ ? S_OK : E_OUTOFMEMORY;
     }
     HRESULT STDMETHODCALLTYPE SetSerialization(const CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION *) override
@@ -792,31 +785,20 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
         if (!n || !selected || !autoLogon)
             return E_POINTER;
         *n = credential_ && !hidden_ ? 1 : 0;
-        *selected = CREDENTIAL_PROVIDER_NO_DEFAULT;
-        *autoLogon = FALSE;
+        if (credential_ && !hidden_)
+            credential_->RefreshLoginEntry();
+        // Match the original provider: the face tile is always the
+        // provider-local default. Auto-logon is authorized only by the
+        // service-generated login-entry generation.
+        *selected = *n ? 0 : CREDENTIAL_PROVIDER_NO_DEFAULT;
+        *autoLogon = credential_ && !hidden_ &&
+                             (credential_->Automatic() || credential_->LoginEntry())
+                         ? TRUE
+                         : FALSE;
         if (credential_ && !hidden_ && credential_->ReadyForAuto())
         {
             *selected = 0;
             *autoLogon = TRUE;
-            return S_OK;
-        }
-        if (credential_ && !hidden_ && !automaticQueried_)
-        {
-            automaticQueried_ = true;
-            try
-            {
-                auto result =
-                    fl::Body(fl::Call(fl::Message::ClaimAutomaticAttempt, fl::Json::object(), 0, 500));
-                if (result.value("ok", false) && result.value("allowed", false))
-                {
-                    *selected = 0;
-                    *autoLogon = TRUE;
-                    credential_->EnableAutomatic();
-                }
-            }
-            catch (...)
-            {
-            }
         }
         return S_OK;
     }

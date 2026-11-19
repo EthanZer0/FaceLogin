@@ -1,4 +1,5 @@
 #include "fl/protocol.hpp"
+#include "fl/auth_budget.hpp"
 #include "fl/identity.hpp"
 #include <sddl.h>
 #include <wtsapi32.h>
@@ -6,14 +7,15 @@ namespace fl
 {
 namespace
 {
-void Transfer(HANDLE h, BYTE *bytes, DWORD n, bool write, std::atomic_bool *stop, DWORD timeout)
+void Transfer(HANDLE h, BYTE *bytes, DWORD n, bool write, std::atomic_bool *stop, ULONGLONG deadline)
 {
-    ULONGLONG deadline = GetTickCount64() + timeout;
     DWORD done = 0;
     while (done < n)
     {
         if (stop && stop->load())
             throw std::runtime_error("auth.cancelled");
+        if (!auth::Remaining(deadline, GetTickCount64()))
+            throw std::runtime_error("ipc.timeout");
         Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
         Check(static_cast<bool>(event), "ipc.event");
         OVERLAPPED ov{};
@@ -26,7 +28,7 @@ void Transfer(HANDLE h, BYTE *bytes, DWORD n, bool write, std::atomic_bool *stop
             Check(GetLastError() == ERROR_IO_PENDING, "ipc.transfer");
             for (;;)
             {
-                DWORD wait = WaitForSingleObject(event.get(), 25);
+                DWORD wait = WaitForSingleObject(event.get(), auth::Remaining(deadline, GetTickCount64(), 25));
                 if (wait == WAIT_OBJECT_0)
                     break;
                 if (wait != WAIT_TIMEOUT || (stop && stop->load()) || GetTickCount64() >= deadline)
@@ -47,14 +49,15 @@ void Transfer(HANDLE h, BYTE *bytes, DWORD n, bool write, std::atomic_bool *stop
 Envelope ReadEnvelope(HANDLE h, std::atomic_bool *stop, DWORD timeout)
 {
     std::vector<BYTE> b(32);
-    Transfer(h, b.data(), 32, false, stop, timeout);
+    const auto deadline = GetTickCount64() + timeout;
+    Transfer(h, b.data(), 32, false, stop, deadline);
     uint32_t n = 0;
     memcpy(&n, b.data() + 8, 4);
     if (n > MaxPayload)
         throw std::runtime_error("ipc.tooLarge");
     b.resize(32ull + n);
     if (n)
-        Transfer(h, b.data() + 32, n, false, stop, timeout);
+        Transfer(h, b.data() + 32, n, false, stop, deadline);
     auto e = Decode(b);
     Wipe(b);
     return e;
@@ -64,7 +67,7 @@ void WriteEnvelope(HANDLE h, const Envelope &e, std::atomic_bool *stop, DWORD ti
     auto b = Encode(e);
     try
     {
-        Transfer(h, b.data(), static_cast<DWORD>(b.size()), true, stop, timeout);
+        Transfer(h, b.data(), static_cast<DWORD>(b.size()), true, stop, GetTickCount64() + timeout);
     }
     catch (...)
     {
@@ -78,7 +81,7 @@ Handle Connect(const wchar_t *pipe, DWORD timeout)
     ULONGLONG end = GetTickCount64() + timeout;
     for (;;)
     {
-        Handle h(CreateFileW(pipe, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        Handle h(CreateFileW(pipe, FILE_READ_DATA | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE, 0, nullptr, OPEN_EXISTING,
                              FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                              nullptr));
         if (h)
@@ -93,9 +96,11 @@ Handle Connect(const wchar_t *pipe, DWORD timeout)
                 throw std::runtime_error("ipc.untrustedServer");
             return h;
         }
-        if (GetTickCount64() >= end)
+        const auto remaining = auth::Remaining(end, GetTickCount64(), 50);
+        if (!remaining)
             throw std::runtime_error("service.unavailable");
-        WaitNamedPipeW(pipe, 100);
+        if (!WaitNamedPipeW(pipe, remaining) && GetLastError() == ERROR_FILE_NOT_FOUND)
+            Sleep(remaining);
     }
 }
 Peer InspectPeer(HANDLE pipe)
@@ -140,6 +145,7 @@ void Authorize(const Peer &p, bool auth, Message type, uint32_t session)
     else
     {
         if (type == Message::BeginAuthentication || type == Message::AuthenticationResult ||
+            type == Message::AttemptFailed || type == Message::AttemptResultAck ||
             type == Message::SubmissionResult || type == Message::CancelAuthentication ||
             type == Message::Progress || type == Message::ClaimAutomaticAttempt)
             throw std::runtime_error("ipc.denied");
@@ -147,24 +153,30 @@ void Authorize(const Peer &p, bool auth, Message type, uint32_t session)
             throw std::runtime_error("ipc.adminRequired");
     }
 }
-Handle Listen(const wchar_t *name, bool auth, std::atomic_bool &stop)
+Handle CreateListener(const wchar_t *name, bool auth, bool first, DWORD instances)
 {
     PSECURITY_DESCRIPTOR sd = nullptr;
     Check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
-              auth ? L"D:P(A;;GA;;;SY)" : L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)", SDDL_REVISION_1, &sd,
+              auth ? L"D:P(A;;GA;;;SY)" : L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100083;;;IU)", SDDL_REVISION_1, &sd,
               nullptr),
           "ipc.acl");
     SECURITY_ATTRIBUTES sa{sizeof(sa), sd, FALSE};
     Handle pipe(CreateNamedPipeW(name,
-                                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0),
                                  PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                                 1, 65536, 65536, 30000, &sa));
+                                 instances, 65536, 65536, 30000, &sa));
     LocalFree(sd);
     Check(static_cast<bool>(pipe), "ipc.listen");
+    return pipe;
+}
+void AcceptListener(HANDLE pipe, std::atomic_bool &stop)
+{
+    if (stop)
+        throw std::runtime_error("service.stopping");
     Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     OVERLAPPED ov{};
     ov.hEvent = event.get();
-    if (!ConnectNamedPipe(pipe.get(), &ov))
+    if (!ConnectNamedPipe(pipe, &ov))
     {
         DWORD error = GetLastError();
         if (error != ERROR_PIPE_CONNECTED)
@@ -174,16 +186,15 @@ Handle Listen(const wchar_t *name, bool auth, std::atomic_bool &stop)
             {
                 if (stop.load())
                 {
-                    CancelIoEx(pipe.get(), &ov);
+                    CancelIoEx(pipe, &ov);
                     WaitForSingleObject(event.get(), INFINITE);
                     throw std::runtime_error("service.stopping");
                 }
             }
             DWORD n = 0;
-            Check(GetOverlappedResult(pipe.get(), &ov, &n, FALSE), "ipc.accept");
+            Check(GetOverlappedResult(pipe, &ov, &n, FALSE), "ipc.accept");
         }
     }
-    return pipe;
 }
 Envelope Call(Message type, const Json &body, uint64_t attempt, DWORD timeout)
 {

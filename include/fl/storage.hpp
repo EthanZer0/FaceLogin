@@ -6,6 +6,13 @@ namespace fl
 {
 std::vector<BYTE> ProtectBytes(std::span<const BYTE>);
 std::vector<BYTE> UnprotectBytes(std::span<const BYTE>);
+struct FaceRows
+{
+    std::vector<FaceTemplate> usable;
+    // Metadata only. Keep the original row available for deletion or recovery.
+    std::vector<FaceTemplate> damaged;
+    bool CanMatch(const std::string &compatibility, const std::string &owner) const;
+};
 class Store
 {
     sqlite3 *db_ = nullptr;
@@ -17,6 +24,7 @@ class Store
     void Enroll(const Identity &, const Secret &, bool passwordless, const FaceTemplate &);
     void UpdatePassword(const Identity &, const Secret &, bool passwordless);
     std::vector<FaceTemplate> Faces();
+    FaceRows ReadFaceRows();
     Identity Account(const std::string &sid);
     Secret Password(const std::string &sid);
     void DeleteFace(const std::string &sid, int64_t id);

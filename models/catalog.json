@@ -40,5 +40,22 @@
         "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf"
       }
     }
+  },
+  "antispoof": {
+    "name": "facenox-128-quantized.onnx",
+    "url": "https://github.com/facenox/face-antispoof-onnx/releases/download/v1.0.0/best_model_quantized.onnx",
+    "sha256": "fde20585635cae62ed1d41796f76b6f8bc4b92cd91ec1cf0f1bc6485d2d587a9",
+    "license": "Apache-2.0; upstream weight/dataset review remains required",
+    "adapter": "facenox-bgr128-logits-v1",
+    "cropScale": 1.5,
+    "threshold": 2.0
+  },
+  "liveness": {
+    "name": "liveness.onnx",
+    "url": "https://github.com/deepinsight/insightface-model-addons/releases/download/addons/liveness.onnx",
+    "sha256": "87a9ac1dbb16a61eec212957e5095e62a8769c1e188af9b0198f253302c4afdb",
+    "license": "InsightFace model addon; no explicit LICENSE in upstream repository; distribution review required",
+    "adapter": "insightface-80-rgb-prob-v1",
+    "threshold": 0.8
   }
 }

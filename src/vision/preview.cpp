@@ -223,7 +223,10 @@ void RunPreview(HANDLE pipe, const Json &config)
                                     },
                                     [&] {
                                         pipeline = std::make_unique<Pipeline>(
-                                            Wide(config.at("modelDirectory").get<std::string>()), threads);
+                                            Wide(config.at("modelDirectory").get<std::string>()), threads,
+                                            config.value("liveness", std::string("none")),
+                                            config.value("antispoofThreshold", DefaultAntiSpoofThreshold),
+                                            config.value("livenessThreshold", DefaultLivenessProbability));
                                     },
                                     [&](const cv::Mat &frame, const std::string &liveness, bool identity) {
                                         return pipeline->Analyze(frame, liveness, identity, true);

@@ -4,6 +4,11 @@ $projectRoot=Split-Path -Parent $PSScriptRoot
 $bin=Join-Path $projectRoot 'out/build/bin/Release'
 $dist=Join-Path $projectRoot 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
+$webSource=Join-Path $projectRoot 'web/dist'
+$webTarget=Join-Path $bin 'web'
+if(-not(Test-Path -LiteralPath (Join-Path $webSource 'index.html'))){throw 'Frontend build missing: run npm run build in web before packaging'}
+if(Test-Path -LiteralPath $webTarget){Remove-Item -LiteralPath $webTarget -Recurse -Force}
+Copy-Item -LiteralPath $webSource -Destination $webTarget -Recurse
 & (Join-Path $PSScriptRoot 'prepare-bundled-models.ps1') -AcceptModelTerms:$AcceptModelTerms
 & (Join-Path $bin 'FaceLoginDeploy.exe') verify-bundled-models (Join-Path $projectRoot '.deps/bundled-models')
 if($LASTEXITCODE -ne 0){throw 'Bundled model verification failed'}
@@ -28,11 +33,14 @@ $noticeSources=@{
     'webview-LICENSE.txt'='.deps/packages/webview/LICENSE.txt';
     'webview-NOTICE.txt'='.deps/packages/webview/NOTICE.txt'
     'vue-LICENSE.txt'='web/node_modules/vue/LICENSE'
-    'InsightFace-MODEL-TERMS.txt'='models/MODEL_TERMS.txt'
+    'InsightFace-MODEL-TERMS.txt'='models/MODEL_TERMS.txt';
+    'InsightFace-LIVENESS-NOTICE.txt'='models/INSIGHTFACE-LIVENESS-NOTICE.txt'
 }
 foreach($name in $noticeSources.Keys){$source=Join-Path $projectRoot $noticeSources[$name];if(-not(Test-Path -LiteralPath $source)){throw "Missing notice: $source"};Copy-Item -LiteralPath $source -Destination (Join-Path $notices $name)}
-Get-ChildItem (Join-Path $projectRoot 'out/build/_deps/opencv-src/3rdparty') -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)' } | ForEach-Object {
-    $relative=[IO.Path]::GetRelativePath((Join-Path $projectRoot 'out/build/_deps/opencv-src/3rdparty'),$_.FullName)
+$thirdPartyRoot=[IO.Path]::GetFullPath((Join-Path $projectRoot 'out/build/_deps/opencv-src/3rdparty'))
+$thirdPartyPrefix=$thirdPartyRoot.TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
+Get-ChildItem $thirdPartyRoot -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)' } | ForEach-Object {
+    $relative=$_.FullName.Substring($thirdPartyPrefix.Length)
     $destination=Join-Path $notices ('opencv-thirdparty/'+$relative)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
     Copy-Item -LiteralPath $_.FullName -Destination $destination

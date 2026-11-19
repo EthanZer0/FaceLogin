@@ -1,20 +1,28 @@
 #include "fl/storage.hpp"
+#include "fl/model.hpp"
 #include <wincrypt.h>
 #include <chrono>
+#include <array>
 #include <cwctype>
 namespace fl
 {
 namespace
 {
+struct InvalidCiphertext : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+};
 std::vector<BYTE> Crypt(std::span<const BYTE> b, bool protect)
 {
     if (b.empty())
-        throw std::runtime_error("store.emptyCipher");
+        throw InvalidCiphertext("store.emptyCipher");
     DATA_BLOB input{static_cast<DWORD>(b.size()), const_cast<BYTE *>(b.data())}, output{};
     BOOL ok = protect ? CryptProtectData(&input, L"FaceLogin3", nullptr, nullptr, nullptr,
                                          CRYPTPROTECT_LOCAL_MACHINE | CRYPTPROTECT_UI_FORBIDDEN, &output)
                       : CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr,
                                            CRYPTPROTECT_UI_FORBIDDEN, &output);
+    if (!ok && !protect && GetLastError() == ERROR_INVALID_DATA)
+        throw InvalidCiphertext("store.crypto");
     Check(ok, "store.crypto");
     std::vector<BYTE> r(output.pbData, output.pbData + output.cbData);
     SecureZeroMemory(output.pbData, output.cbData);
@@ -214,31 +222,63 @@ Secret Store::Password(const std::string &sid)
         throw std::runtime_error("store.emptyState");
     return result;
 }
-std::vector<FaceTemplate> Store::Faces()
+bool FaceRows::CanMatch(const std::string &compatibility, const std::string &owner) const
+{
+    // Removing a damaged competing candidate can change the cross-account margin.
+    return std::none_of(damaged.begin(), damaged.end(), [&](const FaceTemplate &row) {
+        return (row.compatibility.empty() || row.compatibility == compatibility) &&
+               (owner.empty() || row.sid != owner);
+    });
+}
+
+FaceRows Store::ReadFaceRows()
 {
     Query q(db_, "SELECT id,sid,label,compat,embedding,created FROM faces");
-    std::vector<FaceTemplate> result;
+    FaceRows result;
     while (q.row())
     {
-        FaceTemplate f;
-        f.id = sqlite3_column_int64(q.s, 0);
-        f.sid = q.text(1);
-        f.label = q.text(2);
-        f.compatibility = q.text(3);
-        auto b = UnprotectBytes(q.blob(4));
-        if (b.size() != 512 * sizeof(float))
+        FaceTemplate face;
+        face.id = sqlite3_column_int64(q.s, 0);
+        face.sid = q.text(1);
+        face.label = q.text(2);
+        face.compatibility = q.text(3);
+        face.createdAt = sqlite3_column_int64(q.s, 5);
+        std::vector<BYTE> bytes;
+        try
         {
-            Wipe(b);
-            throw std::runtime_error("store.embedding");
+            bytes = UnprotectBytes(q.blob(4));
         }
-        f.createdAt = sqlite3_column_int64(q.s, 5);
-        f.embedding.resize(512);
-        memcpy(f.embedding.data(), b.data(), b.size());
-        Wipe(b);
-        f.embedding = Normalize(f.embedding);
-        result.push_back(std::move(f));
+        catch (const InvalidCiphertext &)
+        {
+            result.damaged.push_back(std::move(face));
+            continue;
+        }
+        std::array<float, 512> values{};
+        const bool sized = bytes.size() == sizeof(values);
+        if (sized)
+            memcpy(values.data(), bytes.data(), bytes.size());
+        Wipe(bytes);
+        try
+        {
+            if (!sized)
+                throw std::runtime_error("store.embedding");
+            face.embedding = Normalize(values);
+        }
+        catch (const std::runtime_error &)
+        {
+            SecureZeroMemory(values.data(), sizeof(values));
+            result.damaged.push_back(std::move(face));
+            continue;
+        }
+        SecureZeroMemory(values.data(), sizeof(values));
+        result.usable.push_back(std::move(face));
     }
     return result;
+}
+
+std::vector<FaceTemplate> Store::Faces()
+{
+    return ReadFaceRows().usable;
 }
 void Store::DeleteFace(const std::string &sid, int64_t id)
 {
@@ -283,11 +323,23 @@ void Store::UpdatePassword(const Identity &i, const Secret &p, bool empty)
 }
 Json Store::Settings()
 {
+    Json defaults{{"language", "auto"},
+                  {"model", "buffalo_l"},
+                  {"liveness", "antispoof"},
+                  {"antispoofThreshold", DefaultAntiSpoofThreshold},
+                  {"livenessThreshold", DefaultLivenessProbability},
+                  {"camera", ""},
+                  {"rotation", 0},
+                  {"coldBootAuto", true},
+                  {"resident", false}};
     Query q(db_, "SELECT json FROM settings WHERE id=1");
-    if (q.row())
-        return Json::parse(q.text(0));
-    return {{"language", "auto"}, {"model", "buffalo_l"}, {"liveness", "none"},
-            {"camera", ""},       {"rotation", 0},        {"coldBootAuto", true}};
+    if (!q.row())
+        return defaults;
+    auto value = Json::parse(q.text(0));
+    for (auto &[key, fallback] : defaults.items())
+        if (!value.contains(key))
+            value[key] = fallback;
+    return value;
 }
 void Store::Settings(const Json &j)
 {
@@ -302,8 +354,22 @@ void Store::Settings(const Json &j)
     auto language = j.value("language", "auto");
     if (language != "auto" && language != "zh-CN" && language != "en-US" && language != "ko-KR")
         throw std::runtime_error("settings.language");
+    float antispoofThreshold = j.value("antispoofThreshold", DefaultAntiSpoofThreshold);
+    if (!std::isfinite(antispoofThreshold) || antispoofThreshold < MinimumAntiSpoofThreshold ||
+        antispoofThreshold > 10.0f)
+        throw std::runtime_error("settings.antispoofThreshold");
+    float livenessThreshold = j.value("livenessThreshold", DefaultLivenessProbability);
+    if (!std::isfinite(livenessThreshold) || livenessThreshold < MinimumLivenessProbability ||
+        livenessThreshold > .99f)
+        throw std::runtime_error("settings.livenessThreshold");
+    if (j.contains("resident") && !j["resident"].is_boolean())
+        throw std::runtime_error("settings.resident");
+    Json stored = j;
+    stored["antispoofThreshold"] = antispoofThreshold;
+    stored["livenessThreshold"] = livenessThreshold;
+    stored["resident"] = j.value("resident", false);
     Query q(db_, "INSERT INTO settings VALUES(1,?) ON CONFLICT(id)DO UPDATE SET json=excluded.json");
-    q.text(1, j.dump());
+    q.text(1, stored.dump());
     q.row();
 }
 } // namespace fl

@@ -1,15 +1,20 @@
 #include "fl/broker.hpp"
+#include "fl/auth_budget.hpp"
 #include <sddl.h>
 #include <userenv.h>
 #include <bcrypt.h>
 namespace fl
 {
-Worker::Worker(const Json &config, bool captureOnly)
+Worker::Worker(const Json &config, bool captureOnly, ULONGLONG deadline, std::atomic_bool *stop)
 {
     captureOnly_ = captureOnly;
+    resident_ = !captureOnly && config.value("resident", false);
     Json startupBody = config;
-    if (!captureOnly && (!config.value("probe", false) || config.value("validateCapture", false)))
-        capture_ = std::make_unique<Worker>(config, true);
+    if (!captureOnly && !resident_ &&
+        (!config.value("probe", false) || config.value("validateCapture", false)))
+        capture_ = std::make_unique<Worker>(config, true, deadline, stop);
+    if (deadline)
+        auth::TimeLeft(deadline);
     // Only explicitly listed IPC/pixel handles are inherited; never database/token handles.
     static std::atomic_uint64_t sequence{0};
     auto nonce = std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++sequence);
@@ -57,8 +62,25 @@ Worker::Worker(const Json &config, bool captureOnly)
     Handle capturePipe, captureFrame;
     if (captureOnly)
     {
-        frame_.reset(
-            CreateFileMappingW(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, 1920 * 1080 * 3, nullptr));
+        PSECURITY_DESCRIPTOR mappingSd = nullptr;
+        std::wstring mappingAcl = L"D:P(A;;GA;;;SY)(A;;GR;;;BU)(A;;GR;;;WD)";
+        auto frameAclSid = config.value("frameAclSid", std::string{});
+        if (!frameAclSid.empty())
+            mappingAcl += L"(A;;GR;;;" + Wide(frameAclSid) + L")";
+        Check(ConvertStringSecurityDescriptorToSecurityDescriptorW(mappingAcl.c_str(), SDDL_REVISION_1,
+                                                                   &mappingSd, nullptr),
+              "capture.mappingAcl");
+        struct MappingDaclGuard
+        {
+            PSECURITY_DESCRIPTOR sd;
+            ~MappingDaclGuard()
+            {
+                LocalFree(sd);
+            }
+        } mappingGuard{mappingSd};
+        SECURITY_ATTRIBUTES mappingSecurity{sizeof(mappingSecurity), mappingSd, TRUE};
+        frame_.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, &mappingSecurity, PAGE_READWRITE, 0,
+                                        1920 * 1080 * 3, nullptr));
         Check(static_cast<bool>(frame_), "capture.mapping");
         inherited.push_back(frame_.get());
         startupBody = {{"camera", config.value("camera", "")},
@@ -112,6 +134,7 @@ Worker::Worker(const Json &config, bool captureOnly)
         throw std::runtime_error("worker.randomSid");
     auto workerSidText = L"S-1-5-21-" + std::to_wstring(random[0]) + L"-" + std::to_wstring(random[1]) +
                          L"-" + std::to_wstring(random[2]) + L"-1001";
+    workerSid_ = workerSidText;
     PSID workerSid = nullptr;
     Check(ConvertStringSidToSidW(workerSidText.c_str(), &workerSid), "worker.sid");
     struct LocalGuard
@@ -145,8 +168,15 @@ Worker::Worker(const Json &config, bool captureOnly)
     SECURITY_ATTRIBUTES desktopSecurity{sizeof(desktopSecurity), desktopSd, FALSE};
     auto stationName = L"FaceLogin3.Worker." + nonce;
     // The process window station is global, including asynchronous preview launches.
-    static std::mutex desktopMutex;
-    std::lock_guard desktopLock(desktopMutex);
+    static std::timed_mutex desktopMutex;
+    std::unique_lock desktopLock(desktopMutex, std::defer_lock);
+    if (deadline)
+    {
+        if (!desktopLock.try_lock_for(std::chrono::milliseconds(auth::TimeLeft(deadline))))
+            throw std::runtime_error("vision.timeout");
+    }
+    else
+        desktopLock.lock();
     auto originalStation = GetProcessWindowStation();
     auto originalDesktop = GetThreadDesktop(GetCurrentThreadId());
     struct RestoreDesktop
@@ -190,12 +220,12 @@ Worker::Worker(const Json &config, bool captureOnly)
     Check(ResumeThread(thread.get()) != DWORD(-1), "worker.resume");
     Envelope startupConfig;
     SetBody(startupConfig, startupBody);
-    WriteEnvelope(pipe_.get(), startupConfig, nullptr, 10000);
+    WriteEnvelope(pipe_.get(), startupConfig, stop, deadline ? auth::TimeLeft(deadline, 2000) : 10000);
 }
 Worker::~Worker()
 {
     // Let drivers release the camera normally; the Job remains a bounded crash/hang fallback.
-    if (process_ && WaitForSingleObject(process_.get(), 0) == WAIT_TIMEOUT)
+    if (!unusable_ && process_ && WaitForSingleObject(process_.get(), 0) == WAIT_TIMEOUT)
     {
         try
         {
@@ -210,13 +240,101 @@ Worker::~Worker()
     }
     job_.reset();
     if (process_)
-        WaitForSingleObject(process_.get(), 3000);
+        WaitForSingleObject(process_.get(), unusable_ ? 200 : 3000);
 }
-Json Worker::Next(std::atomic_bool &stop)
+void Worker::Invalidate() noexcept
+{
+    unusable_ = true;
+    pipe_.reset();
+    job_.reset();
+}
+void Worker::WaitReady(DWORD timeout, std::atomic_bool *stop)
+{
+    if (!resident_)
+        return;
+    auto response = ReadEnvelope(pipe_.get(), stop, timeout);
+    auto body = Json::from_cbor(response.payload);
+    if (body.contains("error"))
+        throw std::runtime_error(body.at("error").get<std::string>());
+    if (!body.value("residentReady", false))
+        throw std::runtime_error("worker.residentProtocol");
+}
+void Worker::StartSession(Worker &capture, uint64_t generation, int rotation, DWORD timeout,
+                          std::atomic_bool *stop)
+{
+    if (!resident_ || unusable_ || residentSession_ || !generation || !capture.captureOnly_)
+        throw std::runtime_error("worker.sessionState");
+    HANDLE targetPipe = nullptr, targetFrame = nullptr;
+    Check(DuplicateHandle(GetCurrentProcess(), capture.pipe_.get(), process_.get(), &targetPipe, 0, FALSE,
+                          DUPLICATE_SAME_ACCESS),
+          "worker.sessionPipe");
+    if (!DuplicateHandle(GetCurrentProcess(), capture.frame_.get(), process_.get(), &targetFrame,
+                         FILE_MAP_READ, FALSE, 0))
+    {
+        // The target process will be torn down by the caller on this failure.
+        TerminateProcess(process_.get(), 1);
+        throw std::runtime_error("worker.sessionFrame");
+    }
+    Envelope begin;
+    SetBody(begin, {{"beginSession", true}, {"residentSession", generation}, {"rotation", rotation},
+                    {"capturePipe", reinterpret_cast<uintptr_t>(targetPipe)},
+                    {"captureFrame", reinterpret_cast<uintptr_t>(targetFrame)}});
+    WriteEnvelope(pipe_.get(), begin, stop, timeout);
+    residentSession_ = generation;
+}
+void Worker::EndSession(ULONGLONG deadline)
+{
+    if (unusable_)
+        return;
+    if (!deadline)
+        deadline = GetTickCount64() + 3000;
+    try
+    {
+        if (!resident_)
+        {
+            Continue(true, 0, auth::TimeLeft(deadline, 200));
+            return;
+        }
+        if (!residentSession_)
+            return;
+        Envelope end;
+        const auto generation = residentSession_.load();
+        SetBody(end, {{"endSession", true}, {"residentSession", generation}});
+        WriteEnvelope(pipe_.get(), end, nullptr, auth::TimeLeft(deadline, 500));
+        for (;;)
+        {
+            const auto response = ReadEnvelope(pipe_.get(), nullptr, auth::TimeLeft(deadline));
+            const auto body = Json::from_cbor(response.payload);
+            if (body.value("sessionEnded", false))
+            {
+                if (body.value("residentSession", uint64_t(0)) != generation)
+                    throw std::runtime_error("worker.sessionAck");
+                residentSession_ = 0;
+                return;
+            }
+            // An analysis may already be in flight when the session ends.
+            if (!body.is_object() || body.contains("error") || !body.contains("status"))
+                throw std::runtime_error("worker.sessionAck");
+        }
+    }
+    catch (...)
+    {
+        Invalidate();
+        throw;
+    }
+}
+bool Worker::Alive() const
+{
+    if (unusable_ || !process_)
+        return false;
+    DWORD code = STILL_ACTIVE;
+    return GetExitCodeProcess(process_.get(), &code) && code == STILL_ACTIVE;
+}
+Json Worker::Next(std::atomic_bool &stop, DWORD timeout)
 {
     try
     {
-        auto e = ReadEnvelope(pipe_.get(), &stop, 30000);
+        auto e = ReadEnvelope(pipe_.get(), &stop, timeout);
         auto body = Json::from_cbor(e.payload);
         if (body.contains("error"))
             throw std::runtime_error(body.at("error").get<std::string>());
@@ -229,10 +347,19 @@ Json Worker::Next(std::atomic_bool &stop)
         throw std::runtime_error(std::string(error.what()) + ";worker.exit=" + std::to_string(code));
     }
 }
-void Worker::Continue(bool stop, uint64_t captureEpoch)
+void Worker::Continue(bool stop, uint64_t captureEpoch, DWORD timeout, std::atomic_bool *cancel)
 {
     Envelope e;
     SetBody(e, {{"stop", stop}, {"captureEpoch", captureEpoch}});
-    WriteEnvelope(pipe_.get(), e, nullptr, 2000);
+    try
+    {
+        WriteEnvelope(pipe_.get(), e, cancel, timeout);
+    }
+    catch (const std::exception &error)
+    {
+        DWORD code = STILL_ACTIVE;
+        GetExitCodeProcess(process_.get(), &code);
+        throw std::runtime_error(std::string(error.what()) + ";worker.exit=" + std::to_string(code));
+    }
 }
 } // namespace fl

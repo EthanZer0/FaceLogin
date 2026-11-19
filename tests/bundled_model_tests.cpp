@@ -27,7 +27,7 @@ class BundledModels : public testing::Test
         auto directory = root / "bundled" / id;
         std::filesystem::create_directories(directory);
         Json files = Json::object();
-        for (auto role : {"detector", "recognizer", "landmark"})
+        for (auto role : {"detector", "recognizer", "landmark", "liveness"})
         {
             auto name = std::string(role) + ".onnx";
             {
@@ -45,7 +45,9 @@ class BundledModels : public testing::Test
                       {"alignment", "arcface-five-point-v1"},
                       {"threshold", .5},
                       {"margin", .08},
-                      {"files", files}};
+                      {"files", files},
+                      {"liveness",
+                       {{"adapter", "insightface-80-rgb-prob-v1"}, {"threshold", .8}}}};
         std::ofstream(directory / "manifest.json") << manifest.dump();
     }
 };

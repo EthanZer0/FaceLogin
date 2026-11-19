@@ -186,6 +186,7 @@ TEST(ProviderCom, LoadsWithoutRegistrationAndRejectsUnsupportedScenarios)
     BOOL autologon = TRUE;
     EXPECT_EQ(provider->GetCredentialCount(&count, &selected, &autologon), S_OK);
     EXPECT_EQ(count, 1);
+    EXPECT_EQ(selected, 0u);
     EXPECT_FALSE(autologon);
     ICredentialProviderCredential *credential = nullptr;
     ASSERT_EQ(provider->GetCredentialAt(0, &credential), S_OK);
@@ -206,9 +207,9 @@ TEST(ProviderCom, LoadsWithoutRegistrationAndRejectsUnsupportedScenarios)
 TEST(ConsoleLayout, DefaultSizeAndFixedWindowStyle)
 {
     auto r = fl::console::WindowBounds({0, 0, 1920, 1040}, 96, {16, 40});
-    EXPECT_EQ(r.right - r.left, 896);
+    EXPECT_EQ(r.right - r.left, 816);
     EXPECT_EQ(r.bottom - r.top, 840);
-    EXPECT_EQ(r.left, (1920 - 896) / 2);
+    EXPECT_EQ(r.left, (1920 - 816) / 2);
     EXPECT_EQ(fl::console::WindowStyle & (WS_THICKFRAME | WS_MAXIMIZEBOX), 0u);
     EXPECT_NE(fl::console::WindowStyle & WS_MINIMIZEBOX, 0u);
 }
@@ -234,7 +235,7 @@ TEST(ConsoleLayout, MonitorMoveAndDegenerateWorkArea)
     auto r = fl::console::WindowBounds({-2560, -100, 0, 1340}, 144, {24, 60}, POINT{-2000, 100});
     EXPECT_EQ(r.left, -2000);
     EXPECT_EQ(r.top, 62); // Bottom edge is constrained to 1340 - 18 DIP-scaled margin.
-    EXPECT_EQ(r.right - r.left, 1344);
+    EXPECT_EQ(r.right - r.left, 1224);
     auto tiny = fl::console::WindowBounds({10, 20, 11, 21}, 0, {0, 0});
     EXPECT_EQ(tiny.left, 10);
     EXPECT_EQ(tiny.right, 11);
@@ -267,13 +268,35 @@ TEST(ProviderPresentation, MapsRecognitionGuidanceAndTerminalColors)
 {
     using namespace fl::provider;
     EXPECT_EQ(StatusTone(DisplayState::Recognizing, "model.loading"), Tone::Progress);
-    for (const char *key : {"vision.noFace", "vision.noMatch", "vision.tooSmall", "vision.lighting",
-                            "vision.blurry", "vision.multipleFaces", "liveness.waiting"})
+    for (const char *key : {"vision.noFace", "vision.noMatch", "vision.tooSmall", "vision.blurry",
+                            "vision.multipleFaces", "liveness.waiting", "liveness.blinkPrompt",
+                            "liveness.antispoofPrompt", "liveness.antispoofFailed"})
         EXPECT_EQ(StatusTone(DisplayState::Recognizing, key), Tone::Guidance);
     EXPECT_EQ(StatusTone(DisplayState::Failed, "vision.noMatch"), Tone::Error);
     EXPECT_EQ(StatusTone(DisplayState::Ready, "provider.ready"), Tone::Success);
     EXPECT_EQ(StatusTone(DisplayState::Waiting, "provider.waiting"), Tone::Neutral);
     EXPECT_EQ(Accent(Tone::Error), RGB(225, 93, 93));
+}
+TEST(ProviderPresentation, MapsInternalFailuresToUserFacingStatus)
+{
+    using namespace fl::provider;
+    EXPECT_EQ(StatusKey("ipc.timeout: 121;worker.exit=1"), "ipc.timeout");
+    EXPECT_EQ(StatusKey("ipc.transfer: 109;worker.exit=1"), "ipc.transfer");
+    EXPECT_EQ(StatusKey("ipc.result;worker.exit=1"), "ipc.result");
+    EXPECT_EQ(StatusKey("ipc.unmapped"), "provider.error");
+    EXPECT_EQ(StatusKey("vision.noFace"), "vision.noFace");
+    EXPECT_EQ(StatusKey("liveness.antispoofFailed"), "liveness.antispoofFailed");
+    EXPECT_EQ(StatusKey("service.unavailable"), "service.unavailable");
+    EXPECT_EQ(StatusKey("worker.launch: 5"), "provider.error");
+    EXPECT_EQ(StatusKey("unit.failed"), "provider.error");
+    EXPECT_EQ(StatusKey(""), "provider.waiting");
+}
+TEST(ProviderPresentation, CollapsesInitializationIntoOneShortStatus)
+{
+    using namespace fl::provider;
+    EXPECT_EQ(StatusKey("provider.preparing"), "provider.preparing");
+    EXPECT_EQ(StatusKey("model.loading"), "provider.preparing");
+    EXPECT_EQ(StatusKey("camera.warming"), "provider.preparing");
 }
 TEST(ProviderPresentation, HidesOutsideActiveTileAndAfterCredentialHandoff)
 {
@@ -458,6 +481,15 @@ class ProviderUiTest : public ::testing::Test
             CoUninitialize();
     }
 };
+TEST_F(ProviderUiTest, UnlockDefaultsToFaceWithoutAutomaticStart)
+{
+    DWORD count = 0, selected = 99;
+    BOOL automatic = TRUE;
+    ASSERT_EQ(provider->GetCredentialCount(&count, &selected, &automatic), S_OK);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(selected, 0u);
+    EXPECT_FALSE(automatic);
+}
 TEST_F(ProviderUiTest, MissingOverlayOwnerKeepsNativeFieldsAndManualActions)
 {
     ASSERT_EQ(credential->Advise(events), S_OK);
@@ -582,16 +614,15 @@ TEST_F(ProviderUiTest, FailedFieldCallbacksKeepNativeFallbackAndDeselectHidesFie
         EXPECT_EQ(state, CPFS_HIDDEN);
     }
 }
-TEST_F(ProviderUiTest, DeselectedConnectCannotStartAuthenticationOrReselectTile)
+TEST_F(ProviderUiTest, DeselectedCredentialIsNotConnectableAndHidesFields)
 {
     ASSERT_EQ(credential->Advise(events), S_OK);
     BOOL automatic = FALSE;
     credential->SetSelected(&automatic);
     credential->SetDeselected();
     IConnectableCredentialProviderCredential *connectable = nullptr;
-    ASSERT_EQ(credential->QueryInterface(IID_PPV_ARGS(&connectable)), S_OK);
-    EXPECT_EQ(connectable->Connect(nullptr), E_ABORT);
-    connectable->Release();
+    EXPECT_EQ(credential->QueryInterface(IID_PPV_ARGS(&connectable)), E_NOINTERFACE);
+    EXPECT_EQ(connectable, nullptr);
     CREDENTIAL_PROVIDER_FIELD_STATE state;
     CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE interactive;
     ASSERT_EQ(credential->GetFieldState(2, &state, &interactive), S_OK);

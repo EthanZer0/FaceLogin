@@ -11,9 +11,10 @@ void Publish(DWORD state, DWORD hint = 0)
 {
     status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
     status.dwCurrentState = state;
-    status.dwControlsAccepted = state == SERVICE_RUNNING ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN |
-                                                               SERVICE_ACCEPT_SESSIONCHANGE
-                                                         : 0;
+    status.dwControlsAccepted = state == SERVICE_RUNNING
+                                    ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN |
+                                          SERVICE_ACCEPT_SESSIONCHANGE | SERVICE_ACCEPT_POWEREVENT
+                                    : 0;
     status.dwWaitHint = hint;
     status.dwCheckPoint = state == SERVICE_START_PENDING || state == SERVICE_STOP_PENDING ? 1 : 0;
     if (serviceHandle)
@@ -26,6 +27,13 @@ DWORD WINAPI Control(DWORD control, DWORD event, LPVOID data, LPVOID)
         std::lock_guard lock(brokerMutex);
         if (activeBroker)
             activeBroker->SessionChanged(event, static_cast<WTSSESSION_NOTIFICATION *>(data)->dwSessionId);
+    }
+    if (control == SERVICE_CONTROL_POWEREVENT &&
+        (event == PBT_APMRESUMEAUTOMATIC || event == PBT_APMRESUMESUSPEND))
+    {
+        std::lock_guard lock(brokerMutex);
+        if (activeBroker)
+            activeBroker->PowerResume();
     }
     if (control == SERVICE_CONTROL_STOP || control == SERVICE_CONTROL_SHUTDOWN)
     {
@@ -55,6 +63,7 @@ void WINAPI Service(DWORD, LPWSTR *)
             std::lock_guard lock(brokerMutex);
             activeBroker = &broker;
         }
+        broker.InitializeLoginEntry();
         Publish(SERVICE_RUNNING);
         broker.Run();
         {

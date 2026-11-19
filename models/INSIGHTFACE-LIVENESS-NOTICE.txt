@@ -1,0 +1,17 @@
+InsightFace liveness addon
+==========================
+
+Model:    liveness.onnx
+Source:   https://github.com/deepinsight/insightface-model-addons/releases/download/addons/liveness.onnx
+SHA256:   87a9ac1dbb16a61eec212957e5095e62a8769c1e188af9b0198f253302c4afdb
+Size:     1,484,006 bytes
+Adapter:  insightface-80-rgb-prob-v1
+
+The upstream insightface-model-addons repository did not declare an explicit
+LICENSE file when this model was reviewed. Do not assume MIT, Apache-2.0, or
+commercial redistribution rights for these weights. Confirm the model-weight
+license and provenance with the rights holder before redistributing or using
+this artifact commercially.
+
+The FaceLogin source license does not cover these weights. This notice is a
+provenance record, not a grant of rights.

@@ -1,5 +1,20 @@
 export type ChoiceValue = string | number;
 export type Choice = { value: ChoiceValue; label: string; disabled?: boolean };
+export function sliderValue(
+  value: number,
+  min: number,
+  max: number,
+  step: number,
+): number {
+  if (!Number.isFinite(value)) return min;
+  const clamped = Math.min(max, Math.max(min, value));
+  const snapped = min + Math.round((clamped - min) / step) * step;
+  return Number(Math.min(max, Math.max(min, snapped)).toFixed(6));
+}
+export function sliderPercent(value: number, min: number, max: number): number {
+  if (max <= min) return 0;
+  return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
+}
 export function nextEnabled(
   options: Choice[],
   from: number,

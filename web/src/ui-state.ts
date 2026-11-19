@@ -1,3 +1,23 @@
+// Never offer a liveness mode that the active model pack cannot provide.
+// When health is unavailable, leave choices enabled so the service returns
+// the authoritative error rather than silently hiding recovery paths.
+export function livenessChoices(
+  available: string[] | undefined,
+  label: (key: string) => string,
+) {
+  const allowed = available ? new Set(available) : null;
+  return ["none", "blink", "antispoof"].map((value) => {
+    const disabled = value !== "none" && !!allowed && !allowed.has(value);
+    return {
+      value,
+      label: disabled
+        ? `${label("liveness." + value)} · ${label("liveness.unavailable")}`
+        : label("liveness." + value),
+      disabled,
+    };
+  });
+}
+
 // Preserve only fields edited locally; keep unrelated service updates authoritative.
 export function mergeSettingsDraft<T extends Record<string, unknown>>(
   saved: T,

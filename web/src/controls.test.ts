@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { nextEnabled, matchChoice, placePopup, placeHint } from "./controls";
+import {
+  nextEnabled,
+  matchChoice,
+  placePopup,
+  placeHint,
+  sliderPercent,
+  sliderValue,
+} from "./controls";
 const options = [
   { value: "a", label: "Alpha" },
   { value: "b", label: "Beta", disabled: true },
@@ -44,6 +51,19 @@ describe("popup geometry", () => {
       { width: 600, height: 360 },
     );
     expect(r).toEqual({ left: 8, top: 46, width: 584, maxHeight: 306 });
+  });
+});
+
+describe("threshold slider math", () => {
+  it("clamps, snaps to the step and formats the track position", () => {
+    expect(sliderValue(0.804, 0.05, 0.99, 0.01)).toBe(0.8);
+    expect(sliderValue(0, 0.05, 0.99, 0.01)).toBe(0.05);
+    expect(sliderValue(2, 0.05, 0.99, 0.01)).toBe(0.99);
+    expect(sliderValue(0.856, 0.05, 0.99, 0.01)).toBe(0.86);
+    expect(sliderValue(Number.NaN, 0.05, 0.99, 0.01)).toBe(0.05);
+    expect(sliderPercent(0.05, 0.05, 0.99)).toBe(0);
+    expect(sliderPercent(0.99, 0.05, 0.99)).toBe(100);
+    expect(sliderPercent(0.8, 0.05, 0.99)).toBeCloseTo(79.79, 1);
   });
 });
 
