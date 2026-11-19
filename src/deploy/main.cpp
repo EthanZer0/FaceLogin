@@ -9,6 +9,8 @@
 #include <iostream>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
+#include <wrl/client.h>
 namespace
 {
 const wchar_t LegacyProvider[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\Credential "
@@ -582,6 +584,183 @@ void RestoreSetup(SC_HANDLE manager, const std::filesystem::path &target)
         Start(manager, fl::ServiceName);
     fs::remove_all(backup);
 }
+
+void SetServiceImage(SC_HANDLE manager, const std::wstring &image, DWORD startType)
+{
+    ServiceHandle service(OpenServiceW(manager, fl::ServiceName, SERVICE_CHANGE_CONFIG));
+    fl::Check(ChangeServiceConfigW(service.value, SERVICE_NO_CHANGE, startType, SERVICE_NO_CHANGE, image.c_str(),
+                                   nullptr, nullptr, nullptr, nullptr, nullptr, nullptr), "deploy.configure");
+}
+
+void SetProviderImage(const std::filesystem::path &image)
+{
+    const auto key = std::wstring(L"SOFTWARE\\Classes\\CLSID\\") + fl::ProviderGuidText + L"\\InprocServer32";
+    HKEY raw = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_SET_VALUE | KEY_WOW64_64KEY, &raw) != ERROR_SUCCESS)
+        throw std::runtime_error("deploy.provider");
+    const auto size = static_cast<DWORD>((image.native().size() + 1) * sizeof(wchar_t));
+    const auto result = RegSetValueExW(raw, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE *>(image.c_str()), size);
+    RegCloseKey(raw);
+    if (result != ERROR_SUCCESS)
+        throw std::runtime_error("deploy.provider");
+}
+
+constexpr wchar_t UninstallKey[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"
+                                   L"{CA82F593-3B1A-4F3E-B5E0-626A30300002}_is1";
+
+void RefreshInstalledLocation(const std::filesystem::path &target)
+{
+    HKEY raw = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, UninstallKey, 0, KEY_SET_VALUE | KEY_WOW64_64KEY, &raw) != ERROR_SUCCESS)
+        return;
+    const auto size = static_cast<DWORD>((target.native().size() + 1) * sizeof(wchar_t));
+    auto result = RegSetValueExW(raw, L"InstallLocation", 0, REG_SZ,
+                                 reinterpret_cast<const BYTE *>(target.c_str()), size);
+    // The old Inno uninstall log contains absolute paths. A subsequent Setup
+    // run creates a new uninstall record for the relocated installation.
+    for (const wchar_t *value : {L"UninstallString", L"QuietUninstallString", L"ModifyPath"})
+    {
+        const auto deleted = RegDeleteValueW(raw, value);
+        if (deleted != ERROR_SUCCESS && deleted != ERROR_FILE_NOT_FOUND)
+            result = deleted;
+    }
+    RegCloseKey(raw);
+    if (result != ERROR_SUCCESS)
+        throw std::runtime_error("deploy.installRecord");
+}
+
+void RefreshShortcuts(const std::filesystem::path &previous, const std::filesystem::path &target)
+{
+    PWSTR commonPrograms = nullptr;
+    fl::Check(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_CommonPrograms, 0, nullptr, &commonPrograms)), "deploy.shortcuts");
+    auto folder = std::filesystem::path(commonPrograms);
+    CoTaskMemFree(commonPrograms);
+    wchar_t group[1024]{};
+    DWORD bytes = sizeof(group);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, UninstallKey, L"Inno Setup: Icon Group",
+                     RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, group, &bytes) != ERROR_SUCCESS)
+        wcscpy_s(group, L"FaceLogin 3");
+    if (std::wcslen(group) == 0)
+        return;
+    const std::filesystem::path groupPath(group);
+    if (groupPath.has_root_path())
+        throw std::runtime_error("deploy.shortcuts");
+    folder /= groupPath;
+    if (!std::filesystem::exists(folder))
+        return;
+    fl::installation::CheckDirectory(folder);
+    const auto initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    fl::Check(SUCCEEDED(initialized), "deploy.shortcuts");
+    struct Apartment { ~Apartment() { CoUninitialize(); } } apartment;
+    for (const auto &[name, binary] :
+         {std::pair{L"FaceLogin 3.lnk", L"FaceLoginConsole.exe"},
+          std::pair{L"Recover Windows sign-in.lnk", L"FaceLoginDeploy.exe"}})
+    {
+        const auto file = folder / name;
+        const auto attributes = GetFileAttributesW(file.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES)
+            continue;
+        if (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))
+            throw std::runtime_error("deploy.shortcuts");
+        Microsoft::WRL::ComPtr<IShellLinkW> shortcut;
+        fl::Check(SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
+                                            IID_PPV_ARGS(&shortcut))), "deploy.shortcuts");
+        Microsoft::WRL::ComPtr<IPersistFile> persisted;
+        fl::Check(SUCCEEDED(shortcut.As(&persisted)) && SUCCEEDED(persisted->Load(file.c_str(), STGM_READ)),
+                  "deploy.shortcuts");
+        wchar_t old[32768]{};
+        fl::Check(SUCCEEDED(shortcut->GetPath(old, static_cast<int>(std::size(old)), nullptr, SLGP_RAWPATH)),
+                  "deploy.shortcuts");
+        if (!SamePath(old, previous / binary))
+            continue;
+        fl::Check(SUCCEEDED(shortcut->SetPath((target / binary).c_str())) &&
+                      SUCCEEDED(shortcut->SetWorkingDirectory(target.c_str())) &&
+                      SUCCEEDED(persisted->Save(file.c_str(), TRUE)), "deploy.shortcuts");
+    }
+}
+int RepairPath(SC_HANDLE manager, const std::filesystem::path &candidate)
+{
+    const auto target = fl::installation::CheckDirectory(candidate);
+    const auto previous = fl::installation::ReadInstallDir();
+    const auto service = InstalledService(manager);
+    const bool enabled = fl::installation::ProviderEnabled();
+    const auto provider = fl::installation::ProviderRegistration();
+    if (!fl::installation::CanRepairMove(previous, target, !fl::installation::RecordedLocationMissing(previous),
+                                         service.command, enabled, provider) ||
+        !fl::installation::MatchesRecordedPayload(target))
+        throw std::runtime_error("deploy.installConflict");
+    fl::installation::CheckDataPaths(target);
+    auto id = fl::installation::ReadInstallValue(L"InstallId");
+    const auto privateDir = target / L"data" / L"private";
+    std::ifstream marker(privateDir / L"installation-id", std::ios::binary);
+    std::string actual;
+    std::getline(marker, actual);
+    if (id.empty() || actual != fl::Utf8(id))
+        throw std::runtime_error("deploy.installConflict");
+    if (!std::filesystem::is_regular_file(privateDir / L"accounts.sqlite") ||
+        std::filesystem::exists(UpgradeDirectory(target)))
+        throw std::runtime_error("deploy.installConflict");
+
+    Stop(manager, fl::ServiceName);
+    bool providerUpdated = false;
+    try
+    {
+        const auto temporaryType = service.startType == SERVICE_DISABLED ? SERVICE_DEMAND_START : service.startType;
+        SetServiceImage(manager, BrokerCommand(target), temporaryType);
+        Start(manager, fl::ServiceName);
+        WaitForHealth(true);
+        if (enabled)
+        {
+            SetProviderImage(target / L"FaceLoginCredentialProvider.dll");
+            providerUpdated = true;
+        }
+        if (service.startType == SERVICE_DISABLED || (!service.running && !enabled && temporaryType == SERVICE_DEMAND_START))
+        {
+            Stop(manager, fl::ServiceName);
+            SetServiceImage(manager, BrokerCommand(target), service.startType);
+        }
+        fl::installation::SetInstallDir(target);
+    }
+    catch (...)
+    {
+        auto failure = std::current_exception();
+        try
+        {
+            Stop(manager, fl::ServiceName);
+            SetServiceImage(manager, service.command, service.startType);
+            if (providerUpdated)
+                SetProviderImage(provider);
+        }
+        catch (...)
+        {
+            throw std::runtime_error("deployment.rollbackFailed");
+        }
+        std::rethrow_exception(failure);
+    }
+    try
+    {
+        RefreshInstalledLocation(target);
+        for (const auto &name : OldUninstallers(target))
+        {
+            const auto executable = target / fl::Wide(name);
+            for (const auto *extension : {L".exe", L".dat", L".msg"})
+            {
+                auto file = executable;
+                file.replace_extension(extension);
+                if (std::filesystem::exists(file))
+                    std::filesystem::rename(file, file.wstring() + L".before-path-repair");
+            }
+        }
+        RefreshShortcuts(previous, target);
+    }
+    catch (const std::exception &error)
+    {
+        std::cerr << error.what() << '\n';
+        return fl::deployment::RepairShortcuts;
+    }
+    return 0;
+}
+
 struct DeploymentLock
 {
     fl::Handle mutex;
@@ -714,10 +893,30 @@ int wmain(int argc, wchar_t **argv)
         }
         if (command == L"inspect-install")
         {
-            if (argc != 5)
+            if (argc != 5 && argc != 6)
                 return 2;
             Admin();
-            CheckInstallTargets(argv[2], argv[3]);
+            const auto diagnostic = [&](std::string_view code, const std::filesystem::path &path) {
+                if (argc == 6)
+                {
+                    std::ofstream report(argv[5], std::ios::binary);
+                    report << "\xEF\xBB\xBF" << code << "\r\n" << fl::Utf8(path.wstring()) << "\r\n";
+                }
+            };
+            try
+            {
+                CheckInstallTargets(argv[2], argv[3]);
+            }
+            catch (const fl::installation::PathError &error)
+            {
+                diagnostic(fl::installation::IssueName(error.issue), error.path);
+                throw;
+            }
+            catch (const std::exception &)
+            {
+                diagnostic("conflict", argv[2]);
+                throw;
+            }
             const auto check = fl::setup::CheckModel(argv[2], argv[3]);
             std::ofstream report(argv[4], std::ios::binary);
             report << check.id;
@@ -739,6 +938,12 @@ int wmain(int argc, wchar_t **argv)
         DeploymentLock operation;
         ServiceHandle manager(
             OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE));
+        if (command == L"repair-path")
+        {
+            if (argc != 3)
+                return 2;
+            return RepairPath(manager.value, argv[2]);
+        }
         if (command == L"prepare-install")
         {
             if (argc != 6)

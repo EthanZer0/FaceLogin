@@ -122,6 +122,36 @@ korean.RestartRequired=Windows가 FaceLogin 로그인 구성 요소를 사용 �
 english.RollbackFailed=Setup could not restore the previous installation. Use Windows password or PIN to sign in. The recovery files have been preserved.
 chinese.RollbackFailed=安装器未能恢复上一次安装。请使用 Windows 密码或 PIN 登录，恢复文件已保留。
 korean.RollbackFailed=설치 프로그램이 이전 설치를 복원하지 못했습니다. Windows 암호 또는 PIN을 사용해 로그인하세요. 복구 파일은 보존되었습니다.
+english.PathWritable=%1 permits non-administrators to change, move or delete an installation path component.
+english.PathOwner=%1 is owned by an account outside the protected installation boundary.
+english.PathParent=The parent folder %1 does not exist. Choose an existing protected parent folder.
+english.PathRedirect=%1 is a symbolic link or another kind of folder redirect.
+english.PathVolume=%1 is not a local fixed NTFS volume.
+english.PathAccess=Setup could not validate the permissions of %1.
+english.PathChoice=Use the verified folder %1 instead?
+english.LocateMoved=Locate the existing installation after a move or rename
+english.ConfirmRepair=Repair the registered FaceLogin location to %1 before continuing?
+english.RepairFailed=Setup could not verify or repair the relocated installation. Restore the original folder name or use a verified matching installation.
+chinese.PathWritable=%1 的权限允许普通用户修改、移动或删除安装路径中的目录。
+chinese.PathOwner=%1 的所有者不在受保护的安装权限范围内。
+chinese.PathParent=上级目录 %1 不存在。请选择已有的受保护上级目录。
+chinese.PathRedirect=%1 是符号链接或其他目录重定向。
+chinese.PathVolume=%1 不是本机 NTFS 固定磁盘。
+chinese.PathAccess=安装器无法验证 %1 的权限。
+chinese.PathChoice=是否改用已通过预检的目录 %1？
+chinese.LocateMoved=定位已改名或移动的原安装
+chinese.ConfirmRepair=是否将 FaceLogin 的注册路径修复为 %1，再继续安装？
+chinese.RepairFailed=安装器未能验证或修复已移动的安装。请恢复原目录名，或使用匹配的安装版本。
+korean.PathWritable=%1의 권한으로 일반 사용자가 설치 경로의 폴더를 수정하거나 이동 또는 삭제할 수 있습니다.
+korean.PathOwner=%1의 소유자가 보호된 설치 권한 범위에 속하지 않습니다.
+korean.PathParent=상위 폴더 %1이 없습니다. 보호된 기존 상위 폴더를 선택하세요.
+korean.PathRedirect=%1은 심볼릭 링크 또는 다른 유형의 폴더 리디렉션입니다.
+korean.PathVolume=%1은 로컬 고정 NTFS 볼륨이 아닙니다.
+korean.PathAccess=설치 프로그램이 %1의 권한을 확인하지 못했습니다.
+korean.PathChoice=검사된 폴더 %1을 사용하시겠습니까?
+korean.LocateMoved=이동하거나 이름이 변경된 기존 설치 찾기
+korean.ConfirmRepair=FaceLogin의 등록 경로를 %1로 복구하고 계속하시겠습니까?
+korean.RepairFailed=이동된 설치를 확인하거나 복구하지 못했습니다. 원래 폴더 이름을 복원하거나 일치하는 설치 버전을 사용하세요.
 [Files]
 ; Keep pre-install resources before the large solid-compressed model payload.
 Source: "{#SourceDir}\FaceLoginDeploy.exe"; DestName: "FaceLoginDeployPreinstall.exe"; Flags: dontcopy
@@ -194,7 +224,8 @@ var
   DownloadPage: TDownloadWizardPage;
   DownloadButton: TNewButton;
   MoveBox: TNewCheckBox;
-  NeedModel: Boolean;
+  NeedModel, PreviousMissing: Boolean;
+  DirectoryFailure: String;
   ArchiveAttempt: Integer;
 
 procedure DirectoryModeChanged(Sender: TObject);
@@ -278,7 +309,9 @@ begin
     MoveBox.Left := WizardForm.DirEdit.Left;
     MoveBox.Top := WizardForm.DirEdit.Top + WizardForm.DirEdit.Height + ScaleY(12);
     MoveBox.Width := WizardForm.DirEdit.Width;
-    MoveBox.Caption := CustomMessage('MoveInstall');
+    PreviousMissing := not DirExists(PreviousRoot);
+    if PreviousMissing then MoveBox.Caption := CustomMessage('LocateMoved')
+    else MoveBox.Caption := CustomMessage('MoveInstall');
     MoveBox.Checked := ExpandConstant('{param:MIGRATE|0}') = '1';
     MoveBox.OnClick := @DirectoryModeChanged;
     if MoveBox.Checked and (Requested <> '') then WizardForm.DirEdit.Text := Requested
@@ -305,18 +338,34 @@ begin
 end;
 
 function InspectModels: Boolean;
-var Code: Integer; Id: AnsiString; Report: String;
+var Code: Integer; Id: AnsiString; Report, Diagnostic, MessageKey: String; Issues: TArrayOfString;
 begin
   Result := False;
   NeedModel := False;
   SelectedModel := '';
   PreparedModel := '';
   InspectedPath := '';
-  Report := ExpandConstant('{tmp}\selected-model.txt');
+  DirectoryFailure := CustomMessage('TargetInvalid');
+  Report := ExpandConstant('{tmp}selected-model.txt');
+  Diagnostic := ExpandConstant('{tmp}directory-issue.txt');
+  DeleteFile(Diagnostic);
   DeleteFile(Report);
   if not TemporaryDeploy('inspect-install ' + AddQuotes(WizardDirValue) + ' "' + PreviousRoot + '" ' +
-                          AddQuotes(Report), Code) then exit;
-  if (Code <> 0) and (Code <> 20) then exit;
+                          AddQuotes(Report) + ' ' + AddQuotes(Diagnostic), Code) then exit;
+  if (Code <> 0) and (Code <> 20) then begin
+    if LoadStringsFromFile(Diagnostic, Issues) and (GetArrayLength(Issues) >= 2) then begin
+      MessageKey := '';
+      if Issues[0] = 'writable' then MessageKey := 'PathWritable'
+      else if Issues[0] = 'owner' then MessageKey := 'PathOwner'
+      else if Issues[0] = 'parent' then MessageKey := 'PathParent'
+      else if Issues[0] = 'redirect' then MessageKey := 'PathRedirect'
+      else if Issues[0] = 'volume' then MessageKey := 'PathVolume'
+      else if Issues[0] = 'access' then MessageKey := 'PathAccess';
+      if MessageKey <> '' then DirectoryFailure := FmtMessage(CustomMessage(MessageKey), [Issues[1]]);
+    end;
+    Log('FaceLogin path preflight stopped: ' + DirectoryFailure);
+    exit;
+  end;
   if not LoadStringFromFile(Report, Id) then exit;
   SelectedModel := String(Id);
   if (SelectedModel <> 'buffalo_l') and (SelectedModel <> 'antelopev2') then exit;
@@ -335,13 +384,74 @@ begin
   Result := True;
 end;
 
+
+function VerifiedSuggestion: String;
+var Candidate, Volume, Report: String; Code: Integer;
+begin
+  Result := '';
+  if PreviousRoot <> '' then exit;
+  Volume := Copy(WizardDirValue, 1, 2);
+  Candidate := ExpandConstant('{autopf}\FaceLogin3');
+  if (Length(Volume) = 2) and (Copy(Volume, 2, 1) = ':') then
+    Candidate := Volume + '\FaceLogin3';
+  Report := ExpandConstant('{tmp}\suggested-model.txt');
+  if (CompareText(Candidate, WizardDirValue) <> 0) and
+     TemporaryDeploy('inspect-install ' + AddQuotes(Candidate) + ' "" ' + AddQuotes(Report), Code) and
+     ((Code = 0) or (Code = 20)) then begin
+    Result := Candidate;
+    exit;
+  end;
+  Candidate := ExpandConstant('{autopf}\FaceLogin3');
+  if (CompareText(Candidate, WizardDirValue) <> 0) and
+     TemporaryDeploy('inspect-install ' + AddQuotes(Candidate) + ' "" ' + AddQuotes(Report), Code) and
+     ((Code = 0) or (Code = 20)) then
+    Result := Candidate;
+end;
+
+function RepairMovedSelection: Boolean;
+var Code: Integer;
+begin
+  Result := True;
+  if not PreviousMissing then exit;
+  Result := False;
+  if (MoveBox = nil) or not MoveBox.Checked or (CompareText(WizardDirValue, PreviousRoot) = 0) then begin
+    SuppressibleMsgBox(CustomMessage('RepairFailed'), mbError, MB_OK, IDOK);
+    exit;
+  end;
+  if SuppressibleMsgBox(FmtMessage(CustomMessage('ConfirmRepair'), [WizardDirValue]),
+                        mbConfirmation, MB_YESNO, IDNO) <> IDYES then exit;
+  if not TemporaryDeploy('repair-path ' + AddQuotes(WizardDirValue), Code) then Code := 1;
+  if (Code <> 0) and (Code <> 27) then begin
+    SuppressibleMsgBox(CustomMessage('RepairFailed'), mbError, MB_OK, IDOK);
+    exit;
+  end;
+  PreviousRoot := WizardDirValue;
+  PreviousMissing := False;
+  MoveBox.Caption := CustomMessage('MoveInstall');
+  MoveBox.Checked := False;
+  DirectoryModeChanged(nil);
+  Result := True;
+end;
+
 function NextButtonClick(PageID: Integer): Boolean;
+var Suggestion: String;
 begin
   Result := True;
   if PageID = wpSelectDir then begin
+    Result := RepairMovedSelection;
+    if not Result then exit;
     Result := InspectModels;
-    if not Result then
-      SuppressibleMsgBox(CustomMessage('TargetInvalid'), mbError, MB_OK, IDOK);
+    if not Result then begin
+      Suggestion := VerifiedSuggestion;
+      if Suggestion = '' then
+        SuppressibleMsgBox(DirectoryFailure, mbError, MB_OK, IDOK)
+      else if SuppressibleMsgBox(DirectoryFailure + #13#10#13#10 +
+                    FmtMessage(CustomMessage('PathChoice'), [Suggestion]), mbConfirmation, MB_YESNO, IDNO) = IDYES then begin
+        WizardForm.DirEdit.Text := Suggestion;
+        Result := InspectModels;
+        if not Result then SuppressibleMsgBox(DirectoryFailure, mbError, MB_OK, IDOK);
+      end;
+    end;
   end else if PageID = ModelPage.ID then begin
     Result := PrepareModelArchive(ModelPage.Values[0]);
     if not Result then
@@ -356,7 +466,7 @@ var Code: Integer;
 begin
   Result := '';
   if (InspectedPath <> WizardDirValue) and not InspectModels then begin
-    Result := CustomMessage('TargetInvalid');
+    Result := DirectoryFailure;
     exit;
   end;
   if NeedModel and (PreparedModel = '') then begin

@@ -8,6 +8,7 @@
 #include <WebView2.h>
 #include <wincred.h>
 #include <shellapi.h>
+#include <commctrl.h>
 #include <shobjidl.h>
 #include <wtsapi32.h>
 #include <thread>
@@ -438,9 +439,112 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     return DefWindowProcW(h, msg, w, l);
 }
 } // namespace
+
+bool CheckStartupLocation()
+{
+    namespace install = fl::installation;
+    const auto current = fl::ExeDir();
+    const auto previous = install::ReadInstallDir();
+    if (previous.empty())
+        return true;
+    const bool sameDirectory = install::SamePath(current, previous);
+    std::error_code error;
+    if (!sameDirectory && !std::filesystem::is_directory(current / L"data" / L"webview", error))
+        return true;
+
+    const auto broker = install::BrokerRegistration();
+    const auto enabled = install::ProviderEnabled();
+    const auto provider = install::ProviderRegistration();
+    if (sameDirectory && install::RegistrationMatches(current, broker, enabled, provider))
+        return true;
+
+    bool canRepair = false;
+    bool unsafeLocation = false;
+    if (install::CanRepairMove(previous, current, !install::RecordedLocationMissing(previous), broker, enabled, provider))
+    {
+        try
+        {
+            canRepair = install::MatchesRecordedPayload(current);
+        }
+        catch (const install::PathError &)
+        {
+            unsafeLocation = true;
+        }
+    }
+    const auto title = fl::Wide(fl::Locale("repair.pathTitle"));
+    const auto locations = fl::Wide(fl::Locale("repair.oldPath")) + L"\n" + previous.wstring() + L"\n\n" +
+                           fl::Wide(fl::Locale("repair.currentPath")) + L"\n" + current.wstring() + L"\n\n";
+    auto message = locations + fl::Wide(fl::Locale(canRepair ? "repair.pathPrompt" :
+                                                        unsafeLocation ? "repair.pathUnsafe" : "repair.useInstaller"));
+    if (!canRepair)
+    {
+        MessageBoxW(nullptr, message.c_str(), title.c_str(), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+        return sameDirectory;
+    }
+    const auto action = fl::Wide(fl::Locale("repair.pathAction"));
+    const auto cancel = fl::Wide(fl::Locale("action.cancel"));
+    const TASKDIALOG_BUTTON buttons[]{{101, action.c_str()}, {IDCANCEL, cancel.c_str()}};
+    TASKDIALOGCONFIG dialog{};
+    dialog.cbSize = sizeof(dialog);
+    dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.pszWindowTitle = title.c_str();
+    dialog.pszMainInstruction = title.c_str();
+    dialog.pszContent = message.c_str();
+    dialog.cButtons = static_cast<UINT>(std::size(buttons));
+    dialog.pButtons = buttons;
+    dialog.nDefaultButton = IDCANCEL;
+    int button = IDCANCEL;
+    if (FAILED(TaskDialogIndirect(&dialog, &button, nullptr, nullptr)) || button != 101)
+        return false;
+
+    // Revalidate before elevation. The helper independently checks the HKLM
+    // fingerprints, protected destination and original Windows registrations.
+    if (!install::MatchesRecordedPayload(current))
+        return false;
+    const auto helper = current / L"FaceLoginDeploy.exe";
+    const auto parameters = L"repair-path \"" + current.wstring() + L"\"";
+    SHELLEXECUTEINFOW launch{sizeof(launch)};
+    launch.fMask = SEE_MASK_NOCLOSEPROCESS;
+    launch.lpVerb = L"runas";
+    launch.lpFile = helper.c_str();
+    launch.lpParameters = parameters.c_str();
+    launch.lpDirectory = current.c_str();
+    launch.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&launch))
+    {
+        if (GetLastError() != ERROR_CANCELLED)
+            MessageBoxW(nullptr, fl::Wide(fl::Locale("repair.pathFailed")).c_str(), title.c_str(), MB_OK | MB_ICONERROR);
+        return false;
+    }
+    fl::Handle process(launch.hProcess);
+    DWORD exit = ~0u;
+    if (WaitForSingleObject(process.get(), 65000) == WAIT_OBJECT_0)
+        GetExitCodeProcess(process.get(), &exit);
+    if (exit == 0 || exit == fl::deployment::RepairShortcuts)
+    {
+        MessageBoxW(nullptr, fl::Wide(fl::Locale(exit == 0 ? "repair.pathDone" : "repair.pathShortcuts")).c_str(),
+                    title.c_str(), MB_OK | MB_ICONINFORMATION);
+        return true;
+    }
+    MessageBoxW(nullptr, fl::Wide(fl::Locale("repair.pathFailed")).c_str(), title.c_str(), MB_OK | MB_ICONERROR);
+    return false;
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
 {
     settingsOnly = commandLine && std::wstring_view(commandLine) == L"--settings";
+    try
+    {
+        if (!CheckStartupLocation())
+            return 1;
+    }
+    catch (const std::exception &)
+    {
+        MessageBoxW(nullptr, fl::Wide(fl::Locale("repair.useInstaller")).c_str(),
+                    fl::Wide(fl::Locale("repair.pathTitle")).c_str(), MB_OK | MB_ICONWARNING);
+        if (!fl::console::TrustedInstallation())
+            return 1;
+    }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     WNDCLASSW wc{};

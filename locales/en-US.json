@@ -327,5 +327,15 @@
   "diag.event.cancelled": "Recognition cancelled",
   "diag.event.windowsRejected": "Windows rejected sign-in",
   "diag.event.windowsAccepted": "Windows accepted sign-in",
-  "diag.event.retry": "Try again or sign in with Windows credentials."
+  "diag.event.retry": "Try again or sign in with Windows credentials.",
+  "repair.pathTitle": "Repair installation location",
+  "repair.oldPath": "Recorded installation folder",
+  "repair.currentPath": "Current program folder",
+  "repair.pathPrompt": "FaceLogin was moved. Repair updates the Windows service and sign-in component locations and keeps the current data.",
+  "repair.pathUnsafe": "The current folder does not meet the sign-in component permissions. Restore the original folder name or use Setup to move to a protected local folder.",
+  "repair.useInstaller": "The installation record or file verification failed. Restore the original folder name or check the location with the matching installer.",
+  "repair.pathAction": "Repair installation location",
+  "repair.pathDone": "The service and installation location were repaired. Run Setup again to rebuild the uninstall record.",
+  "repair.pathShortcuts": "The service and installation location were repaired. Run Setup again to refresh shortcuts and the uninstall record.",
+  "repair.pathFailed": "FaceLogin could not finish repairing the installation location. Restore the original folder name or check the location with Setup."
 }

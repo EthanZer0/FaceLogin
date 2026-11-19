@@ -327,5 +327,15 @@
   "diag.event.cancelled": "识别已取消",
   "diag.event.windowsRejected": "Windows 拒绝了登录",
   "diag.event.windowsAccepted": "Windows 已接受登录",
-  "diag.event.retry": "可重新尝试，或使用 Windows 凭据登录。"
+  "diag.event.retry": "可重新尝试，或使用 Windows 凭据登录。",
+  "repair.pathTitle": "修复安装路径",
+  "repair.oldPath": "登记的安装目录",
+  "repair.currentPath": "当前程序目录",
+  "repair.pathPrompt": "检测到安装目录已经移动。修复会更新 Windows 服务和登录组件的位置，并继续使用现有数据。",
+  "repair.pathUnsafe": "当前目录的权限不符合登录组件要求。请恢复原目录名，或使用安装包迁移到受保护的本机目录。",
+  "repair.useInstaller": "安装记录或文件校验未通过。请恢复原目录名，或使用匹配的安装包检查并修复。",
+  "repair.pathAction": "修复安装路径",
+  "repair.pathDone": "服务和安装路径已修复。覆盖运行安装包可重建卸载记录。",
+  "repair.pathShortcuts": "服务和安装路径已修复。请覆盖运行安装包刷新快捷方式和卸载记录。",
+  "repair.pathFailed": "安装路径修复未完成。请恢复原目录名，或使用安装包再次检查。"
 }

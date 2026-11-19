@@ -90,4 +90,34 @@ TEST(InstallationDirectory, RejectsUnqualifiedAndNetworkPaths)
     EXPECT_THROW(fl::installation::CheckDirectory(L"\\\\server\\share\\FaceLogin3", true), std::exception);
     EXPECT_THROW(fl::installation::CheckDirectory(L"C:\\", true), std::exception);
 }
+
+TEST(InstallationDirectory, ReportsTheFirstRejectedPath)
+{
+    try
+    {
+        fl::installation::CheckDirectory(L"relative\\FaceLogin3", true);
+        FAIL() << "Expected an invalid path";
+    }
+    catch (const fl::installation::PathError &error)
+    {
+        EXPECT_EQ(error.issue, fl::installation::PathIssue::Invalid);
+        EXPECT_EQ(error.path, std::filesystem::path(L"relative\\FaceLogin3"));
+    }
+}
+
+TEST(InstallationRepair, RequiresOldRegistrationsAndAnUnoccupiedOriginalLocation)
+{
+    namespace install = fl::installation;
+    const auto old = std::filesystem::path(L"D:\\FaceLogin Old");
+    const auto moved = std::filesystem::path(L"D:\\FaceLogin Moved");
+    const auto broker = install::BrokerCommand(old);
+    const auto provider = old / L"FaceLoginCredentialProvider.dll";
+    EXPECT_TRUE(install::CanRepairMove(old, moved, false, broker, true, provider));
+    EXPECT_TRUE(install::CanRepairMove(old, moved, false, broker, false, {}));
+    EXPECT_FALSE(install::CanRepairMove(old, moved, true, broker, true, provider));
+    EXPECT_FALSE(install::CanRepairMove(old, moved, false, install::BrokerCommand(moved), true, provider));
+    EXPECT_FALSE(install::CanRepairMove(old, moved, false, broker, true, {}));
+    EXPECT_FALSE(install::CanRepairMove(old, moved, false, broker, false, provider));
+    EXPECT_FALSE(install::CanRepairMove(old, L"d:\\facelogin old", false, broker, true, provider));
+}
 } // namespace

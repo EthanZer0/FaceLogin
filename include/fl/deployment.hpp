@@ -4,7 +4,7 @@
 namespace fl::deployment
 {
 inline constexpr DWORD ModelNotReady = 20, ServiceFailed = 21, InstallRequired = 22, HealthFailed = 23,
-                       Busy = 24, RollbackFailed = 25;
+                       Busy = 24, RollbackFailed = 25, RepairShortcuts = 27;
 struct Steps
 {
     std::function<void()> prepare, start, health, backup, enable, undoProvider, restoreLegacy;
