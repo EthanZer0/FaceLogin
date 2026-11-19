@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="492" height="942" viewBox="0 0 164 314">
+  <title>FaceLogin scanning emblem</title>
+  <defs>
+    <radialGradient id="background" cx="50%" cy="50%" r="64%">
+      <stop stop-color="#2a4e43"/>
+      <stop offset="1" stop-color="#142823"/>
+    </radialGradient>
+    <radialGradient id="tile" cx="50%" cy="50%" r="72%">
+      <stop stop-color="#2b5145"/>
+      <stop offset="1" stop-color="#19382f"/>
+    </radialGradient>
+    <path id="scan-corner" d="M-29 -15 V-21 A8 8 0 0 1 -21 -29 H-15"/>
+  </defs>
+  <rect width="164" height="314" fill="url(#background)"/>
+  <g transform="translate(82 157)">
+    <g fill="none" stroke="#95c5af" stroke-width=".65">
+      <ellipse rx="75" ry="97" opacity=".22"/>
+      <circle r="57" opacity=".35"/>
+      <path d="M0 -106v15 M0 91v15 M-81 0h12 M69 0h12" opacity=".49"/>
+    </g>
+    <rect x="-44" y="-44" width="88" height="88" rx="21" fill="url(#tile)" stroke="#507b6a" stroke-width=".8"/>
+    <g fill="none" stroke="#a5dec1" stroke-width="3.2" stroke-linecap="round">
+      <use href="#scan-corner"/>
+      <use href="#scan-corner" transform="rotate(90)"/>
+      <use href="#scan-corner" transform="rotate(180)"/>
+      <use href="#scan-corner" transform="rotate(270)"/>
+    </g>
+    <path fill="#e3f5eb" d="
+      M0 -20
+      C-6.6 -20 -12 -14.6 -12 -8
+      C-12 -2.9 -9 1.5 -4.7 3.4
+      V6.2
+      C-11.4 7.5 -17.5 11.8 -17.5 17.5
+      Q-17.5 20 -15 20
+      H15
+      Q17.5 20 17.5 17.5
+      C17.5 11.8 11.4 7.5 4.7 6.2
+      V3.4
+      C9 1.5 12 -2.9 12 -8
+      C12 -14.6 6.6 -20 0 -20
+      Z"/>
+  </g>
+</svg>
