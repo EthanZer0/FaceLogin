@@ -1009,10 +1009,7 @@ onBeforeUnmount(() => {
           :disabled="busy"
           @click="navigate(item)"
         >
-          {{ t("ui.nav." + item)
-          }}<span v-if="item === 'faces' && faces.length" class="tab-count">{{
-            faces.length
-          }}</span>
+          {{ t("ui.nav." + item) }}
         </button>
       </nav>
       <div class="top-status">
@@ -1435,12 +1432,7 @@ onBeforeUnmount(() => {
                     <div class="setting-label">
                       <label>{{ t("liveness.title") }}</label>
                       <span
-                        v-if="settings.liveness === 'none'"
-                        class="state-tag"
-                        >{{ t("ui.livenessOff") }}</span
-                      >
-                      <span
-                        v-else-if="livenessUnavailable"
+                        v-if="livenessUnavailable"
                         class="state-tag warning"
                         >{{ t("liveness.unavailable") }}</span
                       >
@@ -1547,7 +1539,7 @@ onBeforeUnmount(() => {
           <template v-else>
             <div class="page-toolbar">
               <div class="page-heading">
-                <h2 id="diagnostics-title">{{ t("ui.diagnosticsTitle") }}</h2>
+                <h2 id="diagnostics-title">{{ t("ui.nav.diagnostics") }}</h2>
               </div>
               <div class="toolbar-actions">
                 <UiButton
@@ -1733,10 +1725,6 @@ onBeforeUnmount(() => {
                     }}</UiButton
                   >
                 </section>
-                <details v-if="diagnostic" class="technical">
-                  <summary>{{ t("ui.technicalDetails") }}</summary>
-                  <pre>{{ JSON.stringify(diagnostic, null, 2) }}</pre>
-                </details>
               </div>
             </div>
           </template>
