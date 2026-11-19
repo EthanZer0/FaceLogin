@@ -45,6 +45,12 @@ OutputBaseFilename=FaceLogin3Setup-full-dev-unsigned
 OutputBaseFilename=FaceLogin3Setup-lite-dev-unsigned
 #endif
 #endif
+DisableWelcomePage=no
+SetupIconFile=..\resources\facelogin.ico
+WizardImageFile=branding\wizard-panel.png
+WizardImageBackColor=$282B17
+WizardSmallImageFile=branding\wizard-mark.png
+WizardSmallImageBackColor=$F4F7F2
 LicenseFile=..\models\MODEL_TERMS.txt
 #endif
 AppVersion={#ProductVersion}
@@ -72,10 +78,25 @@ UninstallDisplayIcon={app}\FaceLoginConsole.exe
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+#ifndef ModelsVerification
+[Messages]
+english.WelcomeLabel1=FaceLogin 3 Setup
+chinese.WelcomeLabel1=FaceLogin 3 安装向导
+korean.WelcomeLabel1=FaceLogin 3 설치 마법사
+#ifdef WithBundledModels
+english.WelcomeLabel2=Version {#ProductVersion} · Offline installer%n%nIncludes the standard and high-accuracy recognition models. You can complete setup offline.
+chinese.WelcomeLabel2=版本 {#ProductVersion} · 离线完整安装包%n%n内置标准模型和高精度模型，支持离线安装。
+korean.WelcomeLabel2=버전 {#ProductVersion} · 오프라인 설치%n%n표준 모델과 고정밀 모델이 포함되어 있습니다. 인터넷 연결 없이 설치할 수 있습니다.
+#else
+english.WelcomeLabel2=Version {#ProductVersion} · Lightweight installer%n%nSetup uses an installed model when available. If a model is needed, you can select a package during setup.
+chinese.WelcomeLabel2=版本 {#ProductVersion} · 轻量安装包%n%n安装向导会优先使用本机可用的模型，需要时会引导你选择模型包。
+korean.WelcomeLabel2=버전 {#ProductVersion} · 경량 설치%n%n사용할 수 있는 모델이 있으면 재사용합니다. 필요한 경우 설치 중에 모델 패키지를 선택할 수 있습니다.
+#endif
+#endif
 [CustomMessages]
-english.OpenConsole=Open FaceLogin to finish setup
-chinese.OpenConsole=打开 FaceLogin 完成设置
-korean.OpenConsole=FaceLogin을 열어 설정 완료
+english.OpenConsole=Open FaceLogin Console
+chinese.OpenConsole=打开 FaceLogin 控制台
+korean.OpenConsole=FaceLogin 콘솔 열기
 english.ServiceFailed=Service installation failed. Use Windows password/PIN and check the service status.
 chinese.ServiceFailed=服务安装失败。请使用 Windows 密码或 PIN，并检查服务状态。
 korean.ServiceFailed=서비스 설치 실패. Windows 암호/PIN을 사용하고 서비스 상태를 확인하세요.
@@ -296,6 +317,12 @@ end;
 procedure InitializeWizard;
 var Requested, OfflinePack: String;
 begin
+  if not HighContrastActive then begin
+    WizardForm.MainPanel.Color := $F4F7F2;
+    WizardForm.PageNameLabel.Font.Color := $273D25;
+    WizardForm.WelcomeLabel1.Font.Color := $273D25;
+    WizardForm.FinishedHeadingLabel.Font.Color := $273D25;
+  end;
   if not RegQueryStringValue(HKLM64, InstallRecord, 'InstallDir', PreviousRoot) then
     RegQueryStringValue(HKLM64, PreviousInnoRecord, 'InstallLocation', PreviousRoot);
   PreviousRoot := RemoveBackslashUnlessRoot(PreviousRoot);
@@ -323,8 +350,9 @@ begin
   DownloadButton := TNewButton.Create(WizardForm);
   DownloadButton.Parent := ModelPage.Surface;
   DownloadButton.Left := 0;
-  DownloadButton.Top := ScaleY(97);
+  DownloadButton.Top := ModelPage.Edits[0].Top + ModelPage.Edits[0].Height + ScaleY(12);
   DownloadButton.Width := ScaleX(228);
+  DownloadButton.Height := WizardForm.NextButton.Height;
   DownloadButton.OnClick := @DownloadModel;
   DownloadButton.Visible := False;
 end;
