@@ -219,7 +219,6 @@
   "face.invalidName": "Enter a valid name of up to 80 characters.",
   "face.missing": "Profile missing or not owned by this account.",
   "model.importFailed": "Model import failed. Check the pack and administrator access.",
-  "ui.reconnect": "Reconnect",
   "model.importCancelled": "Model import cancelled",
   "ui.event.service.started": "Service started",
   "ui.event.service.stopped": "Service stopped",

@@ -1458,19 +1458,6 @@ i.on {
   flex: none;
   overflow: visible;
 }
-.page-meta {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
-}
-.page-meta span {
-  margin: 0 5px;
-  color: #a5b1b5;
-}
 .toolbar-actions {
   display: flex;
   align-items: center;
@@ -2315,9 +2302,6 @@ i.on {
   .top-status .version {
     display: none;
   }
-  .page-meta {
-    display: none;
-  }
   .face-table-head,
   .face-row {
     grid-template-columns: 24px minmax(0, 1fr) 58px;
@@ -2348,9 +2332,6 @@ i.on {
   color: var(--muted);
   font-weight: 400;
 }
-.page-meta {
-  max-width: 180px;
-}
 
 .enroll-stage {
   min-height: 0;
@@ -2366,7 +2347,6 @@ i.on {
   border-radius: 10px;
 }
 .viewfinder-status,
-.viewfinder-count,
 .viewfinder-resolution {
   position: absolute;
   z-index: 3;
@@ -2385,11 +2365,6 @@ i.on {
   top: 10px;
   left: 10px;
   font-weight: 600;
-}
-.viewfinder-count {
-  top: 10px;
-  right: 10px;
-  font-variant-numeric: tabular-nums;
 }
 .viewfinder-resolution {
   right: 10px;
@@ -2831,7 +2806,6 @@ i.on {
 
 @media (max-width: 640px) {
   .viewfinder-status,
-  .viewfinder-count,
   .viewfinder-resolution {
     padding: 4px 6px;
     font-size: 10.5px;
@@ -2958,17 +2932,9 @@ i.on {
 .viewfinder-actions > * {
   pointer-events: auto;
 }
-.viewfinder-actions .action-row {
-  padding: 4px;
-  border-radius: 10px;
-  background: #f7faf9e8;
-  box-shadow: 0 4px 18px #172a241f;
-  backdrop-filter: blur(6px);
-}
 .viewfinder-actions .action-row .ui-button {
   min-width: 170px;
   min-height: 42px;
-  box-shadow: 0 1px 3px #15251f1a;
 }
 .viewfinder-actions .action-row .button-primary {
   min-width: 220px;
@@ -2977,18 +2943,12 @@ i.on {
   margin-top: 4px;
   padding: 3px 9px;
   border-radius: 6px;
-  background: #f7faf9e8;
-  box-shadow: 0 2px 8px #172a2414;
 }
 .viewfinder-actions .save-dock {
   width: 100%;
   max-width: 680px;
   padding: 12px;
-  border: 1px solid #d4e0dc;
   border-radius: 9px;
-  background: #fbfdfcf2;
-  box-shadow: 0 6px 24px #172a2429;
-  backdrop-filter: blur(8px);
 }
 .viewfinder-actions .save-dock .save-actions .ui-button {
   min-height: 40px;
@@ -3162,10 +3122,8 @@ body {
   box-shadow: 0 1px 0 #ffffffb3 inset;
 }
 .viewfinder-status,
-.viewfinder-count,
 .viewfinder-resolution {
-  border: 1px solid #ffffff30;
-  background: #182421b8;
+  background: #182421bf;
   color: #f2fbf6;
   box-shadow: 0 3px 12px #0e1b171f;
   backdrop-filter: blur(12px) saturate(1.2);
@@ -3179,78 +3137,51 @@ body {
 .viewfinder-placeholder {
   color: #5f7276;
 }
-.viewfinder-actions .action-row {
-  padding: 0;
+.viewfinder-actions .ui-button {
   border: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-.viewfinder-actions .action-row .ui-button {
-  border: 1px solid #ffffff36;
-  background: #1b2925b8;
+  background: #1b2925cf;
   color: #f6fffb;
-  box-shadow:
-    0 8px 26px #10201b33,
-    inset 0 1px 0 #ffffff1f;
-  backdrop-filter: blur(16px) saturate(1.25);
 }
-.viewfinder-actions .action-row .button-primary {
-  border-color: #a9f3d43d;
-  background: #0b8b67b8;
+.viewfinder-actions .ui-button:hover:not(:disabled) {
+  background: #253b34e0;
+  color: #f6fffb;
 }
-.viewfinder-actions .action-row .ui-button:hover:not(:disabled) {
-  border-color: #ffffff5c;
-  background: #263a34d4;
+.viewfinder-actions .ui-button:active:not(:disabled) {
+  background: #14221ee5;
 }
-.viewfinder-actions .action-row .button-primary:hover:not(:disabled) {
-  border-color: #c8ffe45c;
-  background: #0a9a72d4;
+.viewfinder-actions .button-primary {
+  background: #087255eb;
 }
-.viewfinder-actions .action-row .ui-button:active:not(:disabled) {
-  background: #14221ed4;
+.viewfinder-actions .button-primary:hover:not(:disabled) {
+  background: #097b5ded;
 }
-.viewfinder-actions .action-row .button-primary:active:not(:disabled) {
-  background: #087e60d4;
+.viewfinder-actions .button-primary:active:not(:disabled) {
+  background: #09644cf2;
 }
+.viewfinder-actions .action-row .ui-button,
 .viewfinder-actions > .button-ghost {
-  border: 1px solid #ffffff30;
-  background: #1b2925a8;
-  color: #eaf8f1;
-  box-shadow: 0 5px 18px #10201b26;
-  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px #0f1f1938;
+  backdrop-filter: blur(14px) saturate(1.15);
 }
 .viewfinder-actions .save-dock {
-  border: 1px solid #ffffff2e;
-  background: #17231fd4;
+  border: 0;
+  background: #17231fce;
   color: #f4fbf7;
-  box-shadow:
-    0 12px 38px #0c18152e,
-    inset 0 1px 0 #ffffff1c;
-  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 8px 26px #0c181539;
+  backdrop-filter: blur(16px) saturate(1.15);
 }
 .viewfinder-actions .save-dock .save-name > label {
   color: #d3e6dd;
 }
-.viewfinder-actions .save-dock .name-field input {
-  border-color: #ffffff3d;
-  background: #ffffffed;
-}
 .viewfinder-actions .save-dock .help-trigger {
   color: #d1e7de;
 }
-.viewfinder-actions .save-dock .save-actions .ui-button {
-  border: 1px solid #ffffff32;
-  background: #263a34b8;
-  color: #f5fff9;
-  backdrop-filter: blur(12px);
-}
-.viewfinder-actions .save-dock .save-actions .button-primary {
-  border-color: #b8f9dc42;
-  background: #0b8b67b8;
+.viewfinder-actions .save-dock .help-trigger:hover {
+  background: #4560539c;
+  color: #f6fffb;
 }
 .viewfinder .preview-loading {
-  border: 1px solid #ffffff30;
+  border: 0;
   background: #17231fc4;
   color: #effbf5;
   box-shadow: 0 5px 18px #0c181526;
@@ -3389,7 +3320,8 @@ body {
   --status-background: #f0f4f2;
   --status-border: #dce6e0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  min-block-size: 26px;
   gap: 5px;
   padding: 4px 8px;
   border: 1px solid var(--status-border);
@@ -3397,7 +3329,7 @@ body {
   color: var(--status-color);
   background: var(--status-background);
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 16px;
 }
 .diag-status-bubble[data-tone="good"] {
   --status-color: #146248;

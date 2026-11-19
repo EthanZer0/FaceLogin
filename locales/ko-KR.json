@@ -219,7 +219,6 @@
   "face.invalidName": "최대 80자의 유효한 이름을 입력하세요.",
   "face.missing": "프로필이 없거나 이 계정의 소유가 아닙니다.",
   "model.importFailed": "모델 가져오기에 실패했습니다. 모델 팩과 관리자 권한을 확인하세요.",
-  "ui.reconnect": "다시 연결",
   "model.importCancelled": "모델 가져오기가 취소됨",
   "ui.event.service.started": "서비스 시작됨",
   "ui.event.service.stopped": "서비스 중지됨",

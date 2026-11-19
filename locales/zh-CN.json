@@ -219,7 +219,6 @@
   "face.invalidName": "请输入有效名称（最多 80 个字符）。",
   "face.missing": "人脸档案不存在或不属于当前账户。",
   "model.importFailed": "模型导入失败，请检查模型包与管理员权限。",
-  "ui.reconnect": "重新连接",
   "model.importCancelled": "已取消模型导入",
   "ui.event.service.started": "后台服务已启动",
   "ui.event.service.stopped": "后台服务已停止",

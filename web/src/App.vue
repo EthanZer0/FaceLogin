@@ -1015,7 +1015,6 @@ onBeforeUnmount(() => {
             <div class="page-toolbar">
               <div class="page-heading">
                 <h2 id="enroll-title">{{ t("ui.enrollTitle") }}</h2>
-                <span class="page-meta">{{ currentUser }}</span>
               </div>
             </div>
             <div class="enroll-stage">
@@ -1069,9 +1068,6 @@ onBeforeUnmount(() => {
                     }"
                   /><span>{{ captureStateText }}</span>
                 </div>
-                <span class="viewfinder-count"
-                  >{{ frame.accepted || 0 }} / {{ frame.target || 2 }}</span
-                >
                 <span
                   v-if="frame.width && frame.state !== 'ready'"
                   class="viewfinder-resolution"
@@ -1162,20 +1158,11 @@ onBeforeUnmount(() => {
                     >
                   </div>
                   <UiButton
-                    v-if="!health?.modelReady"
+                    v-if="health?.modelReady === false"
                     variant="ghost"
                     :disabled="busy"
-                    @click="
-                      health
-                        ? navigate('settings')
-                        : run(async () => {
-                            await refresh();
-                            await refreshCameras();
-                          })
-                    "
-                    >{{
-                      t(health ? "ui.configureModel" : "ui.reconnect")
-                    }}</UiButton
+                    @click="navigate('settings')"
+                    >{{ t("ui.configureModel") }}</UiButton
                   >
                 </template>
                 </div>
@@ -1529,7 +1516,7 @@ onBeforeUnmount(() => {
                 >
                   <dt>
                     <span class="diag-status-dot" aria-hidden="true"></span>
-                    {{ t(status.label) }}
+                    <span>{{ t(status.label) }}</span>
                   </dt>
                   <dd>{{ status.value }}</dd>
                 </div>
