@@ -9,6 +9,7 @@ export const iconPaths = {
   edit: "m15 5 4 4M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15l-1 5Z",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   camera: "M4 7h4l2-3h4l2 3h4v13H4V7ZM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  scan: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m11-3a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   stop: "M6 6h12v12H6Z",
   external: "M14 4h6v6M20 4l-9 9M10 4H4v16h16v-6",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",

@@ -67,6 +67,12 @@ export function decodePreviewImage(
     loader.src = url;
   });
 }
+export function previewPrimaryAction(state: string, hasImage: boolean, decodeFailed: boolean) {
+  if (state === "capturing") return "capturing";
+  if (decodeFailed || state === "failed" || state === "cancelled") return "retry";
+  if (state === "preparing" || (state === "preview" && !hasImage)) return "opening";
+  return state === "preview" ? "capture" : "open";
+}
 export function previewPlaceholderKey(state: string, error: boolean) {
   if (error) return "camera.previewDecodeFailed";
   if (["preparing", "preview", "capturing", "ready"].includes(state))

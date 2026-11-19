@@ -11,6 +11,7 @@ import {
   LatestImageRenderer,
   decodePreviewImage,
   previewPlaceholderKey,
+  previewPrimaryAction,
   legacyJpegUrl,
   previewPollDelay,
 } from "./preview-renderer";
@@ -127,12 +128,39 @@ const logGroups = computed(() =>
 const session = ref(""),
   frame = ref<any>({ state: "idle" }),
   image = ref(""),
-  label = ref("");
+  label = ref(""),
+  previewError = ref("");
 let timer: ReturnType<typeof setTimeout> | undefined,
   generation = 0,
   lastSequence = -1;
-const running = computed(() =>
-  ["preparing", "preview", "capturing"].includes(frame.value.state),
+const cameraAction = computed(() =>
+  previewPrimaryAction(frame.value.state, !!image.value, !!previewError.value),
+);
+const openingCamera = computed(() => cameraAction.value === "opening");
+const cameraActionLabel = {
+  open: "ui.openCamera",
+  opening: "ui.openingCamera",
+  capture: "ui.startCapture",
+  capturing: "ui.stateCapturing",
+  retry: "ui.retry",
+} as const;
+const cameraActionIcon = {
+  open: "camera",
+  opening: "spinner",
+  capture: "scan",
+  capturing: "spinner",
+  retry: "refresh",
+} as const;
+const cameraActionText = computed(() => t(cameraActionLabel[cameraAction.value]));
+const canStopPreview = computed(
+  () =>
+    !!session.value &&
+    ["preparing", "preview", "capturing"].includes(frame.value.state),
+);
+const cameraStartBlocked = computed(
+  () =>
+    (cameraAction.value === "open" || cameraAction.value === "retry") &&
+    (!health.value?.modelReady || faces.value.length >= 10),
 );
 const currentUser = computed(
   () => health.value?.identity?.username || t("account.current"),
@@ -192,13 +220,13 @@ const logFilterOptions = computed(() => [
   { value: "errors", label: t("ui.errorsOnly") },
 ]);
 const captureStateText = computed(() => {
+  if (openingCamera.value) return t("ui.openingCamera");
+  if (cameraAction.value === "retry") return t("ui.stateFailed");
   const key: Record<string, string> = {
     idle: "ui.stateIdle",
-    preparing: "ui.statePreparing",
     preview: "ui.statePreview",
     capturing: "ui.stateCapturing",
     ready: "ui.stateReady",
-    failed: "ui.stateFailed",
   };
   return t(key[frame.value.state] || "ui.stateIdle");
 });
@@ -279,7 +307,6 @@ async function refreshCameraList() {
     cameraRefreshing.value = false;
   }
 }
-const previewError = ref("");
 const renderedFrame = ref<any>({});
 const previewOverlay = new PreviewOverlay();
 const previewLatency = new PreviewLatency();
@@ -347,16 +374,16 @@ const previewRenderer = new LatestImageRenderer<any>(
     if (seconds > 0.5) displayFps = Math.min(240, renderedCount / seconds);
     if (metadata.performance) metadata.performance.displayFps = displayFps;
   },
-  () => {
-    if (!previewError.value) {
-      image.value = "";
-      renderedFrame.value = {};
-      resetOverlay();
-      previewError.value = t("camera.previewDecodeFailed");
-      showError(new Error("camera.previewDecodeFailed"));
-    }
-  },
+  reportPreviewDecodeError,
 );
+function reportPreviewDecodeError() {
+  if (previewError.value) return;
+  image.value = "";
+  renderedFrame.value = {};
+  resetOverlay();
+  previewError.value = t("camera.previewDecodeFailed");
+  showError(new Error("camera.previewDecodeFailed"));
+}
 function setImage(source?: string, metadata: any = {}) {
   if (!source) {
     previewRenderer.reset();
@@ -371,29 +398,30 @@ function setImage(source?: string, metadata: any = {}) {
     return;
   }
   if (!source.startsWith("data:image/jpeg;base64,") || source.length > 200024) {
-    previewError.value = t("camera.previewDecodeFailed");
-    showError(new Error("camera.previewDecodeFailed"));
+    reportPreviewDecodeError();
     return;
   }
   previewRenderer.push(source, { ...metadata, receivedAt: performance.now() });
 }
-async function stopPreview(discard = true) {
+function clearPreview(state: "idle" | "preparing" = "idle") {
   ++generation;
   clearTimeout(timer);
   const token = session.value;
+  const latency = token ? previewLatency.summary() : undefined;
   session.value = "";
+  frame.value = { state };
+  setImage();
+  label.value = "";
+  return { token, previewLatency: latency };
+}
+async function stopPreview(state: "idle" | "preparing" = "idle") {
+  const body = clearPreview(state);
+  if (!body.token) return;
   try {
-    if (token)
-      await call("previewCancel", {
-        token,
-        previewLatency: previewLatency.summary(),
-      });
-  } finally {
-    if (discard) {
-      frame.value = { state: "idle" };
-      setImage();
-      label.value = "";
-    }
+    await call("previewCancel", body);
+  } catch (reason) {
+    if (!(reason instanceof Error) || reason.message !== "enrollment.expired")
+      throw reason;
   }
 }
 async function poll(epoch: number) {
@@ -442,6 +470,7 @@ async function poll(epoch: number) {
         });
     }
     if (result.state === "failed" || result.state === "cancelled") {
+      session.value = "";
       setImage();
       showError(new Error(result.status));
       return;
@@ -463,18 +492,44 @@ async function poll(epoch: number) {
   }
 }
 async function startPreview() {
-  await stopPreview();
-  const result = await call<any>("previewStart", {
-    previewFormat: "jpeg-base64-v1",
-  });
-  session.value = result.token;
-  frame.value = { state: "preparing", status: "camera.warming" };
-  lastSequence = -1;
-  timer = setTimeout(() => poll(generation), 100);
+  if (busy.value || openingCamera.value || cameraStartBlocked.value) return;
+  error.value = notice.value = "";
+  // Enter the opening state before any bridge request, including retake cleanup.
+  const cleanup = stopPreview("preparing");
+  const epoch = generation;
+  try {
+    await cleanup;
+    if (epoch !== generation) return;
+    const result = await call<{ token: string }>("previewStart", {
+      previewFormat: "jpeg-base64-v1",
+    });
+    if (epoch !== generation) {
+      void call("previewCancel", { token: result.token }).catch(() => {});
+      return;
+    }
+    session.value = result.token;
+    lastSequence = -1;
+    void poll(epoch);
+  } catch (reason) {
+    if (epoch !== generation) return;
+    frame.value = { state: "failed" };
+    showError(reason);
+  }
 }
 async function capture() {
-  await call("previewCapture", { token: session.value });
-  frame.value.state = "capturing";
+  const epoch = generation;
+  try {
+    await call("previewCapture", { token: session.value });
+    if (epoch === generation) frame.value.state = "capturing";
+  } catch (reason) {
+    if (epoch === generation) throw reason;
+  }
+}
+function activateCameraAction() {
+  if (busy.value || cameraStartBlocked.value) return;
+  if (cameraAction.value === "capture") return run(capture);
+  if (cameraAction.value === "open" || cameraAction.value === "retry")
+    return startPreview();
 }
 async function commit() {
   await call("commit", {
@@ -918,12 +973,7 @@ onMounted(() =>
 const removeSessionListener = onSessionInvalidated(() => {
   deploymentPrompt.value = null;
   if (modal.value?.setup && !modalBusy.value) dismiss();
-  ++generation;
-  clearTimeout(timer);
-  session.value = "";
-  frame.value = { state: "idle" };
-  setImage();
-  label.value = "";
+  clearPreview();
   notice.value = t("enrollment.sessionChanged");
 });
 onBeforeUnmount(() => {
@@ -932,11 +982,7 @@ onBeforeUnmount(() => {
   removeVisibilityListener();
   document.removeEventListener("visibilitychange", updateDocumentVisibility);
   diagnosticPoll.setActive(false);
-  ++generation;
-  clearTimeout(timer);
-  setImage();
-  if (session.value)
-    void call("previewCancel", { token: session.value }).catch(() => {});
+  void stopPreview().catch(() => {});
 });
 </script>
 <template>
@@ -1047,18 +1093,27 @@ onBeforeUnmount(() => {
                     r="3"
                   />
                 </svg>
-                <Transition name="preview"
-                  ><div v-if="!image" class="viewfinder-placeholder">
+                <Transition name="preview">
+                  <div
+                    v-if="!image"
+                    class="viewfinder-placeholder"
+                    :class="{ opening: openingCamera }"
+                  >
                     <UiIcon name="brand" :size="72" class="preview-brand" />
-                    <p>
+                    <p :aria-hidden="openingCamera || undefined">
                       {{
                         t(previewPlaceholderKey(frame.state, !!previewError))
                       }}
                     </p>
-                  </div></Transition
+                  </div>
+                </Transition>
+                <div
+                  class="viewfinder-status"
+                  :class="{ 'announcement-only': openingCamera }"
+                  role="status"
                 >
-                <div class="viewfinder-status" role="status" aria-live="polite">
                   <i
+                    aria-hidden="true"
                     class="status-pip"
                     :class="{
                       on:
@@ -1069,19 +1124,9 @@ onBeforeUnmount(() => {
                   /><span>{{ captureStateText }}</span>
                 </div>
                 <span
-                  v-if="frame.width && frame.state !== 'ready'"
+                  v-if="image && frame.width && frame.state !== 'ready'"
                   class="viewfinder-resolution"
                   >{{ frame.width }} × {{ frame.height }}</span
-                >
-                <Transition name="popover"
-                  ><div
-                    v-if="frame.state === 'preparing'"
-                    class="preview-loading"
-                  >
-                    <UiIcon name="spinner" :size="18" /><span>{{
-                      t(frame.status || "ui.preparing")
-                    }}</span>
-                  </div></Transition
                 >
                 <div class="enroll-actions viewfinder-actions">
                 <div v-if="frame.state === 'ready'" class="save-dock">
@@ -1104,7 +1149,7 @@ onBeforeUnmount(() => {
                     <UiButton
                       :disabled="busy"
                       icon="refresh"
-                      @click="run(startPreview)"
+                      @click="startPreview"
                       >{{ t("ui.retake") }}</UiButton
                     ><UiButton
                       variant="primary"
@@ -1117,40 +1162,41 @@ onBeforeUnmount(() => {
                 <template v-else>
                   <div class="action-row">
                     <UiButton
-                      v-if="frame.state === 'preview'"
+                      class="camera-action"
                       variant="primary"
-                      icon="camera"
-                      :disabled="busy || !image || !!previewError"
-                      @click="run(capture)"
-                      >{{ t("ui.startCapture") }}</UiButton
-                    ><UiButton
-                      v-if="running"
+                      :disabled="busy || cameraStartBlocked"
+                      :aria-disabled="
+                        openingCamera || cameraAction === 'capturing' || undefined
+                      "
+                      :aria-busy="openingCamera || undefined"
+                      :aria-label="cameraActionText"
+                      :title="
+                        cameraStartBlocked && faces.length >= 10
+                          ? t('ui.profileLimit')
+                          : undefined
+                      "
+                      @click="activateCameraAction"
+                    >
+                      <span class="camera-action-content" aria-hidden="true">
+                        <Transition name="camera-action">
+                          <span :key="cameraAction" class="camera-action-label">
+                            <UiIcon :name="cameraActionIcon[cameraAction]" />
+                            {{ cameraActionText }}
+                          </span>
+                        </Transition>
+                      </span>
+                    </UiButton>
+                    <UiButton
+                      v-if="canStopPreview"
+                      class="camera-secondary"
                       :disabled="busy"
                       icon="stop"
                       @click="run(() => stopPreview())"
                       >{{ t("ui.stopCamera") }}</UiButton
                     >
                     <UiButton
-                      v-if="!running"
-                      variant="primary"
-                      icon="camera"
-                      :disabled="
-                        busy || !health?.modelReady || faces.length >= 10
-                      "
-                      :title="
-                        faces.length >= 10 ? t('ui.profileLimit') : undefined
-                      "
-                      @click="run(startPreview)"
-                      >{{
-                        t(
-                          frame.state === "failed"
-                            ? "ui.retry"
-                            : "ui.openCamera",
-                        )
-                      }}</UiButton
-                    >
-                    <UiButton
-                      v-if="!running && !session && canOfferEnrollmentDeployment"
+                      v-else-if="!session && !openingCamera && canOfferEnrollmentDeployment"
+                      class="camera-secondary"
                       icon="shield"
                       :disabled="busy"
                       @click="openModal('deploy', { setup: 'existing' })"

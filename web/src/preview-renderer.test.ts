@@ -6,6 +6,7 @@ import {
   legacyJpegUrl,
   decodePreviewImage,
   previewPlaceholderKey,
+  previewPrimaryAction,
 } from "./preview-renderer";
 const tick = async () => {
   await Promise.resolve();
@@ -116,6 +117,21 @@ describe("asynchronous preview", () => {
     );
     expect(previewPlaceholderKey("idle", false)).toBe("ui.previewOff");
     expect(previewPlaceholderKey("failed", false)).toBe("ui.previewFailed");
+  });
+  it("keeps the primary action opening until both preview and decoded image are ready", () => {
+    expect(previewPrimaryAction("preparing", false, false)).toBe("opening");
+    expect(previewPrimaryAction("preparing", true, false)).toBe("opening");
+    expect(previewPrimaryAction("preview", false, false)).toBe("opening");
+    expect(previewPrimaryAction("preview", true, false)).toBe("capture");
+  });
+  it("offers retry after a startup or decode failure and recovers on a good frame", () => {
+    expect(previewPrimaryAction("failed", false, false)).toBe("retry");
+    expect(previewPrimaryAction("cancelled", false, false)).toBe("retry");
+    expect(previewPrimaryAction("preparing", false, true)).toBe("retry");
+    expect(previewPrimaryAction("preview", false, true)).toBe("retry");
+    expect(previewPrimaryAction("preview", true, false)).toBe("capture");
+    expect(previewPrimaryAction("idle", false, false)).toBe("open");
+    expect(previewPrimaryAction("capturing", false, true)).toBe("capturing");
   });
   it("cleans image handlers on browser decode errors and cancellation", async () => {
     const image = {
