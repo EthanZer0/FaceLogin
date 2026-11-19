@@ -26,6 +26,7 @@ std::thread snapshotWork;
 bool snapshotBusy = false;
 bool closing = false;
 bool settingsOnly = false;
+bool setupMode = false;
 std::string previewToken;
 fl::Handle maintenanceProcess;
 std::string maintenanceAction;
@@ -257,6 +258,18 @@ void HandleMessage(const fl::Json &request)
                 if (maintenanceProcess && WaitForSingleObject(maintenanceProcess.get(), 0) == WAIT_TIMEOUT)
                     throw std::runtime_error("deployment.busy");
                 maintenanceProcess.reset();
+                if (action == "deploy" && body.value("afterEnrollment", false))
+                {
+                    if (settingsOnly || !fl::console::TrustedInstallation())
+                        throw std::runtime_error("deployment.installRequired");
+                    // Check the originating Windows account before elevation, so
+                    // an administrator credential prompt cannot change the lookup.
+                    auto result = fl::Body(fl::Call(fl::Message::ListFaces, fl::Json::object(), 0, 5000));
+                    if (!result.value("ok", false))
+                        throw std::runtime_error(result.value("error", "deployment.serviceFailed"));
+                    if (!fl::deployment::HasCompatibleEnrollment(result.at("data")))
+                        throw std::runtime_error("setup.profileRequired");
+                }
                 // The frontend cannot supply an executable path or command arguments.
                 auto exe = fl::ExeDir() / L"FaceLoginDeploy.exe";
                 CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -532,7 +545,9 @@ bool CheckStartupLocation()
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
 {
-    settingsOnly = commandLine && std::wstring_view(commandLine) == L"--settings";
+    const std::wstring_view mode = commandLine ? commandLine : L"";
+    settingsOnly = mode == L"--settings";
+    setupMode = mode == L"--setup";
     try
     {
         if (!CheckStartupLocation())
@@ -678,7 +693,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                             })
                             .Get(),
                         &token);
-                    view->Navigate(settingsOnly ? L"https://facelogin.local/index.html?mode=admin" : L"https://facelogin.local/index.html");
+                    view->Navigate(settingsOnly ? L"https://facelogin.local/index.html?mode=admin"
+                                               : setupMode ? L"https://facelogin.local/index.html?mode=setup"
+                                                           : L"https://facelogin.local/index.html");
                     return S_OK;
                 }).Get());
         }).Get());

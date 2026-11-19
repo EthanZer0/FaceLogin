@@ -5,6 +5,15 @@ namespace fl::deployment
 {
 inline constexpr DWORD ModelNotReady = 20, ServiceFailed = 21, InstallRequired = 22, HealthFailed = 23,
                        Busy = 24, RollbackFailed = 25, RepairShortcuts = 27;
+inline bool HasCompatibleEnrollment(const Json &profileData)
+{
+    const auto faces = profileData.find("faces");
+    if (faces == profileData.end() || !faces->is_array())
+        return false;
+    return std::any_of(faces->begin(), faces->end(), [](const Json &profile) {
+        return profile.is_object() && profile.value("compatible", false) && !profile.value("damaged", false);
+    });
+}
 struct Steps
 {
     std::function<void()> prepare, start, health, backup, enable, undoProvider, restoreLegacy;

@@ -38,11 +38,17 @@ import {
 } from "./diagnostics";
 import { translate } from "./i18n";
 import { useAutoDismiss } from "./auto-dismiss";
-import { deploymentStatusKey, type DeploymentStatus } from "./deployment-state";
+import {
+  canEnableFromEnrollment,
+  deploymentStatusKey,
+  type DeploymentStatus,
+} from "./deployment-state";
 import { livenessChoices, mergeSettingsDraft, validFaceName } from "./ui-state";
 type Page = "enroll" | "faces" | "settings" | "diagnostics";
-const settingsOnly =
-  new URLSearchParams(location.search).get("mode") === "admin";
+const launchMode = new URLSearchParams(location.search).get("mode");
+const settingsOnly = launchMode === "admin";
+const setupLaunch = launchMode === "setup";
+const deploymentPrompt = ref<"saved" | "existing" | null>(null);
 const pages: Page[] = settingsOnly
   ? ["settings", "diagnostics"]
   : ["enroll", "faces", "settings", "diagnostics"];
@@ -133,6 +139,17 @@ const currentUser = computed(
 );
 const compatibleCount = computed(
   () => faces.value.filter((f) => f.compatible).length,
+);
+const canOfferEnrollmentDeployment = computed(
+  () =>
+    !settingsOnly &&
+    !recoveryPending.value &&
+    !deploymentPending.value &&
+    canEnableFromEnrollment(
+      deploymentState.value,
+      health.value?.modelReady === true,
+      compatibleCount.value,
+    ),
 );
 const modelOptions = computed(() => [
   { value: "buffalo_l", label: t("ui.modelStandard") },
@@ -432,9 +449,26 @@ async function commit() {
     nonce: frame.value.nonce,
     label: label.value.trim() || t("face.default"),
   });
-  await stopPreview();
+  notice.value = t("setup.profileSaved");
+  try {
+    await stopPreview();
+  } catch {
+    // The Broker already committed the profile. Preview cleanup can be retried independently.
+  }
   await refresh();
-  notice.value = t("ui.savedTest");
+  try {
+    await readDeploymentStatus();
+  } catch {
+    return;
+  }
+  if (
+    deploymentState.value?.enabled &&
+    deploymentState.value.service === "running"
+  ) {
+    notice.value = t("ui.savedTest");
+  } else if (canOfferEnrollmentDeployment.value) {
+    deploymentPrompt.value = "saved";
+  }
 }
 async function navigate(target: Page) {
   if (target === page.value) return;
@@ -467,6 +501,13 @@ async function openModal(kind: string, data: any = {}) {
   await nextTick();
   dialogOpen.value = true;
 }
+watch([deploymentPrompt, busy, modal, page], () => {
+  const reason = deploymentPrompt.value;
+  if (!reason || busy.value || modal.value || page.value !== "enroll") return;
+  deploymentPrompt.value = null;
+  if (canOfferEnrollmentDeployment.value)
+    void openModal("deploy", { setup: reason });
+});
 function focusModal() {
   if (modal.value?.kind === "rename") {
     nameInput.value?.focus();
@@ -509,11 +550,12 @@ const languageOptions = computed(() => [
   { value: "en-US", label: "English" },
   { value: "ko-KR", label: "한국어" },
 ]);
-const modalTitle = computed(() =>
-  modal.value?.kind === "about"
-    ? t("ui.about")
-    : t("ui.modal." + modal.value?.kind),
-);
+const modalTitle = computed(() => {
+  const item = modal.value;
+  if (item?.setup)
+    return t(item.setup === "saved" ? "setup.savedTitle" : "setup.enableTitle");
+  return t(item?.kind === "about" ? "ui.about" : "ui.modal." + item?.kind);
+});
 async function readDeploymentStatus() {
   const wasPending = recoveryPending.value || deploymentPending.value;
   const status = await call<DeploymentStatus>("deploymentStatus");
@@ -574,7 +616,10 @@ async function confirmModal() {
       await call("rename", { id: item.face.id, label: editName.value.trim() });
     if (item.kind === "delete") await call("delete", { id: item.face.id });
     if (item.kind === "deploy") {
-      await call("deploy", { confirmed: true });
+      await call("deploy", {
+        confirmed: true,
+        ...(item.setup ? { afterEnrollment: true } : {}),
+      });
       completed = true;
       recoveryDone.value = false;
       notice.value = t("deployment.success");
@@ -801,10 +846,14 @@ onMounted(() =>
       await readDeploymentStatus();
     } catch {}
     await refresh();
+    if (setupLaunch && canOfferEnrollmentDeployment.value)
+      deploymentPrompt.value = "existing";
     await refreshCameras();
   }),
 );
 const removeSessionListener = onSessionInvalidated(() => {
+  deploymentPrompt.value = null;
+  if (modal.value?.setup && !modalBusy.value) dismiss();
   ++generation;
   clearTimeout(timer);
   session.value = "";
@@ -1039,6 +1088,13 @@ onBeforeUnmount(() => {
                             : "ui.openCamera",
                         )
                       }}</UiButton
+                    >
+                    <UiButton
+                      v-if="!running && !session && canOfferEnrollmentDeployment"
+                      icon="shield"
+                      :disabled="busy"
+                      @click="openModal('deploy', { setup: 'existing' })"
+                      >{{ t("setup.enableTitle") }}</UiButton
                     >
                   </div>
                   <UiButton
@@ -1613,7 +1669,9 @@ onBeforeUnmount(() => {
         <p v-else-if="modal.kind === 'delete'">
           {{ t("ui.deleteHelp") }} <strong>“{{ modal.face.label }}”</strong>
         </p>
-        <p v-else-if="modal.kind === 'deploy'">{{ t("deployment.confirm") }}</p>
+        <p v-else-if="modal.kind === 'deploy'">
+          {{ t(modal.setup ? "setup.enableHelp" : "deployment.confirm") }}
+        </p>
         <p v-else-if="modal.kind === 'recover'">{{ t("recovery.confirm") }}</p>
         <p v-else>{{ t("ui.discardHelp") }}</p>
         <Transition name="notice"
@@ -1637,7 +1695,7 @@ onBeforeUnmount(() => {
             >{{ t("ui.close") }}</UiButton
           ><template v-else
             ><UiButton autofocus :disabled="modalBusy" @click="dismiss">{{
-              t("action.cancel")
+              t(modal.setup ? "setup.later" : "action.cancel")
             }}</UiButton
             ><UiButton
               :variant="
@@ -1655,17 +1713,23 @@ onBeforeUnmount(() => {
               "
               @click="confirmModal"
               >{{
-                t(
-                  modal.kind === "rename"
-                    ? "ui.saveName"
-                    : modal.kind === "delete"
-                      ? "action.delete"
-                      : modal.kind === "deploy"
-                        ? "deployment.action"
-                        : modal.kind === "recover"
-                          ? "recovery.action"
-                          : "ui.confirm",
-                )
+                modal.setup
+                  ? t(
+                      modal.setup === "saved"
+                        ? "setup.finishAndEnable"
+                        : "setup.enableTitle",
+                    )
+                  : t(
+                      modal.kind === "rename"
+                        ? "ui.saveName"
+                        : modal.kind === "delete"
+                          ? "action.delete"
+                          : modal.kind === "deploy"
+                            ? "deployment.action"
+                            : modal.kind === "recover"
+                              ? "recovery.action"
+                              : "ui.confirm",
+                    )
               }}</UiButton
             ></template
           ></template

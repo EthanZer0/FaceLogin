@@ -337,5 +337,12 @@
   "repair.pathAction": "Repair installation location",
   "repair.pathDone": "The service and installation location were repaired. Run Setup again to rebuild the uninstall record.",
   "repair.pathShortcuts": "The service and installation location were repaired. Run Setup again to refresh shortcuts and the uninstall record.",
-  "repair.pathFailed": "FaceLogin could not finish repairing the installation location. Restore the original folder name or check the location with Setup."
+  "repair.pathFailed": "FaceLogin could not finish repairing the installation location. Restore the original folder name or check the location with Setup.",
+  "setup.profileSaved": "Face profile saved.",
+  "setup.savedTitle": "Face profile saved",
+  "setup.enableTitle": "Enable face sign-in",
+  "setup.finishAndEnable": "Finish and enable face sign-in",
+  "setup.later": "Later",
+  "setup.enableHelp": "This Windows account has a face profile ready to use. Enabling face sign-in keeps Windows password and PIN available. If an older version of FaceLogin is detected, its sign-in component will be backed up and disabled.",
+  "setup.profileRequired": "This account has no face profile compatible with the selected model. Enroll a face before enabling face sign-in."
 }

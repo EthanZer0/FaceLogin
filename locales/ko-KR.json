@@ -337,5 +337,12 @@
   "repair.pathAction": "설치 경로 복구",
   "repair.pathDone": "서비스와 설치 경로를 복구했습니다. 제거 기록을 재생성하려면 설치 프로그램을 다시 실행하세요.",
   "repair.pathShortcuts": "서비스와 설치 경로를 복구했습니다. 바로 가기와 제거 기록을 갱신하려면 설치 프로그램을 다시 실행하세요.",
-  "repair.pathFailed": "설치 경로 복구를 완료하지 못했습니다. 원래 폴더 이름을 복원하거나 설치 프로그램에서 확인하세요."
+  "repair.pathFailed": "설치 경로 복구를 완료하지 못했습니다. 원래 폴더 이름을 복원하거나 설치 프로그램에서 확인하세요.",
+  "setup.profileSaved": "얼굴 프로필을 저장했습니다.",
+  "setup.savedTitle": "얼굴 프로필 저장 완료",
+  "setup.enableTitle": "얼굴 로그인 활성화",
+  "setup.finishAndEnable": "완료하고 얼굴 로그인 활성화",
+  "setup.later": "나중에",
+  "setup.enableHelp": "이 Windows 계정에 사용할 수 있는 얼굴 프로필이 있습니다. 얼굴 로그인을 활성화해도 Windows 암호와 PIN을 사용할 수 있습니다. 이전 FaceLogin이 감지되면 해당 로그인 구성 요소를 백업하고 비활성화합니다.",
+  "setup.profileRequired": "현재 계정에 선택한 모델과 호환되는 얼굴 프로필이 없습니다. 얼굴을 등록한 후 얼굴 로그인을 활성화하세요."
 }

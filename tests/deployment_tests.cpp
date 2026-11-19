@@ -93,3 +93,13 @@ TEST(Deployment, MapsHelperFailuresWithoutReportingSuccess)
                  "deployment.modelRequired");
     EXPECT_EQ(deployment::Error(true, 0, WAIT_OBJECT_0, 0), nullptr);
 }
+
+TEST(Deployment, GuidedActivationRequiresAUsableCompatibleProfile)
+{
+    auto profileData = Json{{"faces", Json::array({{{"compatible", false}}, {{"compatible", true}, {"damaged", true}}})}};
+    EXPECT_FALSE(deployment::HasCompatibleEnrollment(profileData));
+    profileData["faces"].push_back({{"compatible", true}, {"damaged", false}});
+    EXPECT_TRUE(deployment::HasCompatibleEnrollment(profileData));
+    EXPECT_FALSE(deployment::HasCompatibleEnrollment(Json::object()));
+    EXPECT_FALSE(deployment::HasCompatibleEnrollment({{"faces", "invalid"}}));
+}

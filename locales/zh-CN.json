@@ -337,5 +337,12 @@
   "repair.pathAction": "修复安装路径",
   "repair.pathDone": "服务和安装路径已修复。覆盖运行安装包可重建卸载记录。",
   "repair.pathShortcuts": "服务和安装路径已修复。请覆盖运行安装包刷新快捷方式和卸载记录。",
-  "repair.pathFailed": "安装路径修复未完成。请恢复原目录名，或使用安装包再次检查。"
+  "repair.pathFailed": "安装路径修复未完成。请恢复原目录名，或使用安装包再次检查。",
+  "setup.profileSaved": "人脸档案已保存。",
+  "setup.savedTitle": "人脸档案已保存",
+  "setup.enableTitle": "启用人脸登录",
+  "setup.finishAndEnable": "完成并启用人脸登录",
+  "setup.later": "稍后",
+  "setup.enableHelp": "当前 Windows 账户已有可用的人脸档案。启用后可在锁屏使用人脸登录，Windows 密码和 PIN 入口保留。如检测到旧版 FaceLogin，将备份并停用旧版登录组件。",
+  "setup.profileRequired": "当前账户没有与所选模型兼容的人脸档案。请先录入人脸，再启用人脸登录。"
 }

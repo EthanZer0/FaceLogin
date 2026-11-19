@@ -17,3 +17,18 @@ export function deploymentStatusKey(status: DeploymentStatus | null): string {
     ? "deployment.ready"
     : "deployment.disabled";
 }
+
+export function canEnableFromEnrollment(
+  status: DeploymentStatus | null,
+  modelReady: boolean,
+  compatibleProfiles: number,
+) {
+  return (
+    !!status?.trustedInstall &&
+    status.service === "running" &&
+    !status.enabled &&
+    !status.operationPending &&
+    modelReady &&
+    compatibleProfiles > 0
+  );
+}

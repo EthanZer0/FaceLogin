@@ -73,15 +73,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 [CustomMessages]
-english.OpenConsole=Open FaceLogin
-chinese.OpenConsole=打开 FaceLogin
-korean.OpenConsole=FaceLogin 열기
+english.OpenConsole=Open FaceLogin to finish setup
+chinese.OpenConsole=打开 FaceLogin 完成设置
+korean.OpenConsole=FaceLogin을 열어 설정 완료
 english.ServiceFailed=Service installation failed. Use Windows password/PIN and check the service status.
 chinese.ServiceFailed=服务安装失败。请使用 Windows 密码或 PIN，并检查服务状态。
 korean.ServiceFailed=서비스 설치 실패. Windows 암호/PIN을 사용하고 서비스 상태를 확인하세요.
-english.ModelSetup=The selected model is ready. Enroll a face, then use Deploy and enable in Diagnostics. This development installer does not enable face login automatically.
-chinese.ModelSetup=所需模型已准备好。录入人脸后，在“诊断与日志”中点击“部署并启用”。此开发安装包不会自动启用人脸登录。
-korean.ModelSetup=선택한 모델이 준비되었습니다. 얼굴 등록 후 진단에서 배포 및 활성화를 실행하세요. 개발 설치 프로그램은 얼굴 로그인을 자동 활성화하지 않습니다.
 english.ModelFailed=Bundled model verification failed. Installation could not complete.
 chinese.ModelFailed=内置模型完整性校验失败，安装未完成。
 korean.ModelFailed=내장 모델 무결성 확인에 실패하여 설치를 완료하지 못했습니다.
@@ -187,7 +184,7 @@ Type: filesandordirs; Name: "{app}\web"
 Name: "{group}\FaceLogin 3"; Filename: "{app}\FaceLoginConsole.exe"
 Name: "{group}\Recover Windows sign-in"; Filename: "{app}\FaceLoginDeploy.exe"; Parameters: "recover"; Flags: runminimized
 [Run]
-Filename: "{app}\FaceLoginConsole.exe"; Description: "{cm:OpenConsole}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{app}\FaceLoginConsole.exe"; Parameters: "--setup"; Description: "{cm:OpenConsole}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 #endif
 [Code]
 var
@@ -495,7 +492,6 @@ begin
     if Code <> 0 then RaiseException(CustomMessage('ModelFailed'));
 #else
     if not Deploy('complete-install {#ProductVersion} ' + PayloadKind) then RaiseException(CustomMessage('ServiceFailed'));
-    if not WizardSilent then MsgBox(CustomMessage('ModelSetup'), mbInformation, MB_OK);
 #endif
     InstallComplete := True;
   end;

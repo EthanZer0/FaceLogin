@@ -2,7 +2,7 @@
 
 FaceLogin 3 is an independent C++20 implementation for Windows 10 21H2+/11 x64. The original `../FaceLogin` checkout is retained. This repository has no configured remote and does not update the original repository.
 
-**Development build.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera compatibility, accuracy and signed-distribution checks must pass before a production release. Installation never registers a Credential Provider automatically in this development build. `FaceLoginDeploy camera-test` explicitly opens the configured camera, checks three actual frames and inference isolation, and returns a nonzero exit code on failure; it does not save photographs or enroll an account.
+**Development build.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera compatibility, accuracy and signed-distribution checks must pass before a production release. The setup finish page opens Console for enrollment and explicit sign-in activation. `FaceLoginDeploy camera-test` explicitly opens the configured camera, checks three actual frames and inference isolation, and returns a nonzero exit code on failure; it does not save photographs or enroll an account.
 
 ## Build
 
@@ -40,7 +40,7 @@ Keep a working Windows password/PIN. Use a VM snapshot or dedicated test machine
 1. Run the development installer as administrator. It installs and starts `FaceLoginBroker3` without activating its login provider.
 2. Both models are already available after installation. Use Settings to choose buffalo_l or antelopev2. Offline import remains available for optional or separately licensed packs.
 3. Open `FaceLoginConsole.exe` from the ordinary user's session. Open the camera, check the live preview, capture, name the profile and save. Windows prompts for that account's password; no password is exposed to JavaScript. Device settings can open a separate `--settings` administrator window, which cannot enroll or edit faces.
-4. Use Diagnostics → Deploy and enable after enrollment and checks. This starts/configures the service, checks the chosen model, preserves the legacy provider state and registers the independent v3 CLSID.
+4. After saving a compatible profile, choose Finish and enable face sign-in. To enable later, use Enable face sign-in on the enrollment page or Deploy and enable in Diagnostics. The deployment helper checks the service and model, backs up the legacy provider state, and registers the v3 credential provider.
 5. Lock the test machine, select FaceLogin 3 and press a normal key to start recognition. Windows validates the resulting credentials.
 6. Run `FaceLoginDeploy.exe recover` as administrator to unregister v3, stop its service and restore the old provider/service state.
 
