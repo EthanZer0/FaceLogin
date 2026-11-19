@@ -32,6 +32,7 @@ enum class Message : uint16_t
     // Provider -> broker: receipt for a terminal failure. The broker waits for
     // this frame before disconnecting the auth pipe.
     AttemptResultAck,
+    DiagnosticsSnapshot,
     Last
 };
 struct Envelope

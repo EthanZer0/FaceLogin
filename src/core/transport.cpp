@@ -211,7 +211,8 @@ Envelope Call(Message type, const Json &body, uint64_t attempt, DWORD timeout)
     Check(ProcessIdToSessionId(GetCurrentProcessId(), &session), "ipc.session");
     e.session = session;
     SetBody(e, body);
-    WriteEnvelope(h.get(), e);
+    const auto writeTimeout = type == Message::DiagnosticsSnapshot ? 1000u : 30000u;
+    WriteEnvelope(h.get(), e, nullptr, writeTimeout);
     auto response = ReadEnvelope(h.get(), nullptr, timeout);
     if (response.request != e.request || response.attempt != e.attempt || response.session != e.session)
         throw std::runtime_error("ipc.correlation");
@@ -221,7 +222,7 @@ Envelope Call(Message type, const Json &body, uint64_t attempt, DWORD timeout)
         Envelope ack = e;
         ack.type = Message::Progress;
         SetBody(ack, Json::object());
-        WriteEnvelope(h.get(), ack);
+        WriteEnvelope(h.get(), ack, nullptr, writeTimeout);
     }
     return response;
 }

@@ -21,6 +21,8 @@ ComPtr<ICoreWebView2Controller> controller;
 ComPtr<ICoreWebView2> view;
 std::atomic_bool busy = false;
 std::thread work;
+std::thread snapshotWork;
+bool snapshotBusy = false;
 bool closing = false;
 bool settingsOnly = false;
 std::string previewToken;
@@ -108,8 +110,53 @@ void Respond(fl::Json *result)
     busy = false;
     if (closing) PostMessageW(window, WM_CLOSE, 0, 0);
 }
+void HandleDiagnosticsSnapshot(HWND target, int id)
+{
+    if (snapshotBusy)
+    {
+        auto reply = fl::Json{{"id", id}, {"ok", false}, {"error", "console.busy"}};
+        view->PostWebMessageAsJson(fl::Wide(reply.dump()).c_str());
+        return;
+    }
+    if (snapshotWork.joinable())
+        snapshotWork.join();
+    snapshotWork = std::thread([target, id] {
+        auto reply = std::make_unique<fl::Json>(fl::Json{{"id", id}, {"ok", true},
+                                                       {"data", fl::Json::object()}});
+        auto &data = reply->at("data");
+        try
+        {
+            data["deployment"] = fl::console::DeploymentStatus();
+        }
+        catch (const std::exception &)
+        {
+            // Broker diagnostics are still useful when SCM status is unavailable.
+        }
+        try
+        {
+            auto result = fl::Body(fl::Call(fl::Message::DiagnosticsSnapshot, fl::Json::object(), 0, 2000));
+            if (!result.value("ok", false))
+                throw std::runtime_error(result.value("error", std::string("request.failed")));
+            data["diagnostic"] = std::move(result.at("data"));
+        }
+        catch (const std::exception &)
+        {
+            // Return deployment status even if the Broker cannot answer.
+        }
+        if (PostMessageW(target, WM_APP + 3, 0, reinterpret_cast<LPARAM>(reply.get())))
+            reply.release();
+    });
+    snapshotBusy = true;
+}
 void HandleMessage(const fl::Json &request)
 {
+    if (closing)
+        return;
+    if (request.value("action", "") == "diagnosticsSnapshot")
+    {
+        HandleDiagnosticsSnapshot(window, request.value("id", 0));
+        return;
+    }
     if (busy.exchange(true))
     {
         auto result = fl::Json{{"id", request.value("id", 0)}, {"ok", false}, {"error", "console.busy"}};
@@ -325,6 +372,20 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         RECT bounds;
         GetClientRect(h, &bounds);
         controller->put_Bounds(bounds);
+        if (view)
+            view->PostWebMessageAsJson(w == SIZE_MINIMIZED
+                ? L"{\"event\":\"consoleVisibility\",\"visible\":false}"
+                : L"{\"event\":\"consoleVisibility\",\"visible\":true}");
+    }
+    if (msg == WM_APP + 3)
+    {
+        std::unique_ptr<fl::Json> reply(reinterpret_cast<fl::Json *>(l));
+        snapshotBusy = false;
+        if (view && !closing)
+            view->PostWebMessageAsJson(fl::Wide(reply->dump()).c_str());
+        if (closing)
+            PostMessageW(h, WM_CLOSE, 0, 0);
+        return 0;
     }
     if (msg == WM_APP + 1)
     {
@@ -341,7 +402,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     if (msg == WM_CLOSE)
     {
         closing = true;
-        if (busy) return 0;
+        if (busy || snapshotBusy) return 0;
         if (!previewToken.empty())
         {
             if (work.joinable()) work.join();
@@ -520,6 +581,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     }
     if (work.joinable())
         work.join();
+    if (snapshotWork.joinable())
+        snapshotWork.join();
     view.Reset();
     controller.Reset();
     CoUninitialize();

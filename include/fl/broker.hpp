@@ -93,6 +93,12 @@ class Broker
     std::shared_ptr<Enrollment> enrollment_;
     std::thread enrollmentThread_;
     Json previewPerformance_ = Json::object();
+    std::mutex diagnosticModelMutex_;
+    std::filesystem::path diagnosticModelPath_;
+    std::optional<ModelManifest> diagnosticModel_;
+    Json diagnosticFileStamps_;
+    ULONGLONG diagnosticRetryAt_ = 0;
+    std::optional<ModelManifest> DiagnosticModel(const std::filesystem::path &directory);
     void StopEnrollment();
     void Preview(std::shared_ptr<Enrollment>, Identity, Json, uint64_t);
     Json Configuration(bool preview = false);

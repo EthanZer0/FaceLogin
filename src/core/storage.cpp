@@ -231,9 +231,12 @@ bool FaceRows::CanMatch(const std::string &compatibility, const std::string &own
     });
 }
 
-FaceRows Store::ReadFaceRows()
+FaceRows Store::ReadFaceRows(const std::string *sid)
 {
-    Query q(db_, "SELECT id,sid,label,compat,embedding,created FROM faces");
+    Query q(db_, sid ? "SELECT id,sid,label,compat,embedding,created FROM faces WHERE sid=?"
+                     : "SELECT id,sid,label,compat,embedding,created FROM faces");
+    if (sid)
+        q.text(1, *sid);
     FaceRows result;
     while (q.row())
     {

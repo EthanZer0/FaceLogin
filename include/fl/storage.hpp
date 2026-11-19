@@ -24,7 +24,7 @@ class Store
     void Enroll(const Identity &, const Secret &, bool passwordless, const FaceTemplate &);
     void UpdatePassword(const Identity &, const Secret &, bool passwordless);
     std::vector<FaceTemplate> Faces();
-    FaceRows ReadFaceRows();
+    FaceRows ReadFaceRows(const std::string *sid = nullptr);
     Identity Account(const std::string &sid);
     Secret Password(const std::string &sid);
     void DeleteFace(const std::string &sid, int64_t id);

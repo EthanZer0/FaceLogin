@@ -151,6 +151,15 @@ TEST(Authorization, ManagementCannotReleasePasswords)
     user.system = true;
     EXPECT_NO_THROW(Authorize(user, true, Message::BeginAuthentication, 1));
 }
+TEST(Authorization, DiagnosticSnapshotAcceptsOnlyManagementInTheSameSession)
+{
+    Peer user;
+    user.session = 1;
+    EXPECT_NO_THROW(Authorize(user, false, Message::DiagnosticsSnapshot, 1));
+    EXPECT_THROW(Authorize(user, false, Message::DiagnosticsSnapshot, 2), std::exception);
+    user.system = true;
+    EXPECT_THROW(Authorize(user, true, Message::DiagnosticsSnapshot, 1), std::exception);
+}
 std::vector<float> Vector(float first = 1, float second = 0)
 {
     std::vector<float> v(512);

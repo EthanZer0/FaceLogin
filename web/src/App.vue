@@ -25,16 +25,22 @@ import UiSlider from "./components/UiSlider.vue";
 import UiSwitch from "./components/UiSwitch.vue";
 import UiHelp from "./components/UiHelp.vue";
 import UiDialog from "./components/UiDialog.vue";
-import { call, onSessionInvalidated } from "./bridge";
+import {
+  call,
+  diagnosticsSnapshot,
+  onConsoleVisibility,
+  onSessionInvalidated,
+} from "./bridge";
+import {
+  diagnosticRefresh,
+  groupEvents,
+  type DiagnosticEvent,
+} from "./diagnostics";
+import type { IconName } from "./icons";
 import { translate } from "./i18n";
 import { useAutoDismiss } from "./auto-dismiss";
 import { deploymentStatusKey, type DeploymentStatus } from "./deployment-state";
-import {
-  livenessChoices,
-  mergeSettingsDraft,
-  validFaceName,
-  isErrorEvent,
-} from "./ui-state";
+import { livenessChoices, mergeSettingsDraft, validFaceName } from "./ui-state";
 type Page = "enroll" | "faces" | "settings" | "diagnostics";
 const settingsOnly =
   new URLSearchParams(location.search).get("mode") === "admin";
@@ -89,12 +95,28 @@ const savedSettings = ref(""),
       savedSettings.value !== "" &&
       JSON.stringify(settings.value) !== savedSettings.value,
   );
-const logs = ref<any[]>([]),
-  logFilter = ref("all"),
-  diagnostic = ref<any>(null);
-const filteredLogs = computed(() =>
-  logs.value.filter(
-    (item) => logFilter.value !== "errors" || isErrorEvent(item),
+type DiagnosticSnapshot = {
+  model?: string;
+  modelReady?: boolean;
+  residentStatus?: string;
+  faceCounts?: { compatible: number; total: number };
+  identity?: { kind?: string; verified?: boolean };
+  events?: DiagnosticEvent[];
+};
+const diagnostic = ref<DiagnosticSnapshot | null>(null);
+const logFilter = ref("all");
+const diagnosticsLoading = ref(false);
+const diagnosticsFailed = ref(false);
+const diagnosticsConnected = ref<boolean | null>(null);
+const diagnosticsUpdated = ref(0);
+const diagnosticsNow = ref(new Date());
+const logGroups = computed(() =>
+  groupEvents(
+    diagnostic.value?.events ?? [],
+    resolvedLanguage.value,
+    t,
+    logFilter.value === "errors",
+    diagnosticsNow.value,
   ),
 );
 const session = ref(""),
@@ -565,7 +587,9 @@ async function confirmModal() {
       await call("recover", { confirmed: true });
       recoveryDone.value = true;
       health.value = diagnostic.value = null;
-      logs.value = [];
+      diagnosticsConnected.value = false;
+      diagnosticsUpdated.value = 0;
+      diagnosticsFailed.value = false;
       notice.value = t("recovery.success");
       completed = true;
       await readDeploymentStatus();
@@ -628,17 +652,143 @@ async function saveSettings() {
   await refresh();
   notice.value = t("status.saved");
 }
-async function loadDiagnostics() {
-  await readDeploymentStatus();
-  diagnostic.value = await call("diagnostics");
-  logs.value = [...(diagnostic.value.events || [])].reverse();
-  health.value = await call("health");
+const nativeVisible = ref(true);
+const pageVisible = ref(!document.hidden);
+const removeVisibilityListener = onConsoleVisibility((visible) => {
+  nativeVisible.value = visible;
+});
+function updateDocumentVisibility() {
+  pageVisible.value = !document.hidden;
 }
-function eventTitle(event: string) {
-  const key = "ui.event." + event;
-  const value = t(key);
-  return value === key ? event : value;
-}
+const diagnosticPoll = diagnosticRefresh(
+  () =>
+    diagnosticsSnapshot<{
+      diagnostic?: DiagnosticSnapshot;
+      deployment?: DeploymentStatus;
+    }>(),
+  (response) => {
+    diagnosticsNow.value = new Date();
+    if (
+      response.deployment &&
+      !recoveryPending.value &&
+      !deploymentPending.value
+    ) {
+      deploymentState.value = response.deployment;
+      if (response.deployment.enabled) recoveryDone.value = false;
+    }
+    if (!response.diagnostic) {
+      const offline =
+        response.deployment?.service === "stopped" ||
+        response.deployment?.service === "missing";
+      diagnosticsConnected.value = offline ? false : null;
+      diagnosticsFailed.value = true;
+      return;
+    }
+    diagnosticsConnected.value = true;
+    diagnosticsFailed.value = false;
+    diagnostic.value = response.diagnostic;
+    diagnosticsUpdated.value = diagnosticsNow.value.getTime();
+  },
+  () => {
+    diagnosticsConnected.value = null;
+    diagnosticsFailed.value = true;
+  },
+  (value) => {
+    diagnosticsLoading.value = value;
+  },
+);
+watch(
+  () =>
+    page.value === "diagnostics" &&
+    pageVisible.value &&
+    nativeVisible.value &&
+    !busy.value &&
+    !recoveryPending.value &&
+    !deploymentPending.value,
+  diagnosticPoll.setActive,
+  { immediate: true, flush: "sync" },
+);
+onMounted(() =>
+  document.addEventListener("visibilitychange", updateDocumentVisibility),
+);
+const diagnosticCards = computed(() => {
+  const current = diagnostic.value;
+  const connected = diagnosticsConnected.value;
+  const count = current?.faceCounts;
+  const resident = current?.residentStatus;
+  const residentNames: Record<string, string> = {
+    off: "diag.residentOnDemand",
+    warming: "diag.residentWarming",
+    ready: "diag.residentReady",
+    active: "diag.residentActive",
+    degraded: "diag.residentDegraded",
+  };
+  return [
+    {
+      icon: "server",
+      label: "ui.broker",
+      value: t(
+        connected === true
+          ? "diag.connected"
+          : connected === false
+            ? "diag.disconnected"
+            : "diag.unknown",
+      ),
+      tone:
+        connected === true
+          ? "good"
+          : connected === false
+            ? "warning"
+            : "neutral",
+    },
+    {
+      icon: "model",
+      label: "diag.model",
+      value:
+        current?.model === "antelopev2"
+          ? t("ui.modelAccurate")
+          : current?.model === "buffalo_l"
+            ? t("ui.modelStandard")
+            : t("diag.unknown"),
+      detail: current
+        ? t(current.modelReady ? "ui.verified" : "ui.needsSetup")
+        : undefined,
+      tone: current?.modelReady === false ? "warning" : "neutral",
+    },
+    {
+      icon: "brand",
+      label: "diag.faces",
+      value: count ? `${count.compatible} / ${count.total}` : "—",
+      detail: t("diag.compatibleTotal"),
+      tone: "neutral",
+    },
+    {
+      icon: "chip",
+      label: "diag.resident",
+      value: t(residentNames[resident ?? ""] ?? "diag.unknown"),
+      tone:
+        resident === "ready" || resident === "active"
+          ? "good"
+          : resident === "degraded"
+            ? "warning"
+            : "neutral",
+    },
+  ] satisfies {
+    icon: IconName;
+    label: string;
+    value: string;
+    tone: string;
+    detail?: string;
+  }[];
+});
+const updatedTime = computed(() =>
+  diagnosticsUpdated.value
+    ? new Date(diagnosticsUpdated.value).toLocaleTimeString(
+        resolvedLanguage.value,
+        { hourCycle: "h23" },
+      )
+    : "",
+);
 function exportDiagnostics() {
   if (!diagnostic.value) return;
   const data = {
@@ -647,7 +797,6 @@ function exportDiagnostics() {
       kind: diagnostic.value.identity?.kind,
       verified: diagnostic.value.identity?.verified,
     },
-    cameras: diagnostic.value.cameras?.map((c: any) => ({ name: c.name })),
   };
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
@@ -680,6 +829,9 @@ const removeSessionListener = onSessionInvalidated(() => {
 onBeforeUnmount(() => {
   notification.dispose();
   removeSessionListener();
+  removeVisibilityListener();
+  document.removeEventListener("visibilitychange", updateDocumentVisibility);
+  diagnosticPoll.setActive(false);
   ++generation;
   clearTimeout(timer);
   setImage();
@@ -1247,78 +1399,57 @@ onBeforeUnmount(() => {
               <div class="toolbar-actions">
                 <UiButton
                   icon="refresh"
-                  :disabled="busy"
-                  @click="run(loadDiagnostics)"
+                  :loading="diagnosticsLoading"
+                  @click="diagnosticPoll.refresh"
                   >{{ t("ui.refresh") }}</UiButton
                 >
                 <UiButton
                   icon="download"
-                  :disabled="!diagnostic || busy"
+                  :disabled="!diagnostic"
                   @click="exportDiagnostics"
                   >{{ t("action.export") }}</UiButton
                 >
               </div>
             </div>
-            <div class="diag-summary">
-              <div>
-                <span>{{ t("ui.broker") }}</span
-                ><strong :class="health ? 'state-good' : 'state-warning'">{{
-                  t(health ? "ui.connected" : "ui.offline")
-                }}</strong>
+            <dl class="diag-overview">
+              <div
+                v-for="card in diagnosticCards"
+                :key="card.label"
+                class="diag-overview-item"
+                :data-tone="card.tone"
+              >
+                <dt>
+                  <UiIcon :name="card.icon" :size="16" /><span>{{
+                    t(card.label)
+                  }}</span>
+                </dt>
+                <dd>
+                  <strong>{{ card.value }}</strong
+                  ><small v-if="card.detail">{{ card.detail }}</small>
+                </dd>
               </div>
-              <div>
-                <span>{{ t("ui.model") }}</span
-                ><strong
-                  :class="health?.modelReady ? 'state-good' : 'state-warning'"
-                  >{{
-                    t(health?.modelReady ? "ui.verified" : "ui.needsSetup")
-                  }}</strong
-                >
-              </div>
-              <div>
-                <span>{{ t("ui.faceProfiles") }}</span
-                ><strong>{{ compatibleCount }} / {{ faces.length }}</strong>
-              </div>
-              <div>
-                <span>{{ t("ui.inference") }}</span>
-                <strong
-                  :class="
-                    typeof diagnostic?.workerInferenceReady === 'boolean'
-                      ? diagnostic.workerInferenceReady
-                        ? 'state-good'
-                        : 'state-warning'
-                      : undefined
-                  "
-                  >{{
-                    typeof diagnostic?.workerInferenceReady === "boolean"
-                      ? t(
-                          diagnostic.workerInferenceReady
-                            ? "ui.verified"
-                            : "ui.needsSetup",
-                        )
-                      : "—"
-                  }}</strong
-                >
-              </div>
-            </div>
-            <div v-if="diagnostic && diagnostic.diagnosticDetail !== false" class="check-result compact">
-              <UiIcon
-                :name="diagnostic.workerInferenceReady ? 'check' : 'warning'"
-              /><span>{{
-                t(
-                  diagnostic.workerInferenceReady
-                    ? "ui.inferenceChecked"
-                    : "ui.checkIncomplete",
-                )
-              }}</span
-              ><span v-if="diagnostic.cameraError" class="state-warning truncate">{{
-                t(diagnostic.cameraError)
-              }}</span>
-            </div>
+            </dl>
             <div class="diag-content">
               <section class="log-panel">
                 <div class="panel-head">
-                  <h3>{{ t("ui.events") }}</h3>
+                  <div class="log-panel-heading">
+                    <h3>{{ t("ui.events") }}</h3>
+                    <small
+                      v-if="diagnosticsFailed || updatedTime"
+                      :class="{ 'state-warning': diagnosticsFailed }"
+                      :role="diagnosticsFailed ? 'status' : undefined"
+                    >
+                      {{
+                        t(
+                          diagnosticsFailed
+                            ? updatedTime
+                              ? "diag.stale"
+                              : "diag.refreshFailed"
+                            : "diag.updated",
+                        )
+                      }}<span v-if="updatedTime"> · {{ updatedTime }}</span>
+                    </small>
+                  </div>
                   <UiSegmented
                     v-model="logFilter"
                     :options="logFilterOptions"
@@ -1327,35 +1458,49 @@ onBeforeUnmount(() => {
                 </div>
                 <div
                   class="log-viewer"
-                  :class="{ 'is-empty': !filteredLogs.length }"
-                  role="log"
+                  :class="{ 'is-empty': !logGroups.length }"
+                  role="region"
                   :aria-label="t('ui.events')"
+                  :aria-busy="diagnosticsLoading && !diagnostic"
                 >
-                  <p v-if="!filteredLogs.length" class="log-empty">
-                    {{ t(diagnostic ? "ui.noEvents" : "ui.checkPrompt") }}
+                  <p v-if="!logGroups.length" class="log-empty">
+                    {{
+                      t(
+                        diagnostic
+                          ? "ui.noEvents"
+                          : diagnosticsFailed
+                            ? "diag.loadFailed"
+                            : "diag.loadingEvents",
+                      )
+                    }}
                   </p>
-                  <div
-                    v-for="(entry, index) in filteredLogs"
-                    :key="index"
-                    class="log-entry"
-                    :class="{ failure: isErrorEvent(entry) }"
+                  <section
+                    v-for="group in logGroups"
+                    :key="group.key"
+                    class="log-day"
+                    :aria-label="group.label"
                   >
-                    <time>{{ entry.timestamp || "—" }}</time>
-                    <div>
-                      <strong>{{ eventTitle(entry.event) }}</strong>
-                      <p v-if="entry.code">{{ t(entry.code) }}</p>
-                      <small v-if="typeof entry.status === 'number'"
-                        >NTSTATUS 0x{{
-                          (entry.status >>> 0).toString(16).padStart(8, "0")
-                        }}
-                        / 0x{{
-                          ((entry.substatus || 0) >>> 0)
-                            .toString(16)
-                            .padStart(8, "0")
-                        }}</small
+                    <h4>{{ group.label }}</h4>
+                    <div
+                      v-for="entry in group.rows"
+                      :key="entry.key"
+                      class="log-entry"
+                      :class="{
+                        failure: entry.severity === 'error',
+                        warning: entry.severity === 'warning',
+                      }"
+                    >
+                      <time
+                        :datetime="entry.timestamp"
+                        :title="entry.fullTime"
+                        >{{ entry.time }}</time
                       >
+                      <div>
+                        <strong>{{ entry.title }}</strong>
+                        <p v-if="entry.reason">{{ entry.reason }}</p>
+                      </div>
                     </div>
-                  </div>
+                  </section>
                 </div>
               </section>
               <div class="maintenance">

@@ -47,6 +47,39 @@ describe("native request lifecycle", () => {
     });
     await expect(cancel).resolves.toEqual({ cancelled: true });
   });
+  it("loads a diagnostic snapshot while a foreground request is still in flight", async () => {
+    let receive!: (event: { data: unknown }) => void;
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", {
+      chrome: {
+        webview: {
+          postMessage,
+          addEventListener: (_event: string, handler: typeof receive) => {
+            receive = handler;
+          },
+        },
+      },
+    });
+    const { call, diagnosticsSnapshot } = await import("./bridge");
+    const foreground = call("previewPoll", { token: "test" });
+    await Promise.resolve();
+    const snapshot = diagnosticsSnapshot();
+    expect(postMessage.mock.calls.map(([request]) => request.action)).toEqual([
+      "previewPoll",
+      "diagnosticsSnapshot",
+    ]);
+    const [pollRequest, snapshotRequest] = postMessage.mock.calls.map(
+      ([request]) => request,
+    );
+    receive({
+      data: { id: snapshotRequest.id, ok: true, data: { diagnostic: {} } },
+    });
+    await expect(snapshot).resolves.toEqual({ diagnostic: {} });
+    receive({
+      data: { id: pollRequest.id, ok: true, data: { phase: "preview" } },
+    });
+    await expect(foreground).resolves.toEqual({ phase: "preview" });
+  });
   it("dispatches session invalidation separately from RPC responses and unsubscribes", async () => {
     let receive!: (event: { data: any }) => void;
     vi.stubGlobal("window", {

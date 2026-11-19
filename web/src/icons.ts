@@ -1,4 +1,7 @@
 export const iconPaths = {
+  server: "M4 4h16v6H4zM4 14h16v6H4zM7 7h.01M7 17h.01",
+  model: "m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5",
+  chip: "M7 7h10v10H7zM10 10h4v4h-4zM9 3v4m6-4v4M9 17v4m6-4v4M3 9h4m-4 6h4m10-6h4m-4 6h4",
   power: "M12 3v9M7 5.8a8 8 0 1 0 10 0",
   close: "m6 6 12 12M18 6 6 18",
   chevron: "m7 10 5 5 5-5",

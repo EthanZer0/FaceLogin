@@ -549,6 +549,43 @@ void Broker::Preview(std::shared_ptr<Enrollment> session, Identity identity, Jso
         session->finished = true;
     }
 }
+std::optional<ModelManifest> Broker::DiagnosticModel(const std::filesystem::path &directory)
+{
+    std::lock_guard lock(diagnosticModelMutex_);
+    auto stamps = [&](const std::optional<ModelManifest> &manifest) {
+        Json values = Json::object();
+        auto stamp = [&](const std::string &name) {
+            auto path = directory / name;
+            std::error_code error;
+            auto size = std::filesystem::file_size(path, error);
+            if (error)
+                return;
+            auto time = std::filesystem::last_write_time(path, error);
+            if (!error)
+                values[name] = {size, time.time_since_epoch().count()};
+        };
+        stamp("manifest.json");
+        if (manifest)
+            for (const auto &item : manifest->document.at("files"))
+                stamp(item.at("name").get<std::string>());
+        return values;
+    };
+    if (diagnosticModelPath_ == directory && diagnosticFileStamps_ == stamps(diagnosticModel_) &&
+        (diagnosticModel_ || GetTickCount64() < diagnosticRetryAt_))
+        return diagnosticModel_;
+    diagnosticModelPath_ = directory;
+    try
+    {
+        diagnosticModel_ = ModelManifest::Load(directory);
+    }
+    catch (const std::exception &)
+    {
+        diagnosticModel_.reset();
+        diagnosticRetryAt_ = GetTickCount64() + 15000;
+    }
+    diagnosticFileStamps_ = stamps(diagnosticModel_);
+    return diagnosticModel_;
+}
 Json Broker::Manage(const Peer &p, Message type, const Json &body)
 {
     if (type == Message::ListCameras)
@@ -654,8 +691,9 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         }
         return latest;
     }
-    if (type == Message::Health || type == Message::Diagnostics)
+    if (type == Message::Health || type == Message::Diagnostics || type == Message::DiagnosticsSnapshot)
     {
+        const bool snapshot = type == Message::DiagnosticsSnapshot;
         auto settings = Configuration();
         std::optional<Json> expectedResident;
         Json status{{"version", "3.0.0"},
@@ -672,7 +710,11 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                     {"availableLiveness", Json::array({"none"})}};
         try
         {
-            auto m = ModelManifest::Load(Wide(settings.at("modelDirectory").get<std::string>()));
+            const auto directory = Wide(settings.at("modelDirectory").get<std::string>());
+            auto cached = snapshot ? DiagnosticModel(directory) : std::optional<ModelManifest>{ModelManifest::Load(directory)};
+            if (!cached)
+                throw std::runtime_error("model.unavailable");
+            const auto &m = *cached;
             auto mode = settings.value("liveness", std::string("none"));
             status["modelReady"] = true;
             status["compatibility"] = m.compatibility;
@@ -685,7 +727,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
             status["modelError"] = e.what();
         }
         status["residentStatus"] = ResidentStatus(status.value("resident", false), expectedResident);
-        if (type == Message::Diagnostics)
+        if (snapshot || type == Message::Diagnostics)
         {
             const bool privileged = p.admin || p.system;
             if (body.value("validateCapture", false) && !privileged)
@@ -716,6 +758,20 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
             {
                 std::lock_guard lock(enrollmentMutex_);
                 status["previewPerformance"] = previewPerformance_;
+            }
+            if (snapshot)
+            {
+                FaceRows rows;
+                if (!p.system)
+                {
+                    std::lock_guard lock(storeMutex_);
+                    rows = store_.ReadFaceRows(&p.sid);
+                }
+                const auto compat = status.value("compatibility", std::string{});
+                const auto compatible = compat.empty() ? 0 : std::count_if(rows.usable.begin(), rows.usable.end(),
+                    [&](const FaceTemplate &face) { return face.compatibility == compat; });
+                status["faceCounts"] = {{"compatible", compatible}, {"total", rows.usable.size() + rows.damaged.size()}};
+                return status;
             }
             if (!privileged)
                 return status;

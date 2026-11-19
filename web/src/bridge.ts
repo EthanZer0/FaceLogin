@@ -4,6 +4,7 @@ type Reply = {
   ok: boolean;
   data?: unknown;
   error?: string;
+  visible?: boolean;
 };
 declare global {
   interface Window {
@@ -28,6 +29,13 @@ const pending = new Map<
 >();
 let sequence = 0;
 const sessionListeners = new Set<() => void>();
+const visibilityListeners = new Set<(visible: boolean) => void>();
+let consoleVisible = true;
+export function onConsoleVisibility(listener: (visible: boolean) => void) {
+  visibilityListeners.add(listener);
+  listener(consoleVisible);
+  return () => visibilityListeners.delete(listener);
+}
 export function onSessionInvalidated(listener: () => void) {
   sessionListeners.add(listener);
   return () => {
@@ -36,6 +44,11 @@ export function onSessionInvalidated(listener: () => void) {
 }
 window.chrome?.webview.addEventListener("message", (event) => {
   const reply = event.data;
+  if (reply.event === "consoleVisibility") {
+    consoleVisible = reply.visible !== false;
+    visibilityListeners.forEach((listener) => listener(consoleVisible));
+    return;
+  }
   if (reply.event === "sessionInvalidated") {
     sessionListeners.forEach((listener) => listener());
     return;
@@ -57,11 +70,19 @@ function send<T = any>(action: string, body: unknown = {}): Promise<T> {
         pending.delete(id);
         reject(new Error("ipc.timeout"));
       },
-      ["recover", "deploy"].includes(action) ? 300000 : 45000,
+      action === "diagnosticsSnapshot"
+        ? 8000
+        : ["recover", "deploy"].includes(action)
+          ? 300000
+          : 45000,
     );
     pending.set(id, { resolve, reject, timer });
     window.chrome!.webview.postMessage({ id, action, body });
   });
+}
+
+export function diagnosticsSnapshot<T>() {
+  return send<T>("diagnosticsSnapshot");
 }
 
 let requests: Promise<unknown> = Promise.resolve();
