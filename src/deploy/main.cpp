@@ -3,6 +3,7 @@
 #include "fl/identity.hpp"
 #include "fl/deployment.hpp"
 #include "fl/console_deployment.hpp"
+#include "setup.hpp"
 #include <sddl.h>
 #include <aclapi.h>
 #include <iostream>
@@ -55,7 +56,7 @@ void Secure(const std::filesystem::path &p, bool userRead)
     if (error)
         throw std::runtime_error("deploy.acl");
 }
-void Registration(bool enable)
+void Registration(bool enable, const std::filesystem::path &directory = fl::ExeDir())
 {
     if (!enable)
     {
@@ -72,7 +73,7 @@ void Registration(bool enable)
         }
         return;
     }
-    auto dll = fl::ExeDir() / L"FaceLoginCredentialProvider.dll";
+    auto dll = directory / L"FaceLoginCredentialProvider.dll";
     HMODULE module =
         LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     fl::Check(module != nullptr, "deploy.provider");
@@ -133,7 +134,7 @@ bool ExistsKey(const wchar_t *path)
 }
 void BackupLegacy(SC_HANDLE manager)
 {
-    auto backup = fl::DataDir() / "legacy-registration.hiv";
+    auto backup = fl::DataDir() / "backups" / "legacy-registration.hiv";
     if (ExistsKey(LegacyProvider) && !std::filesystem::exists(backup))
     {
         // RegSaveKey requires backup privilege; a failed backup aborts activation.
@@ -167,7 +168,7 @@ void BackupLegacy(SC_HANDLE manager)
         state["serviceRunning"] = status.dwCurrentState == SERVICE_RUNNING;
         CloseServiceHandle(old);
     }
-    auto statePath = fl::DataDir() / "legacy-state.json";
+    auto statePath = fl::DataDir() / "backups" / "legacy-state.json";
     if (!std::filesystem::exists(statePath))
     {
         std::ofstream out(statePath);
@@ -186,13 +187,13 @@ void BackupLegacy(SC_HANDLE manager)
 }
 void RestoreLegacy(SC_HANDLE manager, std::optional<fl::Json> snapshot = std::nullopt)
 {
-    auto path = fl::DataDir() / "legacy-state.json";
+    auto path = fl::DataDir() / "backups" / "legacy-state.json";
     if (!snapshot && !std::filesystem::exists(path))
         return;
     auto state = snapshot ? *snapshot : fl::ReadJson(path);
     if (state.value("provider", false) && !ExistsKey(LegacyProvider))
     {
-        auto backup = fl::DataDir() / "legacy-registration.hiv";
+        auto backup = fl::DataDir() / "backups" / "legacy-registration.hiv";
         if (!std::filesystem::exists(backup))
             throw std::runtime_error("deploy.legacyBackupMissing");
         HANDLE raw = nullptr;
@@ -222,24 +223,7 @@ void RestoreLegacy(SC_HANDLE manager, std::optional<fl::Json> snapshot = std::nu
 }
 void InstallService(SC_HANDLE manager)
 {
-    PWSTR knownPath = nullptr;
-    fl::Check(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &knownPath)),
-              "deploy.programFiles");
-    auto programFiles = std::filesystem::weakly_canonical(knownPath);
-    CoTaskMemFree(knownPath);
-    auto directory = std::filesystem::weakly_canonical(fl::ExeDir());
-    if (directory.parent_path() != programFiles)
-        throw std::runtime_error("deploy.untrustedInstallDirectory");
-    Secure(directory, true);
-    Secure(fl::DataDir(), false);
-    Secure(fl::DataDir() / "logs", false);
-    Secure(fl::DataDir() / "models", true);
-    for (const auto &model : {"buffalo_l", "antelopev2"})
-    {
-        auto path = fl::DataDir() / "models" / model;
-        if (std::filesystem::exists(path))
-            Secure(path, true);
-    }
+    fl::installation::PrepareLayout(fl::ExeDir());
     auto exe = fl::ExeDir() / L"FaceLoginBroker.exe";
     auto binary = L"\"" + exe.wstring() + L"\"";
     SC_HANDLE existing = OpenServiceW(manager, fl::ServiceName, SERVICE_CHANGE_CONFIG);
@@ -308,7 +292,7 @@ void PrepareDeployment(SC_HANDLE manager)
                                    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr),
               "deploy.configure");
 }
-void WaitForHealth()
+void WaitForHealth(bool requireUnifiedLayout = false)
 {
     auto deadline = GetTickCount64() + 15000;
     do
@@ -325,6 +309,8 @@ void WaitForHealth()
         }
         if (health.value("ok", false))
         {
+            if (requireUnifiedLayout && health.at("data").value("dataLayout", 0) != 2)
+                throw std::runtime_error("deployment.healthFailed");
             if (!health.at("data").value("modelReady", false))
                 throw std::runtime_error("deploy.modelNotReady");
             return;
@@ -332,6 +318,269 @@ void WaitForHealth()
         Sleep(250);
     } while (GetTickCount64() < deadline);
     throw std::runtime_error("deployment.healthFailed");
+}
+
+struct ExistingService
+{
+    std::wstring command;
+    DWORD startType = SERVICE_AUTO_START;
+    bool running = false;
+};
+
+ExistingService InstalledService(SC_HANDLE manager)
+{
+    auto raw = OpenServiceW(manager, fl::ServiceName, SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS);
+    if (!raw)
+    {
+        if (GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST)
+            return {};
+        throw std::runtime_error("deploy.openService");
+    }
+    ServiceHandle service(raw);
+    DWORD bytes = 0;
+    QueryServiceConfigW(raw, nullptr, 0, &bytes);
+    std::vector<BYTE> buffer(bytes);
+    auto *config = reinterpret_cast<QUERY_SERVICE_CONFIGW *>(buffer.data());
+    fl::Check(bytes && QueryServiceConfigW(raw, config, bytes, &bytes), "deploy.serviceConfig");
+    SERVICE_STATUS status{};
+    fl::Check(QueryServiceStatus(raw, &status), "deploy.serviceStatus");
+    if (_wcsicmp(config->lpServiceStartName, L"LocalSystem") != 0 ||
+        config->dwServiceType != SERVICE_WIN32_OWN_PROCESS)
+        throw std::runtime_error("deploy.serviceConfig");
+    return {config->lpBinaryPathName, config->dwStartType, status.dwCurrentState != SERVICE_STOPPED};
+}
+std::wstring BrokerCommand(const std::filesystem::path &root)
+{
+    return L"\"" + (root / L"FaceLoginBroker.exe").wstring() + L"\"";
+}
+bool SamePath(const std::filesystem::path &a, const std::filesystem::path &b)
+{
+    return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+std::filesystem::path UpgradeDirectory(const std::filesystem::path &target)
+{
+    return target / L"data" / L"private" / L"backups" / L"install-pending";
+}
+bool ProviderEnabled()
+{
+    return fl::console::DeploymentStatus().value("enabled", false);
+}
+void CheckProviderPath(const std::filesystem::path &previous)
+{
+    if (!ProviderEnabled())
+        return;
+    if (previous.empty())
+        throw std::runtime_error("deploy.installConflict");
+    const auto key = std::wstring(L"SOFTWARE\\Classes\\CLSID\\") + fl::ProviderGuidText + L"\\InprocServer32";
+    wchar_t value[32768]{};
+    DWORD bytes = sizeof(value);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), nullptr, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+                     nullptr, value, &bytes) != ERROR_SUCCESS ||
+        !SamePath(value, previous / L"FaceLoginCredentialProvider.dll"))
+        throw std::runtime_error("deploy.installConflict");
+}
+void CheckInstallTargets(const std::filesystem::path &target, const std::filesystem::path &previous)
+{
+    fl::installation::CheckDirectory(target, true);
+    if (std::filesystem::exists(target))
+    {
+        fl::installation::CheckInstalledFiles(target);
+        fl::installation::CheckDataPaths(target);
+    }
+    if (!previous.empty())
+    {
+        fl::installation::CheckInstalledFiles(previous);
+        fl::installation::CheckDataPaths(previous);
+        if (!std::filesystem::is_regular_file(previous / L"FaceLoginDeploy.exe"))
+            throw std::runtime_error("deploy.installConflict");
+    }
+    const auto registered = fl::installation::ReadInstallDir();
+    if (!registered.empty() && (previous.empty() || !SamePath(registered, previous)))
+        throw std::runtime_error("deploy.installConflict");
+    if ((previous.empty() || !SamePath(target, previous)) && std::filesystem::exists(target))
+        for (const auto &entry : std::filesystem::directory_iterator(target))
+            if (entry.path().filename() != L"data")
+                throw std::runtime_error("deploy.installConflict");
+}
+std::vector<std::string> OldUninstallers(const std::filesystem::path &previous)
+{
+    std::vector<std::string> names;
+    for (const auto &file : std::filesystem::directory_iterator(previous))
+    {
+        const auto name = file.path().filename().wstring();
+        if (name.size() == 12 && name.starts_with(L"unins") && name.ends_with(L".exe") &&
+            name.substr(5, 3).find_first_not_of(L"0123456789") == std::wstring::npos && file.is_regular_file())
+            names.push_back(fl::Utf8(name));
+    }
+    return names;
+}
+void SetOldUninstallers(const std::filesystem::path &previous, const fl::Json &state, bool retire)
+{
+    for (const auto &name : state.at("uninstallers"))
+    {
+        const auto original = previous / fl::Wide(name.get<std::string>());
+        const auto archived = previous / (original.filename().wstring() + L".migrated");
+        if (retire)
+            std::filesystem::rename(original, archived);
+        else if (std::filesystem::exists(archived))
+            std::filesystem::rename(archived, original);
+    }
+}
+void PrepareSetup(SC_HANDLE manager, const std::filesystem::path &target, const std::filesystem::path &previous,
+                  const std::filesystem::path &model, bool full)
+{
+    namespace fs = std::filesystem;
+    CheckInstallTargets(target, previous);
+    auto prior = InstalledService(manager);
+    if (!prior.command.empty() && (previous.empty() || _wcsicmp(prior.command.c_str(), BrokerCommand(previous).c_str())))
+        throw std::runtime_error("deploy.installConflict");
+    CheckProviderPath(previous);
+    const bool enabled = ProviderEnabled();
+    const bool inplace = !previous.empty() && SamePath(target, previous);
+    if (inplace && fs::exists(previous / L"FaceLoginCredentialProvider.dll"))
+    {
+        // Replacing a Provider that LogonUI is still loading must wait until
+        // Windows releases it. Check before stopping the active service.
+        const auto dll = previous / L"FaceLoginCredentialProvider.dll";
+        fl::Handle writable(CreateFileW(dll.c_str(), GENERIC_WRITE | DELETE,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        auto error = writable ? ERROR_SUCCESS : GetLastError();
+        if (error == ERROR_SHARING_VIOLATION || error == ERROR_ACCESS_DENIED || error == ERROR_LOCK_VIOLATION)
+            throw std::runtime_error("deploy.restartRequired");
+        fl::Check(static_cast<bool>(writable), "deploy.provider");
+    }
+    fl::installation::PrepareLayout(target);
+    const auto backup = UpgradeDirectory(target);
+    if (fs::exists(backup))
+        throw std::runtime_error("deploy.pendingInstall");
+    const auto selected = fl::setup::CheckModel(target, previous);
+    if (!selected.ready && model.empty() && !full)
+        throw std::runtime_error("deploy.modelNotReady");
+    if (!selected.ready && !model.empty() && fl::ModelManifest::Load(model).id != selected.id)
+        throw std::runtime_error("deploy.modelNotReady");
+    fl::installation::CreateProtectedDirectory(backup, false);
+    try
+    {
+        if (inplace)
+            fl::setup::CopyPayload(previous, backup / L"program", full);
+        fl::Json modelPresence = fl::Json::object();
+        for (const auto *id : {"buffalo_l", "antelopev2"})
+            modelPresence[id] = fs::exists(target / L"data" / L"models" / id);
+        auto state = fl::Json{{"previous", fl::Utf8(previous.wstring())}, {"service", fl::Utf8(prior.command)},
+                              {"startType", prior.startType}, {"running", prior.running}, {"provider", enabled},
+                              {"hadDatabase", fs::exists(target / L"data" / L"private" / L"accounts.sqlite")},
+                              {"model", selected.id}, {"modelPresence", std::move(modelPresence)},
+                              {"uninstallers", !inplace && !previous.empty() ? OldUninstallers(previous)
+                                                                            : std::vector<std::string>{}}};
+        std::ofstream record(backup / L"state.json", std::ios::binary);
+        record << state.dump();
+        record.close();
+        if (!record)
+            throw std::runtime_error("deploy.installRecord");
+    }
+    catch (...)
+    {
+        std::error_code error;
+        fs::remove_all(backup, error);
+        throw;
+    }
+    Stop(manager, fl::ServiceName);
+    fl::setup::Migrate(target, previous, model);
+}
+void CompleteSetup(SC_HANDLE manager, const std::wstring &version, bool full)
+{
+    namespace fs = std::filesystem;
+    const auto target = fl::installation::CheckDirectory(fl::ExeDir());
+    fl::installation::CheckDataPaths(target);
+    const auto backup = UpgradeDirectory(target);
+    const auto state = fl::ReadJson(backup / L"state.json");
+    const auto previous = fs::path(fl::Wide(state.at("previous").get<std::string>()));
+    if (full)
+    {
+        fl::VerifyBundledModels(target / L"bundled-models");
+        if (!fl::setup::CheckModel(target, previous).ready)
+        {
+            const auto id = state.at("model").get<std::string>();
+            fl::setup::CopyModel(target / L"bundled-models" / id, target / L"data" / L"models" / id, id);
+        }
+    }
+    InstallService(manager);
+    WaitForHealth(true);
+    if (state.at("provider").get<bool>() && !SamePath(target, previous))
+        Registration(true);
+    SetOldUninstallers(previous, state, true);
+    if (!state.at("running").get<bool>() && !state.at("service").get<std::string>().empty())
+    {
+        Stop(manager, fl::ServiceName);
+        ServiceHandle service(OpenServiceW(manager, fl::ServiceName, SERVICE_CHANGE_CONFIG));
+        fl::Check(ChangeServiceConfigW(service.value, SERVICE_NO_CHANGE, state.at("startType").get<DWORD>(),
+                                       SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                       nullptr), "deploy.configure");
+    }
+    fl::installation::Record(target, version);
+    // Retained model copies sit under the protected directory until the
+    // newly installed Broker has verified the active package.
+    for (const auto *id : {L"buffalo_l.setup-previous", L"antelopev2.setup-previous"})
+    {
+        std::error_code error;
+        fs::remove_all(fl::ModelDataDir() / id, error);
+    }
+    std::error_code error;
+    fs::remove_all(backup, error);
+}
+void RestoreSetup(SC_HANDLE manager, const std::filesystem::path &target)
+{
+    namespace fs = std::filesystem;
+    fl::installation::CheckDirectory(target, true);
+    fl::installation::CheckDataPaths(target);
+    const auto backup = UpgradeDirectory(target);
+    const auto file = backup / L"state.json";
+    if (!fs::exists(file))
+        return;
+    const auto state = fl::ReadJson(file);
+    const auto previous = fs::path(fl::Wide(state.at("previous").get<std::string>()));
+    const auto servicePath = fl::Wide(state.at("service").get<std::string>());
+    Stop(manager, fl::ServiceName);
+    if (fs::exists(backup / L"program"))
+        fl::setup::CopyPayload(backup / L"program", target);
+    SetOldUninstallers(previous, state, false);
+    if (state.at("provider").get<bool>() && !SamePath(target, previous))
+        Registration(true, previous);
+    if (!state.at("hadDatabase").get<bool>())
+    {
+        const auto db = target / L"data" / L"private";
+        for (const auto *name : {L"accounts.sqlite", L"accounts.sqlite-journal", L"accounts.sqlite.setup"})
+            fs::remove(db / name);
+    }
+    const auto models = target / L"data" / L"models";
+    for (const auto *id : {L"buffalo_l", L"antelopev2"})
+    {
+        const auto saved = models / (std::wstring(id) + L".setup-previous");
+        if (fs::exists(saved))
+        {
+            fs::remove_all(models / id);
+            fs::rename(saved, models / id);
+        }
+        else if (!state.at("modelPresence").at(fl::Utf8(id)).get<bool>())
+            fs::remove_all(models / id);
+    }
+    auto raw = OpenServiceW(manager, fl::ServiceName, SERVICE_CHANGE_CONFIG | DELETE);
+    if (raw)
+    {
+        ServiceHandle service(raw);
+        if (servicePath.empty())
+            fl::Check(DeleteService(raw), "deploy.deleteService");
+        else
+            fl::Check(ChangeServiceConfigW(raw, SERVICE_NO_CHANGE, state.at("startType").get<DWORD>(),
+                                           SERVICE_NO_CHANGE, servicePath.c_str(), nullptr, nullptr, nullptr,
+                                           nullptr, nullptr, nullptr), "deploy.configure");
+    }
+    else if (!servicePath.empty() || GetLastError() != ERROR_SERVICE_DOES_NOT_EXIST)
+        throw std::runtime_error("deployment.rollbackFailed");
+    if (state.at("running").get<bool>())
+        Start(manager, fl::ServiceName);
+    fs::remove_all(backup);
 }
 struct DeploymentLock
 {
@@ -463,10 +712,54 @@ int wmain(int argc, wchar_t **argv)
             std::cout << fl::VerifyBundledModels(root).dump() << '\n';
             return 0;
         }
+        if (command == L"inspect-install")
+        {
+            if (argc != 5)
+                return 2;
+            Admin();
+            CheckInstallTargets(argv[2], argv[3]);
+            const auto check = fl::setup::CheckModel(argv[2], argv[3]);
+            std::ofstream report(argv[4], std::ios::binary);
+            report << check.id;
+            report.close();
+            if (!report)
+                throw std::runtime_error("deploy.installRecord");
+            return check.ready ? 0 : fl::deployment::ModelNotReady;
+        }
+        if (command == L"check-model-pack")
+        {
+            if (argc != 4)
+                return 2;
+            const auto manifest = fl::ModelManifest::Load(argv[2]);
+            if (manifest.id != fl::Utf8(argv[3]))
+                throw std::runtime_error("deploy.modelNotReady");
+            return 0;
+        }
         Admin();
         DeploymentLock operation;
         ServiceHandle manager(
             OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE));
+        if (command == L"prepare-install")
+        {
+            if (argc != 6)
+                return 2;
+            PrepareSetup(manager.value, argv[2], argv[3], argv[4], std::wstring_view(argv[5]) == L"full");
+            return 0;
+        }
+        if (command == L"complete-install")
+        {
+            if (argc != 4)
+                return 2;
+            CompleteSetup(manager.value, argv[2], std::wstring_view(argv[3]) == L"full");
+            return 0;
+        }
+        if (command == L"rollback-install")
+        {
+            if (argc != 3)
+                return 2;
+            RestoreSetup(manager.value, argv[2]);
+            return 0;
+        }
         if (command == L"prepare-upgrade" || command == L"resume-service")
         {
             SC_HANDLE raw = OpenServiceW(manager.value, fl::ServiceName, SERVICE_QUERY_STATUS);
@@ -491,6 +784,7 @@ int wmain(int argc, wchar_t **argv)
         if (command == L"install")
         {
             InstallService(manager.value);
+            fl::installation::Record(fl::ExeDir(), L"3.0.0");
             std::cout << "Service installed. Use Console to enroll and enable face login.\n";
             return 0;
         }
@@ -500,8 +794,8 @@ int wmain(int argc, wchar_t **argv)
                 return 2;
             auto source = std::filesystem::weakly_canonical(argv[2]);
             auto manifest = fl::ModelManifest::Load(source);
-            auto target = fl::DataDir() / "models" / manifest.id;
-            auto staging = fl::DataDir() / "models" / (manifest.id + ".staging");
+            auto target = fl::ModelDataDir() / manifest.id;
+            auto staging = fl::ModelDataDir() / (manifest.id + ".staging");
             if (std::filesystem::exists(staging))
                 throw std::runtime_error("deploy.stagingExists");
             Secure(staging, true);
@@ -543,7 +837,7 @@ int wmain(int argc, wchar_t **argv)
             auto previous = fl::console::DeploymentStatus();
             auto legacy = LegacyState(manager.value);
             fl::deployment::Run({[&] { PrepareDeployment(manager.value); },
-                                 [&] { Start(manager.value, fl::ServiceName); }, WaitForHealth,
+                                 [&] { Start(manager.value, fl::ServiceName); }, [] { WaitForHealth(); },
                                  [&] { BackupLegacy(manager.value); }, [] { Registration(true); },
                                  [] { Registration(false); }, [&] { RestoreLegacy(manager.value, legacy); }},
                                 previous.value("enabled", false));
@@ -551,6 +845,8 @@ int wmain(int argc, wchar_t **argv)
         }
         if (command == L"enable")
         {
+            PrepareDeployment(manager.value);
+            Start(manager.value, fl::ServiceName);
             auto health = fl::Body(fl::Call(fl::Message::Health, fl::Json::object()));
             if (!health.value("ok", false) || !health.at("data").value("modelReady", false))
                 throw std::runtime_error("deploy.modelNotReady");
@@ -580,6 +876,8 @@ int wmain(int argc, wchar_t **argv)
         }
         if (command == L"uninstall")
         {
+            if (!fl::console::TrustedInstallation())
+                throw std::runtime_error("deploy.installConflict");
             Registration(false);
             Stop(manager.value, fl::ServiceName);
             SC_HANDLE service = OpenServiceW(manager.value, fl::ServiceName, DELETE);
@@ -589,6 +887,7 @@ int wmain(int argc, wchar_t **argv)
                 fl::Check(DeleteService(service), "deploy.deleteService");
             }
             RestoreLegacy(manager.value);
+            fl::installation::ClearRecord(fl::ExeDir());
             return 0;
         }
         return 2;

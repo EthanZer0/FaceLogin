@@ -1,6 +1,20 @@
 #ifndef SourceDir
   #define SourceDir "..\out\build\bin\Release"
 #endif
+#ifndef ProductVersion
+  #define ProductVersion "3.0.0"
+#endif
+#ifndef ModelBaseUrl
+  #define ModelBaseUrl ""
+#endif
+#ifndef BuffaloPackHash
+  #define BuffaloPackHash ""
+  #define BuffaloPackSize "0"
+#endif
+#ifndef AntelopePackHash
+  #define AntelopePackHash ""
+  #define AntelopePackSize "0"
+#endif
 [Setup]
 #ifdef ModelsVerification
 AppId=FaceLogin3-Model-Payload-Verification
@@ -17,16 +31,31 @@ DefaultDirName={autopf}\FaceLogin3
 PrivilegesRequired=admin
 OutputDir=..\dist
 #ifdef SigningEnabled
+#ifdef WithBundledModels
+OutputBaseFilename=FaceLogin3Setup-full
+#else
 OutputBaseFilename=FaceLogin3Setup
+#endif
 SignTool=FaceLoginSign
 SignedUninstaller=yes
 #else
-OutputBaseFilename=FaceLogin3Setup-dev-unsigned
+#ifdef WithBundledModels
+OutputBaseFilename=FaceLogin3Setup-full-dev-unsigned
+#else
+OutputBaseFilename=FaceLogin3Setup-lite-dev-unsigned
+#endif
 #endif
 LicenseFile=..\models\MODEL_TERMS.txt
 #endif
-AppVersion=3.0.0
+AppVersion={#ProductVersion}
+#ifdef ModelsVerification
 DisableDirPage=yes
+#else
+DisableDirPage=no
+UsePreviousAppDir=yes
+SetupMutex=Global\FaceLogin3.Setup
+ArchiveExtraction=full
+#endif
 DefaultGroupName=FaceLogin 3
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -50,9 +79,9 @@ korean.OpenConsole=FaceLogin 열기
 english.ServiceFailed=Service installation failed. Use Windows password/PIN and check the service status.
 chinese.ServiceFailed=服务安装失败。请使用 Windows 密码或 PIN，并检查服务状态。
 korean.ServiceFailed=서비스 설치 실패. Windows 암호/PIN을 사용하고 서비스 상태를 확인하세요.
-english.ModelSetup=Both models are installed. Enroll a face, then use Deploy and enable in Diagnostics. This development installer does not enable face login automatically.
-chinese.ModelSetup=两套模型已安装。录入人脸后，在“诊断与日志”中点击“部署并启用”。此开发安装包不会自动启用人脸登录。
-korean.ModelSetup=두 모델이 설치되었습니다. 얼굴 등록 후 진단에서 배포 및 활성화를 실행하세요. 개발 설치 프로그램은 얼굴 로그인을 자동 활성화하지 않습니다.
+english.ModelSetup=The selected model is ready. Enroll a face, then use Deploy and enable in Diagnostics. This development installer does not enable face login automatically.
+chinese.ModelSetup=所需模型已准备好。录入人脸后，在“诊断与日志”中点击“部署并启用”。此开发安装包不会自动启用人脸登录。
+korean.ModelSetup=선택한 모델이 준비되었습니다. 얼굴 등록 후 진단에서 배포 및 활성화를 실행하세요. 개발 설치 프로그램은 얼굴 로그인을 자동 활성화하지 않습니다.
 english.ModelFailed=Bundled model verification failed. Installation could not complete.
 chinese.ModelFailed=内置模型完整性校验失败，安装未完成。
 korean.ModelFailed=내장 모델 무결성 확인에 실패하여 설치를 완료하지 못했습니다.
@@ -62,6 +91,37 @@ korean.PrepareFailed=업데이트를 위해 FaceLogin 서비스를 중지할 수
 english.UninstallFailed=Could not stop/unregister FaceLogin. Uninstall was cancelled to preserve recovery files.
 chinese.UninstallFailed=无法停止或注销 FaceLogin。卸载已取消，恢复文件已保留。
 korean.UninstallFailed=FaceLogin 중지/등록 해제 실패. 복구 파일을 보존하기 위해 제거를 취소했습니다.
+
+english.TargetInvalid=Choose a dedicated protected folder on a local NTFS drive. If this is an upgrade, check that it points to the installed FaceLogin 3.
+chinese.TargetInvalid=请选择本机 NTFS 磁盘上受保护的专用目录。升级时请确认已定位现有 FaceLogin 3。
+korean.TargetInvalid=로컬 NTFS 드라이브의 보호된 전용 폴더를 선택하세요. 업그레이드 시 기존 FaceLogin 3 경로를 확인하세요.
+english.MoveInstall=Move the existing installation to a new folder
+chinese.MoveInstall=将现有安装迁移到新目录
+korean.MoveInstall=기존 설치를 새 폴더로 이동
+english.ModelTitle=Prepare a recognition model
+chinese.ModelTitle=准备识别模型
+korean.ModelTitle=인식 모델 준비
+english.ModelDescription=Choose a verified package for %1 to continue to installation.
+chinese.ModelDescription=需要准备 %1 模型。验证通过后即可继续安装。
+korean.ModelDescription=설치를 계속하려면 검증된 %1 패키지를 선택하세요.
+english.ModelLocal=Choose a local FaceLogin model package
+chinese.ModelLocal=选择本地 FaceLogin 模型包
+korean.ModelLocal=로컬 FaceLogin 모델 패키지 선택
+english.ModelDownload=Download model (%1 MiB)
+chinese.ModelDownload=下载模型（%1 MiB）
+korean.ModelDownload=모델 다운로드 (%1 MiB)
+english.ModelPrepareFailed=The package is missing, damaged, or does not match the required release. Choose a verified FaceLogin package or retry the download.
+chinese.ModelPrepareFailed=模型包缺失、已损坏或与所需发布版本不匹配。请选择经过验证的 FaceLogin 模型包，或重新下载。
+korean.ModelPrepareFailed=패키지가 없거나 손상되었거나 필요한 버전과 일치하지 않습니다. 검증된 패키지를 선택하거나 다운로드를 다시 시도하세요.
+english.ModelRepairNotice=If the replacement weights use a different compatibility ID, existing faces may require reenrollment. Continue?
+chinese.ModelRepairNotice=如果替换权重的兼容标识不同，已有档案可能需要重新录入。是否继续？
+korean.ModelRepairNotice=교체 가중치의 호환 ID가 다르면 얼굴을 다시 등록해야 할 수 있습니다. 계속하시겠습니까?
+english.RestartRequired=Windows is still using the FaceLogin login component. Restart Windows, sign in, then run this installer again.
+chinese.RestartRequired=Windows 仍在使用 FaceLogin 登录组件。请重启 Windows、登录后重新运行安装器。
+korean.RestartRequired=Windows가 FaceLogin 로그인 구성 요소를 사용 중입니다. Windows를 다시 시작하고 로그인한 뒤 설치 프로그램을 다시 실행하세요.
+english.RollbackFailed=Setup could not restore the previous installation. Use Windows password or PIN to sign in. The recovery files have been preserved.
+chinese.RollbackFailed=安装器未能恢复上一次安装。请使用 Windows 密码或 PIN 登录，恢复文件已保留。
+korean.RollbackFailed=설치 프로그램이 이전 설치를 복원하지 못했습니다. Windows 암호 또는 PIN을 사용해 로그인하세요. 복구 파일은 보존되었습니다.
 [Files]
 ; Keep pre-install resources before the large solid-compressed model payload.
 Source: "{#SourceDir}\FaceLoginDeploy.exe"; DestName: "FaceLoginDeployPreinstall.exe"; Flags: dontcopy
@@ -69,13 +129,13 @@ Source: "{#SourceDir}\msvcp140*.dll"; Flags: dontcopy
 Source: "{#SourceDir}\vcruntime140*.dll"; Flags: dontcopy
 Source: "{#SourceDir}\concrt140.dll"; Flags: dontcopy
 #ifndef ModelsVerification
-Source: "{#SourceDir}\FaceLogin*.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace
-Source: "{#SourceDir}\FaceLoginCredentialProvider.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
-Source: "{#SourceDir}\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
-Source: "{#SourceDir}\onnxruntime_providers_shared.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
-Source: "{#SourceDir}\msvcp140*.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
-Source: "{#SourceDir}\vcruntime140*.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
-Source: "{#SourceDir}\concrt140.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
+Source: "{#SourceDir}\FaceLogin*.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\FaceLoginCredentialProvider.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\onnxruntime_providers_shared.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\msvcp140*.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\vcruntime140*.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\concrt140.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\web\*"; DestDir: "{app}\web"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\locales\*"; DestDir: "{app}\locales"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -83,10 +143,10 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\models\MODEL_TERMS.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\notices\*"; DestDir: "{app}\notices"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
+#if Defined(WithBundledModels) || Defined(ModelsVerification)
 #include "..\.deps\bundled-models\bundled-files.iss"
+#endif
 [InstallDelete]
-Type: files; Name: "{app}\bundled-models\buffalo_l\facenox-128-quantized.onnx"
-Type: files; Name: "{app}\bundled-models\antelopev2\facenox-128-quantized.onnx"
 #ifndef ModelsVerification
 ; Hashed Vite assets are not overwritten by name; remove the old bundle on upgrade
 ; so removed UI strings cannot remain in stale files.
@@ -101,7 +161,7 @@ Filename: "{app}\FaceLoginConsole.exe"; Description: "{cm:OpenConsole}"; Flags: 
 #endif
 [Code]
 var
-  HelperReady, Prepared, ServiceWasRunning, InstallComplete: Boolean;
+  HelperReady, Prepared, InstallComplete: Boolean;
 function TemporaryDeploy(Arguments: String; var Code: Integer): Boolean;
 begin
   if not HelperReady then begin
@@ -118,21 +178,202 @@ var Code: Integer;
 begin
   Result := Exec(ExpandConstant('{app}\FaceLoginDeploy.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
+
+#ifndef ModelsVerification
+const
+  InstallRecord = 'SOFTWARE\FaceLogin3\Installation';
+  PreviousInnoRecord = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{CA82F593-3B1A-4F3E-B5E0-626A30300002}_is1';
+#ifdef WithBundledModels
+  PayloadKind = 'full';
+#else
+  PayloadKind = 'light';
+#endif
+var
+  PreviousRoot, SelectedModel, PreparedModel, InspectedPath: String;
+  ModelPage: TInputFileWizardPage;
+  DownloadPage: TDownloadWizardPage;
+  DownloadButton: TNewButton;
+  MoveBox: TNewCheckBox;
+  NeedModel: Boolean;
+  ArchiveAttempt: Integer;
+
+procedure DirectoryModeChanged(Sender: TObject);
+begin
+  if PreviousRoot = '' then exit;
+  WizardForm.DirEdit.Enabled := MoveBox.Checked;
+  WizardForm.DirBrowseButton.Enabled := MoveBox.Checked;
+  if not MoveBox.Checked then WizardForm.DirEdit.Text := PreviousRoot;
+end;
+
+function ModelHash: String;
+begin
+  if SelectedModel = 'antelopev2' then Result := '{#AntelopePackHash}'
+  else Result := '{#BuffaloPackHash}';
+end;
+
+function ModelLength: String;
+begin
+  if SelectedModel = 'antelopev2' then Result := '{#AntelopePackSize}'
+  else Result := '{#BuffaloPackSize}';
+end;
+
+function PrepareModelArchive(const Source: String): Boolean;
+var Code: Integer; LocalArchive, Destination: String;
+begin
+  Result := False;
+  PreparedModel := '';
+  if (Source = '') or (ModelHash = '') or not FileExists(Source) then exit;
+  ArchiveAttempt := ArchiveAttempt + 1;
+  Destination := ExpandConstant('{tmp}\model-') + IntToStr(ArchiveAttempt);
+  LocalArchive := Destination + '.zip';
+  try
+    try
+      if not CopyFile(Source, LocalArchive, True) then exit;
+      if CompareText(GetSHA256OfFile(LocalArchive), ModelHash) <> 0 then exit;
+      if not ForceDirectories(Destination) then exit;
+      ExtractArchive(LocalArchive, Destination, '', True, nil);
+      if not TemporaryDeploy('check-model-pack ' + AddQuotes(Destination) + ' ' + SelectedModel, Code) then exit;
+      if Code <> 0 then exit;
+      PreparedModel := Destination;
+      Result := True;
+    except
+      Log('Model archive verification failed: ' + GetExceptionMessage);
+    end;
+  finally
+    DeleteFile(LocalArchive);
+  end;
+end;
+
+procedure DownloadModel(Sender: TObject);
+var Name: String;
+begin
+  if ('{#ModelBaseUrl}' = '') or (ModelHash = '') or not NeedModel then exit;
+  Name := SelectedModel + '-facelogin-model.zip';
+  DownloadPage.Clear;
+  DownloadPage.Add('{#ModelBaseUrl}/' + Name, Name, ModelHash);
+  DownloadPage.Show;
+  try
+    try
+      DownloadPage.Download;
+      ModelPage.Values[0] := ExpandConstant('{tmp}\') + Name;
+    except
+      if not DownloadPage.AbortedByUser then
+        SuppressibleMsgBox(CustomMessage('ModelPrepareFailed'), mbError, MB_OK, IDOK);
+    end;
+  finally
+    DownloadPage.Hide;
+  end;
+end;
+
+procedure InitializeWizard;
+var Requested, OfflinePack: String;
+begin
+  if not RegQueryStringValue(HKLM64, InstallRecord, 'InstallDir', PreviousRoot) then
+    RegQueryStringValue(HKLM64, PreviousInnoRecord, 'InstallLocation', PreviousRoot);
+  PreviousRoot := RemoveBackslashUnlessRoot(PreviousRoot);
+  Requested := ExpandConstant('{param:DIR|}');
+  if PreviousRoot <> '' then begin
+    MoveBox := TNewCheckBox.Create(WizardForm);
+    MoveBox.Parent := WizardForm.SelectDirPage;
+    MoveBox.Left := WizardForm.DirEdit.Left;
+    MoveBox.Top := WizardForm.DirEdit.Top + WizardForm.DirEdit.Height + ScaleY(12);
+    MoveBox.Width := WizardForm.DirEdit.Width;
+    MoveBox.Caption := CustomMessage('MoveInstall');
+    MoveBox.Checked := ExpandConstant('{param:MIGRATE|0}') = '1';
+    MoveBox.OnClick := @DirectoryModeChanged;
+    if MoveBox.Checked and (Requested <> '') then WizardForm.DirEdit.Text := Requested
+    else WizardForm.DirEdit.Text := PreviousRoot;
+    DirectoryModeChanged(nil);
+  end;
+  ModelPage := CreateInputFilePage(wpSelectDir, CustomMessage('ModelTitle'), '', '');
+  ModelPage.Add(CustomMessage('ModelLocal'), 'FaceLogin model package (*.zip)|*.zip', '.zip');
+  OfflinePack := ExpandConstant('{param:MODELPACK|}');
+  if OfflinePack <> '' then ModelPage.Values[0] := OfflinePack;
+  DownloadPage := CreateDownloadPage(CustomMessage('ModelTitle'), SetupMessage(msgPreparingDesc), nil);
+  DownloadButton := TNewButton.Create(WizardForm);
+  DownloadButton.Parent := ModelPage.Surface;
+  DownloadButton.Left := 0;
+  DownloadButton.Top := ScaleY(97);
+  DownloadButton.Width := ScaleX(228);
+  DownloadButton.OnClick := @DownloadModel;
+  DownloadButton.Visible := False;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = ModelPage.ID) and not NeedModel;
+end;
+
+function InspectModels: Boolean;
+var Code: Integer; Id: AnsiString; Report: String;
+begin
+  Result := False;
+  NeedModel := False;
+  SelectedModel := '';
+  PreparedModel := '';
+  InspectedPath := '';
+  Report := ExpandConstant('{tmp}\selected-model.txt');
+  DeleteFile(Report);
+  if not TemporaryDeploy('inspect-install ' + AddQuotes(WizardDirValue) + ' "' + PreviousRoot + '" ' +
+                          AddQuotes(Report), Code) then exit;
+  if (Code <> 0) and (Code <> 20) then exit;
+  if not LoadStringFromFile(Report, Id) then exit;
+  SelectedModel := String(Id);
+  if (SelectedModel <> 'buffalo_l') and (SelectedModel <> 'antelopev2') then exit;
+  InspectedPath := WizardDirValue;
+#ifndef WithBundledModels
+  NeedModel := Code = 20;
+#endif
+  if NeedModel then begin
+    ModelPage.Description := FmtMessage(CustomMessage('ModelDescription'), [SelectedModel]);
+    DownloadButton.Caption := FmtMessage(CustomMessage('ModelDownload'), [ModelLength]);
+    DownloadButton.Visible := ('{#ModelBaseUrl}' <> '') and (ModelHash <> '');
+    if (ModelPage.Values[0] = '') and
+       FileExists(ExpandConstant('{src}\') + SelectedModel + '-facelogin-model.zip') then
+      ModelPage.Values[0] := ExpandConstant('{src}\') + SelectedModel + '-facelogin-model.zip';
+  end;
+  Result := True;
+end;
+
+function NextButtonClick(PageID: Integer): Boolean;
+begin
+  Result := True;
+  if PageID = wpSelectDir then begin
+    Result := InspectModels;
+    if not Result then
+      SuppressibleMsgBox(CustomMessage('TargetInvalid'), mbError, MB_OK, IDOK);
+  end else if PageID = ModelPage.ID then begin
+    Result := PrepareModelArchive(ModelPage.Values[0]);
+    if not Result then
+      SuppressibleMsgBox(CustomMessage('ModelPrepareFailed'), mbError, MB_OK, IDOK)
+    else if PreviousRoot <> '' then
+      Result := SuppressibleMsgBox(CustomMessage('ModelRepairNotice'), mbConfirmation, MB_YESNO, IDNO) = IDYES;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;
 begin
   Result := '';
-#ifndef ModelsVerification
-  if not Prepared then begin
-    if not TemporaryDeploy('prepare-upgrade', Code) then Result := CustomMessage('PrepareFailed')
-    else if (Code <> 0) and (Code <> 10) then Result := CustomMessage('PrepareFailed')
-    else begin
-      ServiceWasRunning := Code = 10;
-      Prepared := True;
-    end;
+  if (InspectedPath <> WizardDirValue) and not InspectModels then begin
+    Result := CustomMessage('TargetInvalid');
+    exit;
   end;
-#endif
+  if NeedModel and (PreparedModel = '') then begin
+    Result := CustomMessage('ModelPrepareFailed');
+    exit;
+  end;
+  Prepared := True;
+  if not TemporaryDeploy('prepare-install ' + AddQuotes(WizardDirValue) + ' "' + PreviousRoot +
+                          '" "' + PreparedModel + '" ' + PayloadKind, Code) then
+    Result := CustomMessage('PrepareFailed')
+  else if Code = 26 then begin
+    Result := CustomMessage('RestartRequired');
+    NeedsRestart := True;
+  end else if Code <> 0 then Result := CustomMessage('PrepareFailed');
 end;
+#endif
+
 procedure CurStepChanged(CurStep: TSetupStep);
 #ifdef ModelsVerification
 var Code: Integer;
@@ -143,20 +384,23 @@ begin
     if not TemporaryDeploy('verify-bundled-models "' + ExpandConstant('{app}\bundled-models') + '"', Code) then RaiseException(CustomMessage('ModelFailed'));
     if Code <> 0 then RaiseException(CustomMessage('ModelFailed'));
 #else
-    if not Deploy('verify-bundled-models') then RaiseException(CustomMessage('ModelFailed'));
-    if not Deploy('install') then RaiseException(CustomMessage('ServiceFailed'));
+    if not Deploy('complete-install {#ProductVersion} ' + PayloadKind) then RaiseException(CustomMessage('ServiceFailed'));
     if not WizardSilent then MsgBox(CustomMessage('ModelSetup'), mbInformation, MB_OK);
 #endif
     InstallComplete := True;
   end;
 end;
+
 procedure DeinitializeSetup;
 var Code: Integer;
 begin
 #ifndef ModelsVerification
-  if Prepared and ServiceWasRunning and not InstallComplete then begin
-    if not TemporaryDeploy('resume-service', Code) then Log('Unable to resume service after interrupted setup')
-    else if Code <> 0 then Log('Service resume returned an error');
+  if Prepared and not InstallComplete then begin
+    if not TemporaryDeploy('rollback-install ' + AddQuotes(WizardDirValue), Code) then Code := 1;
+    if Code <> 0 then begin
+      Log('Unable to restore interrupted installation: ' + IntToStr(Code));
+      SuppressibleMsgBox(CustomMessage('RollbackFailed'), mbError, MB_OK, IDOK);
+    end;
   end;
 #endif
 end;

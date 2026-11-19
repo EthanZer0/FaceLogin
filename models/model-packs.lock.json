@@ -1,0 +1,14 @@
+[
+  {
+    "id": "buffalo_l",
+    "filename": "buffalo_l-facelogin-model.zip",
+    "bytes": 181800072,
+    "sha256": "e32bc249ffc309eee47db96756518e4299ca0428e41d27aa919e7bccf404db6a"
+  },
+  {
+    "id": "antelopev2",
+    "filename": "antelopev2-facelogin-model.zip",
+    "bytes": 253801636,
+    "sha256": "b077ea0219ece1deb63bd6d213c4a790b46c3276f65734a8f96abfb0d5ad57e7"
+  }
+]

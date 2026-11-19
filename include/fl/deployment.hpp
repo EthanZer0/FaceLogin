@@ -48,6 +48,8 @@ inline void Run(const Steps &steps, bool previouslyEnabled)
 inline DWORD ExitCode(std::string_view error)
 {
     error = error.substr(0, error.find(':'));
+    if (error == "deploy.restartRequired")
+        return 26;
     if (error == "deploy.modelNotReady")
         return ModelNotReady;
     if ((error == "deploy.untrustedInstallDirectory" || error == "deployment.installRequired"))

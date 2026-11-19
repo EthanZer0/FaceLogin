@@ -471,7 +471,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
     ShowWindow(window, show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL);
     FitWindow(window, GetDpiForWindow(window));
-    auto data = std::filesystem::temp_directory_path() / L"FaceLogin3.WebView";
+    std::filesystem::path data;
+    try
+    {
+        data = fl::installation::ConsoleProfile();
+    }
+    catch (const std::exception &)
+    {
+        MessageBoxW(window, L"Unable to open the FaceLogin Console data directory.", L"FaceLogin", MB_ICONERROR);
+        DestroyWindow(window);
+        return 1;
+    }
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, data.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([](HRESULT result,

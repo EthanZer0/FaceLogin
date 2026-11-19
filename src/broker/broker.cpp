@@ -697,6 +697,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
         auto settings = Configuration();
         std::optional<Json> expectedResident;
         Json status{{"version", "3.0.0"},
+                    {"dataLayout", 2},
                     {"model", settings["model"]},
                     {"liveness", settings.value("liveness", std::string("none"))},
                     {"antispoofThreshold",

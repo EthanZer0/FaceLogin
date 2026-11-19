@@ -15,7 +15,7 @@ std::filesystem::path ModelDirectory(const std::string &id, const std::filesyste
 }
 std::filesystem::path ModelDirectory(const std::string &id)
 {
-    return ModelDirectory(id, DataDir() / "models", ExeDir() / "bundled-models");
+    return ModelDirectory(id, ModelDataDir(), ExeDir() / "bundled-models");
 }
 Json VerifyBundledModels(const std::filesystem::path &root)
 {

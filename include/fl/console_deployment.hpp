@@ -1,23 +1,20 @@
 #pragma once
-#include "base.hpp"
-#include <shlobj.h>
+#include "installation.hpp"
 namespace fl::console
 {
 inline bool TrustedInstallation()
 {
-    PWSTR raw = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &raw)))
+    try
+    {
+        const auto directory = installation::CheckDirectory(ExeDir());
+        const auto registered = installation::ReadInstallDir();
+        return !registered.empty() &&
+               CompareStringOrdinal(directory.c_str(), -1, registered.c_str(), -1, TRUE) == CSTR_EQUAL;
+    }
+    catch (...)
+    {
         return false;
-    std::filesystem::path known(raw);
-    CoTaskMemFree(raw);
-    std::error_code error;
-    auto root = std::filesystem::weakly_canonical(known, error);
-    if (error)
-        return false;
-    auto directory = std::filesystem::weakly_canonical(ExeDir(), error);
-    if (error)
-        return false;
-    return CompareStringOrdinal(directory.parent_path().c_str(), -1, root.c_str(), -1, TRUE) == CSTR_EQUAL;
+    }
 }
 inline Json DeploymentStatus()
 {

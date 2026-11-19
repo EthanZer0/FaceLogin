@@ -141,9 +141,11 @@ inline std::filesystem::path ExeDir()
 }
 inline std::filesystem::path DataDir()
 {
-    wchar_t p[32768];
-    Check(GetEnvironmentVariableW(L"ProgramData", p, 32768) > 0, "ProgramData");
-    return std::filesystem::path(p) / L"FaceLogin3";
+    return ExeDir() / L"data" / L"private";
+}
+inline std::filesystem::path ModelDataDir()
+{
+    return ExeDir() / L"data" / L"models";
 }
 inline Json ReadJson(const std::filesystem::path &p)
 {
