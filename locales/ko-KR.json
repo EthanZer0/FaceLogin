@@ -159,7 +159,7 @@
   "ui.labelExample": "예: 일상 / 안경 / 사무실",
   "ui.passwordNative": "저장 시 Windows 자격 증명 창이 열립니다. PIN이 아닌 계정 암호를 입력하세요. 웹 화면에는 암호가 전달되지 않습니다.",
   "ui.retake": "다시 촬영",
-  "ui.stopCamera": "취소 및 카메라 닫기",
+  "ui.stopCamera": "카메라 닫기",
   "ui.retry": "다시 시도",
   "ui.openCamera": "카메라 켜기",
   "ui.openingCamera": "카메라 켜는 중…",

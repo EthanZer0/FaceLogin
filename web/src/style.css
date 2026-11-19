@@ -2345,8 +2345,8 @@ i.on {
   font-weight: 600;
 }
 .viewfinder-resolution {
+  top: 10px;
   right: 10px;
-  bottom: 10px;
   color: #4f6267;
   font-variant-numeric: tabular-nums;
 }
@@ -2866,13 +2866,27 @@ i.on {
 
 /* Third pass: floating camera actions, normal faces action, aligned settings and maintenance rows. */
 .enroll-stage {
+  --camera-actions-inset: 26px;
   gap: 0;
+  padding-bottom: 22px;
+}
+@media (max-height: 620px) {
+  .enroll-stage {
+    --camera-actions-inset: 18px;
+    padding-bottom: 14px;
+  }
+}
+@media (max-height: 480px) {
+  .enroll-stage {
+    --camera-actions-inset: 14px;
+    padding-bottom: 8px;
+  }
 }
 .viewfinder-actions {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 16px;
+  bottom: var(--camera-actions-inset);
   z-index: 5;
   width: auto;
   min-height: 0;
@@ -2884,13 +2898,14 @@ i.on {
 }
 .viewfinder-actions .action-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 224px) minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   width: min(100%, 690px);
   pointer-events: none;
 }
-.viewfinder-actions .action-row > .ui-button {
+.viewfinder-actions .camera-action,
+.viewfinder-actions .camera-secondary {
   grid-row: 1;
   min-width: 0;
   min-height: 42px;
@@ -2898,11 +2913,51 @@ i.on {
   font-size: 13px;
   pointer-events: auto;
 }
-.camera-action {
+.camera-control {
   grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  min-width: 0;
+  pointer-events: auto;
 }
 .camera-secondary {
   grid-column: 3;
+}
+.camera-close-reveal {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 100%;
+  display: flex;
+  align-items: center;
+  padding-inline-start: 8px;
+}
+.viewfinder-actions .camera-close {
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  border-radius: 10px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .camera-close-reveal {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(-8px);
+    pointer-events: none;
+    transition:
+      opacity 150ms var(--ease),
+      transform 150ms var(--ease),
+      visibility 0s 150ms;
+  }
+  .camera-control:hover .camera-close-reveal,
+  .camera-control:has(:focus-visible) .camera-close-reveal {
+    visibility: visible;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
 }
 .camera-action-content {
   display: grid;
@@ -2930,18 +2985,6 @@ i.on {
 }
 .camera-action-leave-to {
   transform: translateY(-2px);
-}
-@media (max-width: 700px) {
-  .viewfinder-actions .action-row {
-    width: min(100%, 470px);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .camera-action {
-    grid-column: 1;
-  }
-  .camera-secondary {
-    grid-column: 2;
-  }
 }
 .viewfinder-actions > .button-ghost {
   margin-top: 4px;
@@ -3060,10 +3103,10 @@ i.on {
 
 @media (max-width: 640px) {
   .viewfinder-actions {
-    bottom: 10px;
     padding: 0 8px;
   }
-  .viewfinder-actions .action-row > .ui-button {
+  .viewfinder-actions .camera-action,
+  .viewfinder-actions .camera-secondary {
     min-height: 40px;
   }
   .viewfinder-actions .save-dock {
@@ -3085,9 +3128,6 @@ i.on {
 }
 
 /* Final alignment fixes for the third pass. */
-.viewfinder-resolution {
-  bottom: 76px;
-}
 .settings-panel .inline-field {
   width: 100%;
   max-width: none;
@@ -3097,11 +3137,6 @@ i.on {
   width: 0;
   max-width: none;
   flex: 1;
-}
-@media (max-width: 640px) {
-  .viewfinder-resolution {
-    bottom: 68px;
-  }
 }
 
 /* Fourth pass: frosted glass, tighter settings rhythm, faces action with summary. */

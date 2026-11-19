@@ -159,7 +159,7 @@
   "ui.labelExample": "e.g. Everyday / Glasses / Office",
   "ui.passwordNative": "Saving opens the Windows credential dialog. Use your account password, not your PIN. The web interface never receives it.",
   "ui.retake": "Retake",
-  "ui.stopCamera": "Cancel & close camera",
+  "ui.stopCamera": "Close camera",
   "ui.retry": "Try again",
   "ui.openCamera": "Open camera",
   "ui.openingCamera": "Opening camera…",

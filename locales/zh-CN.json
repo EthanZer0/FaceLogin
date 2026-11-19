@@ -159,7 +159,7 @@
   "ui.labelExample": "例如：日常 / 戴眼镜 / 办公室",
   "ui.passwordNative": "保存时会打开 Windows 密码对话框。请输入账户密码，而不是 PIN；密码不会进入网页界面。",
   "ui.retake": "重新采集",
-  "ui.stopCamera": "取消并关闭摄像头",
+  "ui.stopCamera": "关闭摄像头",
   "ui.retry": "重新尝试",
   "ui.openCamera": "开启摄像头",
   "ui.openingCamera": "正在开启…",

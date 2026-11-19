@@ -152,6 +152,7 @@ const cameraActionIcon = {
   retry: "refresh",
 } as const;
 const cameraActionText = computed(() => t(cameraActionLabel[cameraAction.value]));
+const cameraButton = ref<InstanceType<typeof UiButton>>();
 const canStopPreview = computed(
   () =>
     !!session.value &&
@@ -530,6 +531,12 @@ function activateCameraAction() {
   if (cameraAction.value === "capture") return run(capture);
   if (cameraAction.value === "open" || cameraAction.value === "retry")
     return startPreview();
+}
+async function closeCamera(event: MouseEvent) {
+  await run(() => stopPreview());
+  await nextTick();
+  if (event.detail === 0 && document.activeElement === document.body)
+    cameraButton.value?.$el.focus();
 }
 async function commit() {
   await call("commit", {
@@ -1161,41 +1168,46 @@ onBeforeUnmount(() => {
                 </div>
                 <template v-else>
                   <div class="action-row">
+                    <div class="camera-control">
+                      <UiButton
+                        ref="cameraButton"
+                        class="camera-action"
+                        variant="primary"
+                        :disabled="busy || cameraStartBlocked"
+                        :aria-disabled="
+                          openingCamera || cameraAction === 'capturing' || undefined
+                        "
+                        :aria-busy="openingCamera || undefined"
+                        :aria-label="cameraActionText"
+                        :title="
+                          cameraStartBlocked && faces.length >= 10
+                            ? t('ui.profileLimit')
+                            : undefined
+                        "
+                        @click="activateCameraAction"
+                      >
+                        <span class="camera-action-content" aria-hidden="true">
+                          <Transition name="camera-action">
+                            <span :key="cameraAction" class="camera-action-label">
+                              <UiIcon :name="cameraActionIcon[cameraAction]" />
+                              {{ cameraActionText }}
+                            </span>
+                          </Transition>
+                        </span>
+                      </UiButton>
+                      <div v-if="canStopPreview" class="camera-close-reveal">
+                        <UiButton
+                          class="camera-close"
+                          :disabled="busy"
+                          :aria-label="t('ui.stopCamera')"
+                          :title="t('ui.stopCamera')"
+                          icon="close"
+                          @click="closeCamera"
+                        />
+                      </div>
+                    </div>
                     <UiButton
-                      class="camera-action"
-                      variant="primary"
-                      :disabled="busy || cameraStartBlocked"
-                      :aria-disabled="
-                        openingCamera || cameraAction === 'capturing' || undefined
-                      "
-                      :aria-busy="openingCamera || undefined"
-                      :aria-label="cameraActionText"
-                      :title="
-                        cameraStartBlocked && faces.length >= 10
-                          ? t('ui.profileLimit')
-                          : undefined
-                      "
-                      @click="activateCameraAction"
-                    >
-                      <span class="camera-action-content" aria-hidden="true">
-                        <Transition name="camera-action">
-                          <span :key="cameraAction" class="camera-action-label">
-                            <UiIcon :name="cameraActionIcon[cameraAction]" />
-                            {{ cameraActionText }}
-                          </span>
-                        </Transition>
-                      </span>
-                    </UiButton>
-                    <UiButton
-                      v-if="canStopPreview"
-                      class="camera-secondary"
-                      :disabled="busy"
-                      icon="stop"
-                      @click="run(() => stopPreview())"
-                      >{{ t("ui.stopCamera") }}</UiButton
-                    >
-                    <UiButton
-                      v-else-if="!session && !openingCamera && canOfferEnrollmentDeployment"
+                      v-if="!session && !openingCamera && canOfferEnrollmentDeployment"
                       class="camera-secondary"
                       icon="shield"
                       :disabled="busy"
