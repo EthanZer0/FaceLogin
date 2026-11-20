@@ -18,6 +18,9 @@ function finish() {
   element.value?.close();
   emit("closed");
 }
+function finishAnimation(event: AnimationEvent) {
+  if (event.animationName === "dialog-out" && !event.pseudoElement) finish();
+}
 watch(
   () => props.open,
   async (value) => {
@@ -62,7 +65,7 @@ onBeforeUnmount(() => {
     :inert="closing"
     @cancel.prevent="!busy && emit('requestClose')"
     @click="backdrop"
-    @animationend.self="closing && finish()"
+    @animationend.self="finishAnimation"
   >
     <slot v-if="$slots.card" name="card" />
     <template v-else>
