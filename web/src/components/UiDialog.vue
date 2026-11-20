@@ -69,15 +69,17 @@ onBeforeUnmount(() => {
   >
     <slot v-if="$slots.card" name="card" />
     <template v-else>
-      <UiButton
-        class="dialog-close"
-        variant="ghost"
-        icon="close"
-        :aria-label="closeLabel"
-        :disabled="busy || closing"
-        @click="emit('requestClose')"
-      />
-      <h2 id="dialog-title">{{ title }}</h2>
+      <header class="dialog-heading">
+        <h2 id="dialog-title">{{ title }}</h2>
+        <UiButton
+          class="dialog-close"
+          variant="ghost"
+          icon="close"
+          :aria-label="closeLabel"
+          :disabled="busy || closing"
+          @click="emit('requestClose')"
+        />
+      </header>
       <div class="dialog-content"><slot /></div>
       <div class="dialog-actions"><slot name="actions" /></div>
     </template>

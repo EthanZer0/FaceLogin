@@ -1004,19 +1004,20 @@ i.on {
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 32px);
   margin: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fafcfc;
-  color: var(--ink);
+  border: 1px solid #e2e5ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #20242c;
   padding: 24px;
-  box-shadow: 0 16px 64px #1d333533;
+  box-shadow: 0 18px 60px #161a2233;
   overflow: auto;
 }
-.ui-dialog[open] {
-  animation: dialog-in var(--slow) var(--ease);
+.ui-dialog[open]:not(.closing) {
+  animation: dialog-in 300ms cubic-bezier(0.34, 1.45, 0.5, 1);
 }
 .ui-dialog::backdrop {
   background: #19292e66;
+  backdrop-filter: blur(2px);
   animation: backdrop-in var(--slow) var(--ease);
 }
 .ui-dialog.closing {
@@ -1026,23 +1027,31 @@ i.on {
 .ui-dialog.closing::backdrop {
   animation: backdrop-out var(--normal) var(--ease) both;
 }
-.ui-dialog > h2 {
-  font-size: 20px;
-  padding-right: 24px;
-  margin: 0 0 24px;
+.dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -8px -12px 16px 0;
 }
-.dialog-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+.dialog-heading h2 {
+  min-width: 0;
+  align-self: center;
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.dialog-heading .dialog-close {
+  flex: none;
   width: 32px;
   min-height: 32px;
   height: 32px;
   padding: 0;
+  border-radius: 6px;
 }
 .dialog-content {
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.6;
 }
 .dialog-content p {
   color: var(--muted);
@@ -1059,12 +1068,14 @@ i.on {
 }
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 24px;
+  margin-top: 20px;
 }
 .dialog-actions .ui-button {
   min-width: 84px;
+  border-radius: 6px;
 }
 .dialog-content .modal-error {
   color: var(--danger);
@@ -1080,27 +1091,6 @@ i.on {
 .ui-dialog.about-dialog {
   width: 340px;
   padding: 0;
-  border-radius: 8px;
-  border-color: #e2e5ea;
-  background: #fff;
-  box-shadow: 0 18px 60px #161a2233;
-  backdrop-filter: none;
-  color: #20242c;
-}
-.about-dialog[open]:not(.closing) {
-  animation: about-in 300ms cubic-bezier(0.34, 1.45, 0.5, 1);
-}
-.about-dialog::backdrop {
-  backdrop-filter: blur(2px);
-}
-.about-dialog.closing::backdrop {
-  animation-name: about-backdrop-out;
-}
-@keyframes about-backdrop-out {
-  to {
-    background-color: transparent;
-    backdrop-filter: blur(0);
-  }
 }
 .about-card {
   position: relative;
@@ -1246,16 +1236,6 @@ i.on {
 .about-dialog.closing .about-motes {
   display: none;
 }
-@keyframes about-in {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
 @keyframes about-mote {
   18% {
     opacity: 0.58;
@@ -1279,9 +1259,11 @@ i.on {
 @keyframes dialog-in {
   from {
     opacity: 0;
+    transform: translateY(20px) scale(0.96);
   }
   to {
     opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 @keyframes dialog-out {
@@ -1291,12 +1273,14 @@ i.on {
 }
 @keyframes backdrop-in {
   from {
-    background: #19292e00;
+    background-color: transparent;
+    backdrop-filter: blur(0);
   }
 }
 @keyframes backdrop-out {
   to {
-    background: #19292e00;
+    background-color: transparent;
+    backdrop-filter: blur(0);
   }
 }
 .page-enter-active {
@@ -1471,7 +1455,8 @@ i.on {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  .ui-dialog::backdrop {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
@@ -3348,12 +3333,6 @@ body {
   border-color: #f1cdd3b3;
   background: #fff3f4d9;
 }
-.ui-dialog {
-  border-color: #ffffffb3;
-  background: #fbfdfce8;
-  backdrop-filter: blur(24px) saturate(1.18);
-}
-
 .faces-summary {
   align-items: center;
 }
