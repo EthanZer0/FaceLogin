@@ -1745,7 +1745,12 @@ onBeforeUnmount(() => {
       @closed="finishDismiss"
     >
       <template v-if="modal?.kind === 'about'" #card>
-        <AboutCard :version="info.version" :t="t" @close="dismiss" />
+        <AboutCard
+          :open="dialogOpen"
+          :version="info.version"
+          :t="t"
+          @close="dismiss"
+        />
       </template>
       <template v-if="modal && modal.kind !== 'about'">
         <template v-if="modal.kind === 'rename'"

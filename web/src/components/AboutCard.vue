@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
+import { playAboutParticles } from "../about-particles";
 import { call } from "../bridge";
 import UiButton from "./UiButton.vue";
 import UiIcon from "./UiIcon.vue";
 
-defineProps<{ version: string; t: (key: string) => string }>();
+const props = defineProps<{
+  open: boolean;
+  version: string;
+  t: (key: string) => string;
+}>();
 defineEmits<{ close: [] }>();
 
 const contributors = ["EthanZer0", "Link2323", "yuisatomi"];
@@ -27,13 +32,16 @@ async function openProject(event: MouseEvent) {
   }
 }
 
-const motes = Array.from({ length: 18 }, (_, index) => ({
-  "--mote-x": `${7 + ((index * 29) % 86)}%`,
-  "--mote-delay": `${120 + index * 130}ms`,
-  "--mote-size": `${2 + (index % 4) * 0.6}px`,
-  "--mote-duration": `${2800 + (index % 5) * 280}ms`,
-  "--mote-drift": `${index % 2 === 0 ? 12 : -12}px`,
-}));
+const canvas = ref<HTMLCanvasElement>();
+watch(
+  [canvas, () => props.open],
+  ([surface, open], _, onCleanup) => {
+    if (!surface || !open) return;
+    const stop = playAboutParticles(surface);
+    if (stop) onCleanup(stop);
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
@@ -107,8 +115,6 @@ const motes = Array.from({ length: 18 }, (_, index) => ({
     >
       {{ t("ui.close") }}
     </UiButton>
-    <div class="about-motes" aria-hidden="true">
-      <i v-for="(mote, index) in motes" :key="index" :style="mote"></i>
-    </div>
+    <canvas ref="canvas" class="about-particles" aria-hidden="true"></canvas>
   </div>
 </template>

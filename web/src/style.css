@@ -1207,46 +1207,12 @@ i.on {
   width: 100%;
   border-radius: 6px;
 }
-.about-motes {
+.about-particles {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-}
-.about-motes i {
-  position: absolute;
-  top: 0;
-  left: var(--mote-x);
-  width: var(--mote-size);
-  height: var(--mote-size);
-  border-radius: 1px;
-  background: #0e9f6e;
-  opacity: 0;
-  animation: about-mote var(--mote-duration) ease-out var(--mote-delay);
-}
-.about-motes i:nth-child(3n) {
-  background: #7fb69f;
-}
-.about-motes i:nth-child(5n) {
-  background: #688fac;
-}
-.about-motes i:nth-child(7n) {
-  background: #c59360;
-}
-.about-dialog.closing .about-motes {
-  display: none;
-}
-@keyframes about-mote {
-  18% {
-    opacity: 0.58;
-  }
-  58% {
-    opacity: 0.32;
-  }
-  to {
-    opacity: 0;
-    transform: translate(var(--mote-drift), 152px) rotate(85deg);
-  }
 }
 .spinning {
   animation: spin 800ms linear infinite;
