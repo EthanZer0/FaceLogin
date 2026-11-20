@@ -26,6 +26,7 @@ import UiSlider from "./components/UiSlider.vue";
 import UiSwitch from "./components/UiSwitch.vue";
 import UiHelp from "./components/UiHelp.vue";
 import UiDialog from "./components/UiDialog.vue";
+import AboutCard from "./components/AboutCard.vue";
 import {
   call,
   diagnosticsSnapshot,
@@ -1026,8 +1027,10 @@ onBeforeUnmount(() => {
           class="version"
           :disabled="busy"
           :aria-label="t('ui.about')"
+          :title="t('ui.about')"
           @click="openModal('about')"
-          >{{ info.version }}<UiIcon name="info" :size="14"
+          ><span class="version-number">{{ info.version }}</span
+          ><UiIcon name="info" :size="14"
         /></UiButton>
       </div>
     </header>
@@ -1732,6 +1735,7 @@ onBeforeUnmount(() => {
       </Transition>
     </main>
     <UiDialog
+      :class="{ 'about-dialog': modal?.kind === 'about' }"
       :open="dialogOpen"
       :busy="modalBusy"
       :title="modalTitle"
@@ -1740,7 +1744,10 @@ onBeforeUnmount(() => {
       @opened="focusModal"
       @closed="finishDismiss"
     >
-      <template v-if="modal">
+      <template v-if="modal?.kind === 'about'" #card>
+        <AboutCard :version="info.version" :t="t" @close="dismiss" />
+      </template>
+      <template v-if="modal && modal.kind !== 'about'">
         <template v-if="modal.kind === 'rename'"
           ><div class="dialog-name-field">
             <input
@@ -1755,15 +1762,6 @@ onBeforeUnmount(() => {
               @keydown.enter.prevent="confirmModal"
             /></div
         ></template>
-        <template v-else-if="modal.kind === 'about'"
-          ><div class="about-brand">
-            <UiIcon name="brand" :size="48" /><span
-              >FaceLogin Console<small>{{ info.version }}</small></span
-            >
-          </div>
-          <p>{{ t("ui.aboutDescription") }}</p>
-          <p>{{ t("privacy.noPhotos") }}</p></template
-        >
         <p v-else-if="modal.kind === 'delete'">
           {{ t("ui.deleteHelp") }} <strong>“{{ modal.face.label }}”</strong>
         </p>
@@ -1787,47 +1785,35 @@ onBeforeUnmount(() => {
           </p></Transition
         >
       </template>
-      <template #actions
-        ><template v-if="modal"
-          ><UiButton
-            v-if="modal.kind === 'about'"
-            variant="primary"
-            autofocus
-            @click="dismiss"
-            >{{ t("ui.close") }}</UiButton
-          ><template v-else
-            ><UiButton autofocus :disabled="modalBusy" @click="dismiss">{{
-              t(modal.setup ? "setup.later" : "action.cancel")
-            }}</UiButton
-            ><UiButton
-              :variant="
-                ['delete', 'recover'].includes(modal.kind)
-                  ? 'danger'
-                  : 'primary'
-              "
-              :loading="modalBusy"
-              :disabled="
-                (['recover', 'deploy'].includes(modal.kind) &&
-                  (recoveryPending || deploymentPending)) ||
-                (modal.kind === 'rename' &&
-                  (!validFaceName(editName) ||
-                    editName.trim() === modal.face.label))
-              "
-              @click="confirmModal"
-              >{{
-                modal.setup
-                  ? t(
-                      modal.setup === "saved"
-                        ? "setup.finishAndEnable"
-                        : "setup.enableTitle",
-                    )
-                  : t(
-                      modal.kind === "rename"
-                        ? "ui.saveName"
-                        : modal.kind === "importModel"
-                          ? "model.selectZip"
-                          : modal.kind === "switchModel"
-                            ? "action.save"
+      <template v-if="modal && modal.kind !== 'about'" #actions>
+        <UiButton autofocus :disabled="modalBusy" @click="dismiss">
+          {{ t(modal.setup ? "setup.later" : "action.cancel") }}
+        </UiButton>
+        <UiButton
+          :variant="['delete', 'recover'].includes(modal.kind) ? 'danger' : 'primary'"
+          :loading="modalBusy"
+          :disabled="
+            (['recover', 'deploy'].includes(modal.kind) &&
+              (recoveryPending || deploymentPending)) ||
+            (modal.kind === 'rename' &&
+              (!validFaceName(editName) || editName.trim() === modal.face.label))
+          "
+          @click="confirmModal"
+        >
+          {{
+            modal.setup
+              ? t(
+                  modal.setup === "saved"
+                    ? "setup.finishAndEnable"
+                    : "setup.enableTitle",
+                )
+              : t(
+                  modal.kind === "rename"
+                    ? "ui.saveName"
+                    : modal.kind === "importModel"
+                      ? "model.selectZip"
+                      : modal.kind === "switchModel"
+                        ? "action.save"
                         : modal.kind === "delete"
                           ? "action.delete"
                           : modal.kind === "deploy"
@@ -1835,12 +1821,10 @@ onBeforeUnmount(() => {
                             : modal.kind === "recover"
                               ? "recovery.action"
                               : "ui.confirm",
-                    )
-              }}</UiButton
-            ></template
-          ></template
-        ></template
-      >
+                )
+          }}
+        </UiButton>
+      </template>
     </UiDialog>
   </div>
 </template>

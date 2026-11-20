@@ -225,6 +225,18 @@ void HandleMessage(const fl::Json &request)
                                   {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0}}}});
             return;
         }
+        if (action == "openProject")
+        {
+            SHELLEXECUTEINFOW launch{sizeof(launch)};
+            launch.hwnd = window;
+            launch.fMask = SEE_MASK_FLAG_NO_UI;
+            launch.lpVerb = L"open";
+            launch.lpFile = L"https://github.com/EthanZer0/FaceLogin";
+            launch.nShow = SW_SHOWNORMAL;
+            fl::Check(ShellExecuteExW(&launch), "about.projectOpenFailed");
+            Respond(new fl::Json{{"id", request.value("id", 0)}, {"ok", true}});
+            return;
+        }
         if ((action == "recover"||action=="deploy") && !fl::console::ConfirmedRecovery(body))
             throw std::runtime_error("ipc.denied");
         if (action == "commit" || action == "password")

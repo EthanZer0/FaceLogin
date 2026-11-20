@@ -56,23 +56,27 @@ onBeforeUnmount(() => {
     ref="element"
     class="ui-dialog"
     :class="{ closing }"
-    aria-labelledby="dialog-title"
+    :aria-label="$slots.card ? title : undefined"
+    :aria-labelledby="$slots.card ? undefined : 'dialog-title'"
     :aria-busy="busy"
     :inert="closing"
     @cancel.prevent="!busy && emit('requestClose')"
     @click="backdrop"
     @animationend.self="closing && finish()"
   >
-    <UiButton
-      class="dialog-close"
-      variant="ghost"
-      icon="close"
-      :aria-label="closeLabel"
-      :disabled="busy || closing"
-      @click="emit('requestClose')"
-    />
-    <h2 id="dialog-title">{{ title }}</h2>
-    <div class="dialog-content"><slot /></div>
-    <div class="dialog-actions"><slot name="actions" /></div>
+    <slot v-if="$slots.card" name="card" />
+    <template v-else>
+      <UiButton
+        class="dialog-close"
+        variant="ghost"
+        icon="close"
+        :aria-label="closeLabel"
+        :disabled="busy || closing"
+        @click="emit('requestClose')"
+      />
+      <h2 id="dialog-title">{{ title }}</h2>
+      <div class="dialog-content"><slot /></div>
+      <div class="dialog-actions"><slot name="actions" /></div>
+    </template>
   </dialog>
 </template>
