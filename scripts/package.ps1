@@ -1,6 +1,10 @@
 param([switch]$Release,[string]$Compiler='',[string]$CertificateThumbprint='',[switch]$AcceptModelTerms,
       [switch]$LightOnly,[string]$ModelBaseUrl='',[string]$Version='3.0.0')
 $ErrorActionPreference='Stop'
+if ($Version -cnotmatch '\A[0-9]{1,5}(\.[0-9]{1,5}){2,3}\z' -or
+    @($Version.Split('.') | Where-Object { [int]$_ -gt 65535 }).Count -gt 0) {
+    throw 'Expected three or four numeric product version components between 0 and 65535'
+}
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $bin=Join-Path $projectRoot 'out/build/bin/Release'
 $dist=Join-Path $projectRoot 'dist'
@@ -17,7 +21,6 @@ if(Test-Path -LiteralPath $webTarget){
     Remove-Item -LiteralPath $webTarget -Recurse -Force
 }
 Copy-Item -LiteralPath $webSource -Destination $webTarget -Recurse
-if ($Version -notmatch '^[0-9]+.[0-9]+.[0-9]+(?:.[0-9]+)?$') { throw 'Expected numeric product version' }
 if ($ModelBaseUrl -and $ModelBaseUrl -notmatch '^https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?:/[a-zA-Z0-9._/-]+)?$') {
     throw 'Model base URL must be a fixed HTTPS release directory without a trailing slash'
 }

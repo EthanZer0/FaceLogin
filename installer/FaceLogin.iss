@@ -94,6 +94,86 @@ korean.WelcomeLabel2=버전 {#ProductVersion} · 경량 설치%n%n사용할 수 
 #endif
 #endif
 [CustomMessages]
+#ifndef ModelsVerification
+english.UpgradeWelcome=FaceLogin %1 is installed. This package will upgrade it to %2.
+chinese.UpgradeWelcome=已检测到 FaceLogin %1，本次将升级至 %2。
+korean.UpgradeWelcome=FaceLogin %1이 설치되어 있습니다. %2 버전으로 업그레이드합니다.
+english.ReinstallWelcome=FaceLogin %1 is installed. This package will reinstall the same version.
+chinese.ReinstallWelcome=已检测到 FaceLogin %1，本次将重新安装该版本。
+korean.ReinstallWelcome=FaceLogin %1이 설치되어 있습니다. 같은 버전을 다시 설치합니다.
+english.UpdateWelcome=An existing FaceLogin 3 installation was detected. This package will update it to %1.
+chinese.UpdateWelcome=检测到已有 FaceLogin 3，本次将更新至 %1。
+korean.UpdateWelcome=기존 FaceLogin 3을 감지했습니다. %1 버전으로 업데이트합니다.
+english.UpgradeReady=Ready to upgrade FaceLogin 3
+chinese.UpgradeReady=准备升级 FaceLogin 3
+korean.UpgradeReady=FaceLogin 3 업그레이드 준비
+english.UpgradeMoveReady=Ready to upgrade and move FaceLogin 3
+chinese.UpgradeMoveReady=准备升级并迁移 FaceLogin 3
+korean.UpgradeMoveReady=FaceLogin 3 업그레이드 및 이동 준비
+english.ReinstallReady=Ready to reinstall FaceLogin 3
+chinese.ReinstallReady=准备重新安装 FaceLogin 3
+korean.ReinstallReady=FaceLogin 3 다시 설치 준비
+english.UpdateReady=Update existing FaceLogin 3
+chinese.UpdateReady=更新现有 FaceLogin 3
+korean.UpdateReady=기존 FaceLogin 3 업데이트
+english.UpgradeButton=&Upgrade
+chinese.UpgradeButton=升级(&U)
+korean.UpgradeButton=업그레이드(&U)
+english.ReinstallButton=&Reinstall
+chinese.ReinstallButton=重新安装(&R)
+korean.ReinstallButton=다시 설치(&R)
+english.UpdateButton=&Update
+chinese.UpdateButton=继续更新(&U)
+korean.UpdateButton=업데이트(&U)
+english.UpgradeProgress=Upgrading FaceLogin 3
+chinese.UpgradeProgress=正在升级 FaceLogin 3
+korean.UpgradeProgress=FaceLogin 3 업그레이드 중
+english.ReinstallProgress=Reinstalling FaceLogin 3
+chinese.ReinstallProgress=正在重新安装 FaceLogin 3
+korean.ReinstallProgress=FaceLogin 3 다시 설치 중
+english.UpdateProgress=Updating FaceLogin 3
+chinese.UpdateProgress=正在更新 FaceLogin 3
+korean.UpdateProgress=FaceLogin 3 업데이트 중
+english.UpgradeFinished=Upgrade to FaceLogin %1 complete
+chinese.UpgradeFinished=FaceLogin %1 升级完成
+korean.UpgradeFinished=FaceLogin %1 업그레이드 완료
+english.ReinstallFinished=FaceLogin %1 reinstalled
+chinese.ReinstallFinished=FaceLogin %1 重新安装完成
+korean.ReinstallFinished=FaceLogin %1 다시 설치 완료
+english.UpdateFinished=Update to FaceLogin %1 complete
+chinese.UpdateFinished=FaceLogin %1 更新完成
+korean.UpdateFinished=FaceLogin %1 업데이트 완료
+english.ReadyReview=Review the versions and installation folder.
+chinese.ReadyReview=请核对版本和安装目录。
+korean.ReadyReview=버전과 설치 폴더를 확인하세요.
+english.ReadyContinue=Go back if you need to change the installation folder.
+chinese.ReadyContinue=如需更改安装位置，可返回上一步。
+korean.ReadyContinue=설치 폴더를 바꾸려면 뒤로 이동하세요.
+english.CurrentVersion=Current version: %1
+chinese.CurrentVersion=当前版本：%1
+korean.CurrentVersion=현재 버전: %1
+english.TargetVersion=Target version: %1
+chinese.TargetVersion=目标版本：%1
+korean.TargetVersion=대상 버전: %1
+english.UnknownVersion=Unknown
+chinese.UnknownVersion=未知
+korean.UnknownVersion=알 수 없음
+english.SourceFolder=Current installation folder:
+chinese.SourceFolder=原安装目录：
+korean.SourceFolder=현재 설치 폴더:
+english.KeepData=Setup retains face profiles, settings, logs, and verified model files.
+chinese.KeepData=安装程序将保留已有的人脸档案、设置、日志和通过校验的模型。
+korean.KeepData=설치 프로그램은 얼굴 프로필, 설정, 로그 및 검증된 모델 파일을 유지합니다.
+english.NewerVersion=FaceLogin %1 is already installed. Run a package for version %1 or later to continue.
+chinese.NewerVersion=已安装较新版本 FaceLogin %1。请使用 %1 或更高版本的安装包。
+korean.NewerVersion=FaceLogin %1이 이미 설치되어 있습니다. 계속하려면 %1 이상 버전의 설치 프로그램을 실행하세요.
+english.InstallChanged=The existing installation changed. Close this installer and start it again.
+chinese.InstallChanged=现有安装状态已变化。请关闭并重新运行安装包。
+korean.InstallChanged=기존 설치 상태가 변경되었습니다. 설치 프로그램을 닫은 후 다시 실행하세요.
+english.InvalidPackageVersion=This installer has an invalid version number.
+chinese.InvalidPackageVersion=此安装包的版本号无效。
+korean.InvalidPackageVersion=설치 프로그램의 버전 번호가 잘못되었습니다.
+#endif
 english.OpenConsole=Open FaceLogin Console
 chinese.OpenConsole=打开 FaceLogin 控制台
 korean.OpenConsole=FaceLogin 콘솔 열기
@@ -228,16 +308,21 @@ begin
 end;
 
 #ifndef ModelsVerification
+type
+  TInstallOperation = (ioInstall, ioUpgrade, ioReinstall, ioUpdate, ioDowngrade);
 const
   InstallRecord = 'SOFTWARE\FaceLogin3\Installation';
   PreviousInnoRecord = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{CA82F593-3B1A-4F3E-B5E0-626A30300002}_is1';
+  TargetVersion = '{#ProductVersion}';
 #ifdef WithBundledModels
   PayloadKind = 'full';
 #else
   PayloadKind = 'light';
 #endif
 var
-  PreviousRoot, SelectedModel, PreparedModel, InspectedPath: String;
+  PreviousRoot, PreviousVersion, SelectedModel, PreparedModel, InspectedPath: String;
+  PackageOperation: TInstallOperation;
+  PackedTargetVersion: Int64;
   ModelPage: TInputFileWizardPage;
   DownloadPage: TDownloadWizardPage;
   DownloadButton: TNewButton;
@@ -245,6 +330,160 @@ var
   NeedModel, PreviousMissing: Boolean;
   DirectoryFailure: String;
   ArchiveAttempt: Integer;
+
+function ParseSetupVersion(const Text: String; var Version: Int64): Boolean;
+var I, PartCount, Digits: Integer; Ch: Char; Normalized: String;
+begin
+  Result := False;
+  Normalized := Trim(Text);
+  PartCount := 1;
+  Digits := 0;
+  for I := 1 to Length(Normalized) do begin
+    Ch := Normalized[I];
+    if Ch = '.' then begin
+      if Digits = 0 then exit;
+      PartCount := PartCount + 1;
+      Digits := 0;
+    end else begin
+      if (Ch < '0') or (Ch > '9') then exit;
+      Digits := Digits + 1;
+      if Digits > 5 then exit;
+    end;
+  end;
+  if (Digits = 0) or (PartCount < 3) or (PartCount > 4) then exit;
+  if PartCount = 3 then Normalized := Normalized + '.0';
+  Result := StrToVersion(Normalized, Version);
+end;
+
+procedure ReadInstallation(var Root, Version: String);
+var UninstallRoot: String; ParsedVersion: Int64;
+begin
+  Root := '';
+  Version := '';
+  UninstallRoot := '';
+  RegQueryStringValue(HKLM64, InstallRecord, 'InstallDir', Root);
+  RegQueryStringValue(HKLM64, PreviousInnoRecord, 'InstallLocation', UninstallRoot);
+  Root := RemoveBackslashUnlessRoot(Trim(Root));
+  UninstallRoot := RemoveBackslashUnlessRoot(Trim(UninstallRoot));
+  if Root = '' then Root := UninstallRoot
+  else RegQueryStringValue(HKLM64, InstallRecord, 'Version', Version);
+  if (Trim(Version) = '') and (Root <> '') and (CompareText(Root, UninstallRoot) = 0) then
+    RegQueryStringValue(HKLM64, PreviousInnoRecord, 'DisplayVersion', Version);
+  Version := Trim(Version);
+  if not ParseSetupVersion(Version, ParsedVersion) then Version := '';
+end;
+
+function ClassifyInstallation(const Root, Version: String): TInstallOperation;
+var Installed: Int64; Comparison: Integer;
+begin
+  if Root = '' then Result := ioInstall
+  else if not ParseSetupVersion(Version, Installed) then Result := ioUpdate
+  else begin
+    Comparison := ComparePackedVersion(PackedTargetVersion, Installed);
+    if Comparison > 0 then Result := ioUpgrade
+    else if Comparison = 0 then Result := ioReinstall
+    else Result := ioDowngrade;
+  end;
+end;
+
+function CheckInstallation: String;
+var Root, Version: String;
+begin
+  ReadInstallation(Root, Version);
+  Result := '';
+  if ClassifyInstallation(Root, Version) = ioDowngrade then
+    Result := FmtMessage(CustomMessage('NewerVersion'), [Version])
+  else if (CompareText(Root, PreviousRoot) <> 0) or (Version <> PreviousVersion) then
+    Result := CustomMessage('InstallChanged');
+  if Result <> '' then Log('FaceLogin version preflight stopped: ' + Result);
+end;
+
+function InitializeSetup: Boolean;
+var Failure: String;
+begin
+  if not ParseSetupVersion(TargetVersion, PackedTargetVersion) then
+    Failure := CustomMessage('InvalidPackageVersion')
+  else begin
+    ReadInstallation(PreviousRoot, PreviousVersion);
+    PackageOperation := ClassifyInstallation(PreviousRoot, PreviousVersion);
+    if PackageOperation = ioDowngrade then
+      Failure := FmtMessage(CustomMessage('NewerVersion'), [PreviousVersion]);
+  end;
+  Result := Failure = '';
+  if not Result then begin
+    Log('FaceLogin version preflight stopped: ' + Failure);
+    SuppressibleMsgBox(Failure, mbError, MB_OK, IDOK);
+  end;
+end;
+
+function OperationMessage(const Suffix: String): String;
+begin
+  case PackageOperation of
+    ioUpgrade: Result := CustomMessage('Upgrade' + Suffix);
+    ioReinstall: Result := CustomMessage('Reinstall' + Suffix);
+    ioUpdate: Result := CustomMessage('Update' + Suffix);
+  end;
+end;
+
+function MovingInstallation: Boolean;
+begin
+  Result := (PreviousRoot <> '') and
+            (CompareText(PreviousRoot, RemoveBackslashUnlessRoot(WizardDirValue)) <> 0);
+end;
+
+procedure AppendReadySection(var Memo: String; const Section, NewLine: String);
+begin
+  if Section = '' then exit;
+  if Memo <> '' then Memo := Memo + NewLine + NewLine;
+  Memo := Memo + Section;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var Current: String;
+begin
+  Result := '';
+  if PackageOperation <> ioInstall then begin
+    Current := PreviousVersion;
+    if Current = '' then Current := CustomMessage('UnknownVersion');
+    Result := FmtMessage(CustomMessage('CurrentVersion'), [Current]) + NewLine;
+  end;
+  Result := Result + FmtMessage(CustomMessage('TargetVersion'), [TargetVersion]);
+  if MovingInstallation then
+    AppendReadySection(Result, CustomMessage('SourceFolder') + NewLine + Space + PreviousRoot, NewLine);
+  AppendReadySection(Result, MemoDirInfo, NewLine);
+  AppendReadySection(Result, MemoUserInfoInfo, NewLine);
+  AppendReadySection(Result, MemoTypeInfo, NewLine);
+  AppendReadySection(Result, MemoComponentsInfo, NewLine);
+  AppendReadySection(Result, MemoGroupInfo, NewLine);
+  AppendReadySection(Result, MemoTasksInfo, NewLine);
+  if PackageOperation <> ioInstall then
+    AppendReadySection(Result, CustomMessage('KeepData'), NewLine);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var Title: String;
+begin
+  if PackageOperation = ioInstall then exit;
+  case CurPageID of
+    wpReady: begin
+      Title := OperationMessage('Ready');
+      if (PackageOperation = ioUpgrade) and MovingInstallation then
+        Title := CustomMessage('UpgradeMoveReady');
+      WizardForm.PageNameLabel.Caption := Title;
+      WizardForm.PageDescriptionLabel.Caption := CustomMessage('ReadyReview');
+      WizardForm.NextButton.Caption := OperationMessage('Button');
+      WizardForm.ReadyLabel.Caption := CustomMessage('ReadyContinue');
+    end;
+    wpInstalling: begin
+      WizardForm.PageNameLabel.Caption := OperationMessage('Progress');
+      WizardForm.PageDescriptionLabel.Caption := FmtMessage(CustomMessage('TargetVersion'), [TargetVersion]);
+    end;
+    wpFinished:
+      if InstallComplete then
+        WizardForm.FinishedHeadingLabel.Caption := FmtMessage(OperationMessage('Finished'), [TargetVersion]);
+  end;
+end;
 
 procedure DirectoryModeChanged(Sender: TObject);
 begin
@@ -315,7 +554,7 @@ begin
 end;
 
 procedure InitializeWizard;
-var Requested, OfflinePack: String;
+var Requested, OfflinePack, Welcome: String;
 begin
   if not HighContrastActive then begin
     WizardForm.MainPanel.Color := $F4F7F2;
@@ -323,9 +562,15 @@ begin
     WizardForm.WelcomeLabel1.Font.Color := $273D25;
     WizardForm.FinishedHeadingLabel.Font.Color := $273D25;
   end;
-  if not RegQueryStringValue(HKLM64, InstallRecord, 'InstallDir', PreviousRoot) then
-    RegQueryStringValue(HKLM64, PreviousInnoRecord, 'InstallLocation', PreviousRoot);
-  PreviousRoot := RemoveBackslashUnlessRoot(PreviousRoot);
+  case PackageOperation of
+    ioUpgrade: Welcome := FmtMessage(OperationMessage('Welcome'), [PreviousVersion, TargetVersion]);
+    ioReinstall: Welcome := FmtMessage(OperationMessage('Welcome'), [PreviousVersion]);
+    ioUpdate: Welcome := FmtMessage(OperationMessage('Welcome'), [TargetVersion]);
+  end;
+  if Welcome <> '' then begin
+    WizardForm.WelcomeLabel2.Caption := Welcome + #13#10#13#10 + WizardForm.WelcomeLabel2.Caption;
+    WizardForm.AdjustLabelHeight(WizardForm.WelcomeLabel2);
+  end;
   Requested := ExpandConstant('{param:DIR|}');
   if PreviousRoot <> '' then begin
     MoveBox := TNewCheckBox.Create(WizardForm);
@@ -434,7 +679,7 @@ begin
 end;
 
 function RepairMovedSelection: Boolean;
-var Code: Integer;
+var Code: Integer; Failure: String;
 begin
   Result := True;
   if not PreviousMissing then exit;
@@ -445,6 +690,11 @@ begin
   end;
   if SuppressibleMsgBox(FmtMessage(CustomMessage('ConfirmRepair'), [WizardDirValue]),
                         mbConfirmation, MB_YESNO, IDNO) <> IDYES then exit;
+  Failure := CheckInstallation;
+  if Failure <> '' then begin
+    SuppressibleMsgBox(Failure, mbError, MB_OK, IDOK);
+    exit;
+  end;
   if not TemporaryDeploy('repair-path ' + AddQuotes(WizardDirValue), Code) then Code := 1;
   if (Code <> 0) and (Code <> 27) then begin
     SuppressibleMsgBox(CustomMessage('RepairFailed'), mbError, MB_OK, IDOK);
@@ -489,7 +739,8 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;
 begin
-  Result := '';
+  Result := CheckInstallation;
+  if Result <> '' then exit;
   if (InspectedPath <> WizardDirValue) and not InspectModels then begin
     Result := DirectoryFailure;
     exit;
