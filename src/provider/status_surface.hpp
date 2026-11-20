@@ -15,6 +15,10 @@ class StatusOverlay
     Presentation previous_;
     RECT previousMonitor_{};
     UINT previousDpi_ = 0;
+    ULONGLONG motionStart_ = 0;
+    ULONGLONG lastFrame_ = 0;
+    bool animating_ = false;
+    bool Paint(const Presentation &value, RECT monitor, UINT dpi, float progress);
 
   public:
     ~StatusOverlay()
@@ -23,6 +27,8 @@ class StatusOverlay
     }
     bool Create(HWND owner);
     bool Update(const Presentation &presentation);
+    bool Animating() const { return animating_; }
+    void Advance();
     void Reveal();
     void Hide();
     void Destroy();
@@ -61,6 +67,8 @@ class StatusSurface
     void Unbind();
     void Select(bool selected);
     void Show(Presentation presentation, ICredentialProviderCredential *credential);
+    bool Animating() const;
+    void Advance();
     SurfaceMode Mode() const;
     HWND Owner() const;
 };

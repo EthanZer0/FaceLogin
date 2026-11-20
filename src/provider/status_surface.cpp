@@ -1,5 +1,6 @@
 #include "status_surface.hpp"
 #include "fl/base.hpp"
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -25,6 +26,73 @@ BYTE Coverage(int x, int y, int width, int height, int radius)
 BYTE Premultiply(BYTE value, BYTE alpha)
 {
     return BYTE((unsigned(value) * alpha + 127) / 255);
+}
+struct IconPoint
+{
+    float x, y;
+};
+void Stroke(std::uint32_t *pixels, int width, int height, IconPoint start, IconPoint end,
+            float radius, COLORREF color, float opacity = 1.0f)
+{
+    const float dx = end.x - start.x, dy = end.y - start.y;
+    const float lengthSquared = dx * dx + dy * dy;
+    const float fringe = radius + 0.5f;
+    const int left = std::max(0, int(std::floor(std::min(start.x, end.x) - fringe)));
+    const int right = std::min(width, int(std::ceil(std::max(start.x, end.x) + fringe)));
+    const int top = std::max(0, int(std::floor(std::min(start.y, end.y) - fringe)));
+    const int bottom = std::min(height, int(std::ceil(std::max(start.y, end.y) + fringe)));
+    auto blend = [](BYTE base, BYTE accent, float alpha) {
+        return unsigned(std::lround(base + (accent - base) * alpha));
+    };
+    for (int y = top; y < bottom; ++y)
+        for (int x = left; x < right; ++x)
+        {
+            const float px = x + 0.5f - start.x, py = y + 0.5f - start.y;
+            const float along = std::clamp((px * dx + py * dy) / lengthSquared, 0.0f, 1.0f);
+            const float sx = px - along * dx, sy = py - along * dy;
+            const float alpha = std::clamp(fringe - std::sqrt(sx * sx + sy * sy), 0.0f, 1.0f) * opacity;
+            auto &pixel = pixels[size_t(y) * width + x];
+            pixel = (pixel & 0xff000000u) |
+                    (blend(BYTE(pixel >> 16), GetRValue(color), alpha) << 16) |
+                    (blend(BYTE(pixel >> 8), GetGValue(color), alpha) << 8) |
+                    blend(BYTE(pixel), GetBValue(color), alpha);
+        }
+}
+void DrawStatusIcon(std::uint32_t *pixels, int width, int height, UINT dpi, StatusIcon icon,
+                    COLORREF color, float progress)
+{
+    const float scale = float(dpi) / 96.0f;
+    const float centerX = 20.0f * scale, centerY = float(height) / 2.0f;
+    auto point = [&](float x, float y) {
+        return IconPoint{centerX + x * scale, centerY + y * scale};
+    };
+    if (icon == StatusIcon::Scan || progress < 1.0f)
+    {
+        const float extent = icon == StatusIcon::Scan ? 9.5f - 2.0f * progress : 7.5f - 3.0f * progress;
+        const float opacity = icon == StatusIcon::Scan ? 1.0f : (1.0f - progress) * 0.6f;
+        for (float sx : {-1.0f, 1.0f})
+            for (float sy : {-1.0f, 1.0f})
+            {
+                auto corner = point(sx * extent, sy * extent);
+                Stroke(pixels, width, height, point(sx * (extent - 4.0f), sy * extent), corner,
+                       scale, color, opacity);
+                Stroke(pixels, width, height, corner, point(sx * extent, sy * (extent - 4.0f)),
+                       scale, color, opacity);
+            }
+    }
+    if (icon == StatusIcon::Verified)
+    {
+        // Form a readable check on the first frame because LogonUI can take over at any moment.
+        const float size = 0.86f + 0.14f * progress;
+        auto joint = point(-1.75f * size, 4.0f * size);
+        Stroke(pixels, width, height, point(-6.0f * size, 0.0f), joint, 1.25f * scale, color);
+        Stroke(pixels, width, height, joint, point(6.75f * size, -4.5f * size), 1.25f * scale, color);
+    }
+}
+bool ClientAnimationEnabled()
+{
+    BOOL enabled = FALSE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && enabled;
 }
 struct Canvas
 {
@@ -81,6 +149,7 @@ void StatusOverlay::Hide()
     if (Created())
         ShowWindowAsync(window_, SW_HIDE);
     previous_.visible = false;
+    animating_ = false;
 }
 void StatusOverlay::Destroy()
 {
@@ -88,6 +157,7 @@ void StatusOverlay::Destroy()
     window_ = nullptr;
     owner_ = nullptr;
     previous_ = {};
+    animating_ = false;
     if (!old || !IsWindow(old))
         return;
     ShowWindowAsync(old, SW_HIDE);
@@ -113,8 +183,51 @@ bool StatusOverlay::Update(const Presentation &value)
     if (!dpi)
         dpi = 96;
     if (previous_.visible && previous_.text == value.text && previous_.tone == value.tone &&
+        previous_.icon == value.icon &&
         previousDpi_ == dpi && EqualRect(&previousMonitor_, &monitor.rcMonitor))
+    {
+        Advance();
         return true;
+    }
+    const auto now = GetTickCount64();
+    if (!previous_.visible || previous_.icon != value.icon)
+    {
+        motionStart_ = now;
+        animating_ = IconMotionDuration(value.icon) != 0 && ClientAnimationEnabled();
+    }
+    const float progress = IconMotionProgress(value.icon, now - motionStart_, animating_);
+    if (!Paint(value, monitor.rcMonitor, dpi, progress))
+    {
+        animating_ = false;
+        return false;
+    }
+    SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    lastFrame_ = now;
+    animating_ = progress < 1.0f;
+    previous_ = value;
+    previousMonitor_ = monitor.rcMonitor;
+    previousDpi_ = dpi;
+    return true;
+}
+void StatusOverlay::Advance()
+{
+    if (!animating_)
+        return;
+    const auto now = GetTickCount64();
+    if (now - lastFrame_ < 24)
+        return;
+    if (!Created() || !IsWindow(owner_))
+    {
+        animating_ = false;
+        return;
+    }
+    const float progress = IconMotionProgress(previous_.icon, now - motionStart_, true);
+    animating_ = Paint(previous_, previousMonitor_, previousDpi_, progress) && progress < 1.0f;
+    lastFrame_ = now;
+}
+bool StatusOverlay::Paint(const Presentation &value, RECT monitor, UINT dpi, float progress)
+{
     Canvas canvas;
     if (!canvas.screen || !canvas.memory)
         return false;
@@ -126,7 +239,7 @@ bool StatusOverlay::Update(const Presentation &value)
     canvas.oldFont = SelectObject(canvas.memory, canvas.font);
     RECT measured{};
     DrawTextW(canvas.memory, value.text.c_str(), -1, &measured, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-    RECT bounds = OverlayBounds(monitor.rcMonitor, dpi, measured.right - measured.left);
+    RECT bounds = OverlayBounds(monitor, dpi, measured.right - measured.left);
     int width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
     // Bound allocation even on malformed/extreme display metrics.
     if (width <= 0 || height <= 0 || width > 8192 || height > 2048)
@@ -148,12 +261,17 @@ bool StatusOverlay::Update(const Presentation &value)
     for (int y = 0; y < height; ++y)
         for (int x = 0; x < width; ++x)
             argb[size_t(y) * width + x] = (unsigned(Coverage(x, y, width, height, radius)) << 24) | 0x1f242c;
-    auto accent = CreateSolidBrush(Accent(value.tone));
-    if (!accent)
-        return false;
-    RECT line{MulDiv(18, dpi, 96), MulDiv(15, dpi, 96), MulDiv(22, dpi, 96), height - MulDiv(15, dpi, 96)};
-    FillRect(canvas.memory, &line, accent);
-    DeleteObject(accent);
+    if (value.icon == StatusIcon::Accent)
+    {
+        auto accent = CreateSolidBrush(Accent(value.tone));
+        if (!accent)
+            return false;
+        RECT line{MulDiv(18, dpi, 96), MulDiv(15, dpi, 96), MulDiv(22, dpi, 96), height - MulDiv(15, dpi, 96)};
+        FillRect(canvas.memory, &line, accent);
+        DeleteObject(accent);
+    }
+    else
+        DrawStatusIcon(argb, width, height, dpi, value.icon, Accent(value.tone), progress);
     SetBkMode(canvas.memory, TRANSPARENT);
     SetTextColor(canvas.memory, RGB(248, 250, 252));
     RECT text{MulDiv(38, dpi, 96), 0, width - MulDiv(20, dpi, 96), height};
@@ -170,15 +288,8 @@ bool StatusOverlay::Update(const Presentation &value)
     POINT destination{bounds.left, bounds.top}, source{};
     SIZE size{width, height};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, 226, AC_SRC_ALPHA};
-    if (!UpdateLayeredWindow(window_, canvas.screen, &destination, &size, canvas.memory, &source, 0, &blend,
-                             ULW_ALPHA))
-        return false;
-    SetWindowPos(window_, HWND_TOPMOST, bounds.left, bounds.top, width, height,
-                 SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-    previous_ = value;
-    previousMonitor_ = monitor.rcMonitor;
-    previousDpi_ = dpi;
-    return true;
+    return UpdateLayeredWindow(window_, canvas.screen, &destination, &size, canvas.memory, &source, 0, &blend,
+                               ULW_ALPHA) != FALSE;
 }
 HRESULT StatusSurface::Bind(ICredentialProviderCredentialEvents *events)
 {
@@ -251,6 +362,17 @@ SurfaceMode StatusSurface::Mode() const
 {
     std::lock_guard lock(mutex_);
     return mode_;
+}
+bool StatusSurface::Animating() const
+{
+    std::lock_guard lock(mutex_);
+    return mode_ == SurfaceMode::OverlayOnly && overlay_.Animating();
+}
+void StatusSurface::Advance()
+{
+    std::lock_guard lock(mutex_);
+    if (mode_ == SurfaceMode::OverlayOnly)
+        overlay_.Advance();
 }
 HWND StatusSurface::Owner() const
 {

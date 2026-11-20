@@ -277,6 +277,30 @@ TEST(ProviderPresentation, MapsRecognitionGuidanceAndTerminalColors)
     EXPECT_EQ(StatusTone(DisplayState::Waiting, "provider.waiting"), Tone::Neutral);
     EXPECT_EQ(Accent(Tone::Error), RGB(225, 93, 93));
 }
+TEST(ProviderPresentation, ShowsTheCheckOnlyAfterFaceVerification)
+{
+    using namespace fl::provider;
+    EXPECT_EQ(IconForState(DisplayState::Recognizing), StatusIcon::Scan);
+    EXPECT_EQ(IconForState(DisplayState::Ready), StatusIcon::Verified);
+    for (auto state : {DisplayState::Waiting, DisplayState::Submitted, DisplayState::Failed,
+                       DisplayState::Cancelled, DisplayState::Completed})
+        EXPECT_EQ(IconForState(state), StatusIcon::Accent);
+}
+TEST(ProviderPresentation, IconMotionSettlesAndSupportsStaticRendering)
+{
+    using namespace fl::provider;
+    for (auto icon : {StatusIcon::Scan, StatusIcon::Verified})
+    {
+        const auto duration = IconMotionDuration(icon);
+        EXPECT_FLOAT_EQ(IconMotionProgress(icon, 0, true), 0.0f);
+        EXPECT_GT(IconMotionProgress(icon, duration / 2, true), 0.5f);
+        EXPECT_LT(IconMotionProgress(icon, duration / 2, true), 1.0f);
+        EXPECT_FLOAT_EQ(IconMotionProgress(icon, duration, true), 1.0f);
+        EXPECT_FLOAT_EQ(IconMotionProgress(icon, duration + 1000, true), 1.0f);
+        EXPECT_FLOAT_EQ(IconMotionProgress(icon, 0, false), 1.0f);
+    }
+    EXPECT_FLOAT_EQ(IconMotionProgress(StatusIcon::Accent, 0, true), 1.0f);
+}
 TEST(ProviderPresentation, MapsInternalFailuresToUserFacingStatus)
 {
     using namespace fl::provider;

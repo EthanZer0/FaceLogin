@@ -115,6 +115,7 @@ class Credential : public ICredentialProviderCredential
             auto state = static_cast<fl::provider::DisplayState>(snapshot.phase);
             value.text = LocalizedStatus(snapshot.status);
             value.tone = fl::provider::StatusTone(state, snapshot.status);
+            value.icon = fl::provider::IconForState(state);
             value.busy = snapshot.phase == fl::provider::Phase::Recognizing ||
                          snapshot.phase == fl::provider::Phase::Ready ||
                          snapshot.phase == fl::provider::Phase::Submitted;
@@ -151,12 +152,23 @@ class Credential : public ICredentialProviderCredential
                 SetEvent(state->initialized.get());
                 if (SUCCEEDED(com))
                 {
+                    auto nextRefresh = GetTickCount64() + 100;
                     while (!state->stopped)
                     {
-                        WaitForSingleObject(state->wake.get(), 100);
+                        const bool animate = surface_.Animating();
+                        const auto now = GetTickCount64();
+                        const DWORD refreshWait = nextRefresh > now ? DWORD(nextRefresh - now) : 0;
+                        const auto wait = WaitForSingleObject(state->wake.get(),
+                                                              animate ? std::min<DWORD>(32, refreshWait) : refreshWait);
                         if (state->stopped)
                             break;
+                        if (wait == WAIT_TIMEOUT && GetTickCount64() < nextRefresh)
+                        {
+                            surface_.Advance();
+                            continue;
+                        }
                         PublishUi();
+                        nextRefresh = GetTickCount64() + 100;
                         bool notify = false;
                         uint64_t generation;
                         {

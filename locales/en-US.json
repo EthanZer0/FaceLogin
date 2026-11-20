@@ -247,7 +247,7 @@
   "provider.field.status": "Recognition status",
   "provider.waiting": "Select Start recognition to sign in with your face",
   "provider.preparing": "Preparing…",
-  "provider.ready": "Face verified. Submitting credentials…",
+  "provider.ready": "Face verified. Signing in…",
   "provider.submitted": "Waiting for Windows to validate sign-in…",
   "provider.completed": "Windows sign-in validation completed",
   "provider.cancelled": "Recognition cancelled. Press any key to retry",

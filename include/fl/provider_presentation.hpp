@@ -24,6 +24,44 @@ enum class Tone
     Success,
     Error
 };
+enum class StatusIcon
+{
+    Accent,
+    Scan,
+    Verified
+};
+constexpr StatusIcon IconForState(DisplayState state)
+{
+    switch (state)
+    {
+    case DisplayState::Recognizing:
+        return StatusIcon::Scan;
+    case DisplayState::Ready:
+        return StatusIcon::Verified;
+    default:
+        return StatusIcon::Accent;
+    }
+}
+constexpr DWORD IconMotionDuration(StatusIcon icon)
+{
+    switch (icon)
+    {
+    case StatusIcon::Scan:
+        return 220;
+    case StatusIcon::Verified:
+        return 160;
+    default:
+        return 0;
+    }
+}
+inline float IconMotionProgress(StatusIcon icon, ULONGLONG elapsed, bool enabled)
+{
+    const auto duration = IconMotionDuration(icon);
+    if (!enabled || elapsed >= duration)
+        return 1.0f;
+    const float remaining = 1.0f - float(elapsed) / float(duration);
+    return 1.0f - remaining * remaining * remaining;
+}
 enum class SurfaceMode
 {
     Hidden,
@@ -41,6 +79,7 @@ struct Presentation
     uint64_t serial = 0;
     std::wstring text;
     Tone tone = Tone::Neutral;
+    StatusIcon icon = StatusIcon::Accent;
     bool visible = false;
     bool busy = false;
     bool overlayAllowed = false;
