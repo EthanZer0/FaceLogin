@@ -1074,8 +1074,28 @@ i.on {
   margin-top: 20px;
 }
 .dialog-actions .ui-button {
-  min-width: 84px;
+  min-inline-size: 84px;
+  max-inline-size: 100%;
+  padding-block: 6px;
   border-radius: 6px;
+  line-height: 20px;
+  text-align: center;
+}
+.dialog-action-label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.dialog-actions .dialog-submit {
+  position: relative;
+  padding-inline: 24px;
+}
+.dialog-submit > .ui-icon {
+  position: absolute;
+  inset-inline-start: 5px;
+  inset-block: 0;
+  margin-block: auto;
+  width: 14px;
+  height: 14px;
 }
 .dialog-content .modal-error {
   color: var(--danger);

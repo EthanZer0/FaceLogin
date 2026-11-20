@@ -1792,9 +1792,12 @@ onBeforeUnmount(() => {
       </template>
       <template v-if="modal && modal.kind !== 'about'" #actions>
         <UiButton autofocus :disabled="modalBusy" @click="dismiss">
-          {{ t(modal.setup ? "setup.later" : "action.cancel") }}
+          <span class="dialog-action-label">
+            {{ t(modal.setup ? "setup.later" : "action.cancel") }}
+          </span>
         </UiButton>
         <UiButton
+          class="dialog-submit"
           :variant="['delete', 'recover'].includes(modal.kind) ? 'danger' : 'primary'"
           :loading="modalBusy"
           :disabled="
@@ -1805,29 +1808,31 @@ onBeforeUnmount(() => {
           "
           @click="confirmModal"
         >
-          {{
-            modal.setup
-              ? t(
-                  modal.setup === "saved"
-                    ? "setup.finishAndEnable"
-                    : "setup.enableTitle",
-                )
-              : t(
-                  modal.kind === "rename"
-                    ? "ui.saveName"
-                    : modal.kind === "importModel"
-                      ? "model.selectZip"
-                      : modal.kind === "switchModel"
-                        ? "action.save"
-                        : modal.kind === "delete"
-                          ? "action.delete"
-                          : modal.kind === "deploy"
-                            ? "deployment.action"
-                            : modal.kind === "recover"
-                              ? "recovery.action"
-                              : "ui.confirm",
-                )
-          }}
+          <span class="dialog-action-label">
+            {{
+              modal.setup
+                ? t(
+                    modal.setup === "saved"
+                      ? "setup.finishAndEnable"
+                      : "setup.enableTitle",
+                  )
+                : t(
+                    modal.kind === "rename"
+                      ? "ui.saveName"
+                      : modal.kind === "importModel"
+                        ? "model.selectZip"
+                        : modal.kind === "switchModel"
+                          ? "action.save"
+                          : modal.kind === "delete"
+                            ? "action.delete"
+                            : modal.kind === "deploy"
+                              ? "deployment.action"
+                              : modal.kind === "recover"
+                                ? "recovery.action"
+                                : "ui.confirm",
+                  )
+            }}
+          </span>
         </UiButton>
       </template>
     </UiDialog>
