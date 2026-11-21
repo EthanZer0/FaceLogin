@@ -22,7 +22,7 @@
       <use href="#corner-close" transform="translate(0 160) scale(1 -1)"/>
       <use href="#corner-close" transform="translate(160 160) scale(-1 -1)"/>
     </g>
-    <path id="scanline" d="M48 89H112"/>
+    <path id="scanline" d="M48 80.5H112"/>
     <path id="check" d="M60 80L74 94L102 66"/>
     <path id="retry-mark" d="M101 70C97 61 89 56 80 56C66 56 56 67 56 80C56 93 67 104 80 104C91 104 100 98 103 89M88 70H101V57"/>
   </defs>
