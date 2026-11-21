@@ -1,134 +1,141 @@
 #include "status_surface.hpp"
 #include "fl/base.hpp"
-#include <cmath>
-#include <cstdint>
+#include "fl/provider_art.hpp"
+#include <cstring>
 #include <vector>
 
 namespace fl::provider
 {
 namespace
 {
-BYTE Coverage(int x, int y, int width, int height, int radius)
-{
-    if ((x >= radius && x < width - radius) || (y >= radius && y < height - radius))
-        return 255;
-    const double cx = x < radius ? radius : width - radius, cy = y < radius ? radius : height - radius;
-    int count = 0;
-    for (int sy = 0; sy < 4; ++sy)
-        for (int sx = 0; sx < 4; ++sx)
-        {
-            const double dx = x + (sx + .5) / 4 - cx, dy = y + (sy + .5) / 4 - cy;
-            if (dx * dx + dy * dy <= double(radius) * radius)
-                ++count;
-        }
-    return BYTE((count * 255 + 8) / 16);
-}
-BYTE Premultiply(BYTE value, BYTE alpha)
-{
-    return BYTE((unsigned(value) * alpha + 127) / 255);
-}
-struct IconPoint
-{
-    float x, y;
-};
-void Stroke(std::uint32_t *pixels, int width, int height, IconPoint start, IconPoint end,
-            float radius, COLORREF color, float opacity = 1.0f)
-{
-    const float dx = end.x - start.x, dy = end.y - start.y;
-    const float lengthSquared = dx * dx + dy * dy;
-    const float fringe = radius + 0.5f;
-    const int left = std::max(0, int(std::floor(std::min(start.x, end.x) - fringe)));
-    const int right = std::min(width, int(std::ceil(std::max(start.x, end.x) + fringe)));
-    const int top = std::max(0, int(std::floor(std::min(start.y, end.y) - fringe)));
-    const int bottom = std::min(height, int(std::ceil(std::max(start.y, end.y) + fringe)));
-    auto blend = [](BYTE base, BYTE accent, float alpha) {
-        return unsigned(std::lround(base + (accent - base) * alpha));
-    };
-    for (int y = top; y < bottom; ++y)
-        for (int x = left; x < right; ++x)
-        {
-            const float px = x + 0.5f - start.x, py = y + 0.5f - start.y;
-            const float along = std::clamp((px * dx + py * dy) / lengthSquared, 0.0f, 1.0f);
-            const float sx = px - along * dx, sy = py - along * dy;
-            const float alpha = std::clamp(fringe - std::sqrt(sx * sx + sy * sy), 0.0f, 1.0f) * opacity;
-            auto &pixel = pixels[size_t(y) * width + x];
-            pixel = (pixel & 0xff000000u) |
-                    (blend(BYTE(pixel >> 16), GetRValue(color), alpha) << 16) |
-                    (blend(BYTE(pixel >> 8), GetGValue(color), alpha) << 8) |
-                    blend(BYTE(pixel), GetBValue(color), alpha);
-        }
-}
-void DrawStatusIcon(std::uint32_t *pixels, int width, int height, UINT dpi, StatusIcon icon,
-                    COLORREF color, float progress)
-{
-    const float scale = float(dpi) / 96.0f;
-    const float centerX = 20.0f * scale, centerY = float(height) / 2.0f;
-    auto point = [&](float x, float y) {
-        return IconPoint{centerX + x * scale, centerY + y * scale};
-    };
-    if (icon == StatusIcon::Scan || progress < 1.0f)
-    {
-        const float extent = icon == StatusIcon::Scan ? 9.5f - 2.0f * progress : 7.5f - 3.0f * progress;
-        const float opacity = icon == StatusIcon::Scan ? 1.0f : (1.0f - progress) * 0.6f;
-        for (float sx : {-1.0f, 1.0f})
-            for (float sy : {-1.0f, 1.0f})
-            {
-                auto corner = point(sx * extent, sy * extent);
-                Stroke(pixels, width, height, point(sx * (extent - 4.0f), sy * extent), corner,
-                       scale, color, opacity);
-                Stroke(pixels, width, height, corner, point(sx * extent, sy * (extent - 4.0f)),
-                       scale, color, opacity);
-            }
-    }
-    if (icon == StatusIcon::Verified)
-    {
-        // Form a readable check on the first frame because LogonUI can take over at any moment.
-        const float size = 0.86f + 0.14f * progress;
-        auto joint = point(-1.75f * size, 4.0f * size);
-        Stroke(pixels, width, height, point(-6.0f * size, 0.0f), joint, 1.25f * scale, color);
-        Stroke(pixels, width, height, joint, point(6.75f * size, -4.5f * size), 1.25f * scale, color);
-    }
-}
 bool ClientAnimationEnabled()
 {
     BOOL enabled = FALSE;
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && enabled;
 }
-struct Canvas
+} // namespace
+
+struct StatusOverlay::Bitmap
 {
-    HDC screen = GetDC(nullptr), memory = nullptr;
-    HBITMAP bitmap = nullptr;
-    HFONT font = nullptr;
-    HGDIOBJ oldBitmap = nullptr, oldFont = nullptr;
-    Canvas()
+    HDC memory = nullptr;
+    HBITMAP dib = nullptr;
+    HGDIOBJ original = nullptr;
+    uint32_t *pixels = nullptr;
+    OverlayLayout layout{};
+    int width = 0, height = 0;
+    std::vector<uint32_t> base;
+
+    ~Bitmap()
     {
-        if (screen)
-            memory = CreateCompatibleDC(screen);
-    }
-    ~Canvas()
-    {
-        if (oldBitmap)
-            SelectObject(memory, oldBitmap);
-        if (oldFont)
-            SelectObject(memory, oldFont);
-        if (bitmap)
-            DeleteObject(bitmap);
-        if (font)
-            DeleteObject(font);
+        if (original && original != HGDI_ERROR)
+            SelectObject(memory, original);
+        if (dib)
+            DeleteObject(dib);
         if (memory)
             DeleteDC(memory);
-        if (screen)
-            ReleaseDC(nullptr, screen);
+    }
+
+    bool Prepare(RECT monitor, UINT dpi, StatusIcon icon, std::wstring_view caption)
+    {
+        layout = StatusOverlayLayout(monitor, dpi, !caption.empty());
+        width = layout.window.right - layout.window.left;
+        height = layout.window.bottom - layout.window.top;
+        if (width <= 0 || height <= 0 || width > 8192 || height > 2048)
+            return false;
+        HDC screen = GetDC(nullptr);
+        if (!screen)
+            return false;
+        memory = CreateCompatibleDC(screen);
+        ReleaseDC(nullptr, screen);
+        if (!memory)
+            return false;
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = width;
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        void *buffer = nullptr;
+        dib = CreateDIBSection(memory, &info, DIB_RGB_COLORS, &buffer, nullptr, 0);
+        if (!dib || !buffer)
+            return false;
+        original = SelectObject(memory, dib);
+        if (!original || original == HGDI_ERROR)
+            return false;
+        pixels = static_cast<uint32_t *>(buffer);
+        base.resize(size_t(width) * height);
+        if (!caption.empty() && !Caption(dpi, caption))
+            return false;
+        DrawStatusPortrait(base.data(), width, height, layout.mark, icon);
+        return true;
+    }
+
+    bool Caption(UINT dpi, std::wstring_view caption)
+    {
+        std::fill_n(pixels, base.size(), 0u);
+        HFONT font = CreateFontW(-MulDiv(15, dpi, 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                 OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH,
+                                 L"Segoe UI");
+        if (!font)
+            return false;
+        const auto oldFont = SelectObject(memory, font);
+        if (!oldFont || oldFont == HGDI_ERROR)
+        {
+            DeleteObject(font);
+            return false;
+        }
+        SetBkMode(memory, TRANSPARENT);
+        SetTextColor(memory, RGB(255, 255, 255));
+        RECT text = layout.caption;
+        TEXTMETRICW metrics{};
+        if (GetTextMetricsW(memory, &metrics))
+            text.bottom = std::min(text.bottom, text.top + 2 * metrics.tmHeight);
+        const int drawn = DrawTextW(memory, caption.data(), static_cast<int>(std::min<size_t>(caption.size(), 2048)),
+                                    &text, DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX | DT_EDITCONTROL);
+        SelectObject(memory, oldFont);
+        DeleteObject(font);
+        GdiFlush();
+        if (!drawn)
+            return false;
+
+        // GDI supplies a grayscale mask. Build premultiplied caption pixels with
+        // a thin dark keyline, including where the wallpaper is nearly white.
+        const int radius = std::clamp(MulDiv(1, dpi, 96), 1, 4);
+        auto mask = [&](int x, int y) { return unsigned(BYTE(pixels[size_t(y) * width + x])); };
+        for (int y = std::max(radius, int(text.top) - radius); y < std::min(height - radius, int(text.bottom) + radius); ++y)
+            for (int x = std::max(radius, int(text.left) - radius); x < std::min(width - radius, int(text.right) + radius); ++x)
+            {
+                const auto foreground = mask(x, y);
+                unsigned border = 0;
+                for (int dy = -radius; dy <= radius; ++dy)
+                    for (int dx = -radius; dx <= radius; ++dx)
+                        if (dx * dx + dy * dy <= radius * radius + 1)
+                            border = std::max(border, mask(x + dx, y + dy));
+                const auto edge = (border * (255 - foreground) + 127) / 255;
+                auto channel = [&](unsigned fill, unsigned outline) {
+                    return (fill * foreground + outline * edge + 127) / 255;
+                };
+                base[size_t(y) * width + x] = ((foreground + edge) << 24) | (channel(241, 24) << 16) |
+                                                (channel(250, 42) << 8) | channel(245, 34);
+            }
+        return true;
     }
 };
-} // namespace
+
+StatusOverlay::StatusOverlay() = default;
+StatusOverlay::~StatusOverlay()
+{
+    Destroy();
+}
+
 bool StatusOverlay::Create(HWND owner)
 {
     if (Created())
         return owner_ == owner;
     if (!owner || !IsWindow(owner))
         return false;
-    // Created only by Advise/SetSelected on the LogonUI binding thread.
+    // A system window has no callback into our DLL after it is unloaded.
     window_ = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT, L"STATIC",
         L"", WS_POPUP | WS_DISABLED, 0, 0, 1, 1, owner, nullptr, nullptr, nullptr);
@@ -136,7 +143,7 @@ bool StatusOverlay::Create(HWND owner)
         return false;
     owner_ = owner;
     thread_ = GetCurrentThreadId();
-    previous_ = {};
+    failed_ = false;
     return true;
 }
 void StatusOverlay::Reveal()
@@ -148,67 +155,78 @@ void StatusOverlay::Hide()
 {
     if (Created())
         ShowWindowAsync(window_, SW_HIDE);
-    previous_.visible = false;
-    animating_ = false;
+    visible_ = animating_ = false;
+    bitmap_.reset();
+    motion_ = {};
+    caption_.clear();
 }
 void StatusOverlay::Destroy()
 {
-    HWND old = window_;
-    window_ = nullptr;
-    owner_ = nullptr;
-    previous_ = {};
-    animating_ = false;
-    if (!old || !IsWindow(old))
-        return;
-    ShowWindowAsync(old, SW_HIDE);
-    if (thread_ == GetCurrentThreadId())
-        DestroyWindow(old);
-    else
-        PostMessageW(old, WM_CLOSE, 0, 0);
+    Hide();
+    const HWND old = window_;
+    window_ = owner_ = nullptr;
+    failed_ = false;
+    if (old && IsWindow(old))
+    {
+        if (thread_ == GetCurrentThreadId())
+            DestroyWindow(old);
+        else
+            PostMessageW(old, WM_CLOSE, 0, 0);
+    }
     thread_ = 0;
 }
 bool StatusOverlay::Update(const Presentation &value)
 {
-    if (!Created() || !IsWindow(owner_))
+    if (failed_ || !Created() || !IsWindow(owner_) || value.text.empty())
         return false;
-    if (!value.visible || value.text.empty())
-    {
-        Hide();
-        return true;
-    }
     MONITORINFO monitor{sizeof(monitor)};
     if (!GetMonitorInfoW(MonitorFromWindow(owner_, MONITOR_DEFAULTTONEAREST), &monitor))
         return false;
-    UINT dpi = GetDpiForWindow(owner_);
-    if (!dpi)
-        dpi = 96;
-    if (previous_.visible && previous_.text == value.text && previous_.tone == value.tone &&
-        previous_.icon == value.icon &&
-        previousDpi_ == dpi && EqualRect(&previousMonitor_, &monitor.rcMonitor))
+    const UINT windowDpi = GetDpiForWindow(owner_);
+    const UINT dpi = windowDpi ? windowDpi : 96;
+    const auto now = GetTickCount64();
+    const bool began = !visible_ || icon_ != value.icon || attempt_ != value.attempt;
+    if (began)
+    {
+        motionEnabled_ = ClientAnimationEnabled();
+        motion_.Set(value.icon, value.attempt, now, motionEnabled_);
+    }
+    const auto caption = OverlayCaption(value, motionEnabled_);
+    const bool changed = !bitmap_ || icon_ != value.icon || caption_ != caption ||
+                         previousDpi_ != dpi || !EqualRect(&previousMonitor_, &monitor.rcMonitor);
+    if (!began && !changed)
     {
         Advance();
+        return !failed_;
+    }
+    try
+    {
+        if (changed)
+        {
+            auto bitmap = std::make_unique<Bitmap>();
+            if (!bitmap->Prepare(monitor.rcMonitor, dpi, value.icon, caption))
+                return false;
+            bitmap_ = std::move(bitmap);
+            caption_ = caption;
+            previousMonitor_ = monitor.rcMonitor;
+            previousDpi_ = dpi;
+        }
+        icon_ = value.icon;
+        attempt_ = value.attempt;
+        const auto frame = motion_.Frame(now);
+        if (!Paint(frame))
+            return false;
+        SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        visible_ = true;
+        animating_ = frame.active;
+        lastFrame_ = now;
         return true;
     }
-    const auto now = GetTickCount64();
-    if (!previous_.visible || previous_.icon != value.icon)
+    catch (...)
     {
-        motionStart_ = now;
-        animating_ = IconMotionDuration(value.icon) != 0 && ClientAnimationEnabled();
+        return false; // The native tile remains the fallback even if allocation fails.
     }
-    const float progress = IconMotionProgress(value.icon, now - motionStart_, animating_);
-    if (!Paint(value, monitor.rcMonitor, dpi, progress))
-    {
-        animating_ = false;
-        return false;
-    }
-    SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-    lastFrame_ = now;
-    animating_ = progress < 1.0f;
-    previous_ = value;
-    previousMonitor_ = monitor.rcMonitor;
-    previousDpi_ = dpi;
-    return true;
 }
 void StatusOverlay::Advance()
 {
@@ -217,80 +235,29 @@ void StatusOverlay::Advance()
     const auto now = GetTickCount64();
     if (now - lastFrame_ < 24)
         return;
-    if (!Created() || !IsWindow(owner_))
+    const auto frame = motion_.Frame(now);
+    if (!Created() || !IsWindow(owner_) || !Paint(frame))
     {
-        animating_ = false;
+        Hide();
+        failed_ = true;
         return;
     }
-    const float progress = IconMotionProgress(previous_.icon, now - motionStart_, true);
-    animating_ = Paint(previous_, previousMonitor_, previousDpi_, progress) && progress < 1.0f;
+    animating_ = frame.active;
     lastFrame_ = now;
 }
-bool StatusOverlay::Paint(const Presentation &value, RECT monitor, UINT dpi, float progress)
+bool StatusOverlay::Paint(const StatusFrame &frame)
 {
-    Canvas canvas;
-    if (!canvas.screen || !canvas.memory)
-        return false;
-    canvas.font =
-        CreateFontW(-MulDiv(14, dpi, 72), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                    OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    if (!canvas.font)
-        return false;
-    canvas.oldFont = SelectObject(canvas.memory, canvas.font);
-    RECT measured{};
-    DrawTextW(canvas.memory, value.text.c_str(), -1, &measured, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-    RECT bounds = OverlayBounds(monitor, dpi, measured.right - measured.left);
-    int width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
-    // Bound allocation even on malformed/extreme display metrics.
-    if (width <= 0 || height <= 0 || width > 8192 || height > 2048)
-        return false;
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = width;
-    info.bmiHeader.biHeight = -height;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    info.bmiHeader.biCompression = BI_RGB;
-    void *pixels = nullptr;
-    canvas.bitmap = CreateDIBSection(canvas.memory, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
-    if (!canvas.bitmap || !pixels)
-        return false;
-    canvas.oldBitmap = SelectObject(canvas.memory, canvas.bitmap);
-    auto *argb = static_cast<std::uint32_t *>(pixels);
-    const int radius = std::min({MulDiv(10, dpi, 96), width / 2, height / 2});
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
-            argb[size_t(y) * width + x] = (unsigned(Coverage(x, y, width, height, radius)) << 24) | 0x1f242c;
-    if (value.icon == StatusIcon::Accent)
-    {
-        auto accent = CreateSolidBrush(Accent(value.tone));
-        if (!accent)
-            return false;
-        RECT line{MulDiv(18, dpi, 96), MulDiv(15, dpi, 96), MulDiv(22, dpi, 96), height - MulDiv(15, dpi, 96)};
-        FillRect(canvas.memory, &line, accent);
-        DeleteObject(accent);
-    }
-    else
-        DrawStatusIcon(argb, width, height, dpi, value.icon, Accent(value.tone), progress);
-    SetBkMode(canvas.memory, TRANSPARENT);
-    SetTextColor(canvas.memory, RGB(248, 250, 252));
-    RECT text{MulDiv(38, dpi, 96), 0, width - MulDiv(20, dpi, 96), height};
-    DrawTextW(canvas.memory, value.text.c_str(), -1, &text,
-              DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
-        {
-            auto &p = argb[size_t(y) * width + x];
-            const BYTE a = Coverage(x, y, width, height, radius);
-            p = (unsigned(a) << 24) | (unsigned(Premultiply(BYTE(p >> 16), a)) << 16) |
-                (unsigned(Premultiply(BYTE(p >> 8), a)) << 8) | Premultiply(BYTE(p), a);
-        }
+    auto &bitmap = *bitmap_;
+    std::memcpy(bitmap.pixels, bitmap.base.data(), bitmap.base.size() * sizeof(uint32_t));
+    DrawStatusFrame(bitmap.pixels, bitmap.width, bitmap.height, bitmap.layout.mark, icon_, frame);
+    const auto &bounds = bitmap.layout.window;
     POINT destination{bounds.left, bounds.top}, source{};
-    SIZE size{width, height};
-    BLENDFUNCTION blend{AC_SRC_OVER, 0, 226, AC_SRC_ALPHA};
-    return UpdateLayeredWindow(window_, canvas.screen, &destination, &size, canvas.memory, &source, 0, &blend,
+    SIZE size{bitmap.width, bitmap.height};
+    BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    return UpdateLayeredWindow(window_, nullptr, &destination, &size, bitmap.memory, &source, 0, &blend,
                                ULW_ALPHA) != FALSE;
 }
+
 HRESULT StatusSurface::Bind(ICredentialProviderCredentialEvents *events)
 {
     Unbind();

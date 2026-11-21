@@ -108,20 +108,27 @@ class Credential : public ICredentialProviderCredential
                 std::lock_guard lock(control_);
                 snapshot = runner_.Snapshot();
                 value.serial = ++presentationSerial_;
-                value.visible = selected_ && advised_ && snapshot.phase != fl::provider::Phase::Submitted &&
-                                snapshot.phase != fl::provider::Phase::Completed;
+                value.visible = fl::provider::IsVisible(static_cast<fl::provider::DisplayState>(snapshot.phase),
+                                                        selected_, advised_);
                 value.overlayAllowed = inputAvailable_ && inputActive_;
             }
             auto state = static_cast<fl::provider::DisplayState>(snapshot.phase);
+            value.attempt = snapshot.id;
             value.text = LocalizedStatus(snapshot.status);
-            value.tone = fl::provider::StatusTone(state, snapshot.status);
-            value.icon = fl::provider::IconForState(state);
+            value.icon = fl::provider::IconForState(state, fl::provider::StatusTone(state, snapshot.status));
+            if (state == fl::provider::DisplayState::Failed && snapshot.status == "credential.rejected")
+                value.overlayAllowed = false;
             value.busy = snapshot.phase == fl::provider::Phase::Recognizing ||
                          snapshot.phase == fl::provider::Phase::Ready ||
                          snapshot.phase == fl::provider::Phase::Submitted;
 
             if (value.overlayAllowed && snapshot.phase == fl::provider::Phase::Waiting)
-                value.text = fl::Wide(fl::Locale("provider.keyboardWaiting"));
+                value.overlayText = fl::Wide(fl::Locale("provider.keyboardWaiting"));
+            else if (value.overlayAllowed && value.icon == fl::provider::StatusIcon::Scan)
+                value.overlayText = fl::Wide(fl::Locale("provider.scanning"));
+            else if (value.overlayAllowed && snapshot.phase == fl::provider::Phase::Failed &&
+                     snapshot.status == "vision.timeout")
+                value.overlayText = fl::Wide(fl::Locale("provider.keyboardTimeout"));
             surface_.Show(std::move(value), this);
         }
         catch (...)

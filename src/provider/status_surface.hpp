@@ -4,27 +4,30 @@
 #include <wrl/client.h>
 #include <mutex>
 #include <atomic>
+#include <memory>
 
 namespace fl::provider
 {
 // A system STATIC window has no callback into our DLL after it is unloaded.
 class StatusOverlay
 {
+    struct Bitmap;
     HWND window_ = nullptr, owner_ = nullptr;
     DWORD thread_ = 0;
-    Presentation previous_;
+    std::unique_ptr<Bitmap> bitmap_;
+    StatusMotion motion_;
+    StatusIcon icon_ = StatusIcon::Waiting;
+    uint64_t attempt_ = 0;
+    std::wstring caption_;
     RECT previousMonitor_{};
     UINT previousDpi_ = 0;
-    ULONGLONG motionStart_ = 0;
     ULONGLONG lastFrame_ = 0;
-    bool animating_ = false;
-    bool Paint(const Presentation &value, RECT monitor, UINT dpi, float progress);
+    bool visible_ = false, animating_ = false, motionEnabled_ = false, failed_ = false;
+    bool Paint(const StatusFrame &frame);
 
   public:
-    ~StatusOverlay()
-    {
-        Destroy();
-    }
+    StatusOverlay();
+    ~StatusOverlay();
     bool Create(HWND owner);
     bool Update(const Presentation &presentation);
     bool Animating() const { return animating_; }

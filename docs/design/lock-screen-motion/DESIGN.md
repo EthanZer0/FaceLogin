@@ -44,4 +44,4 @@
 | 4. 性能验证 | 在低端 CPU 上记录动画重绘 P95，目标在 250% DPI 下单帧合成 P95 ≤ 3 ms。对照当前版本验证从人脸通过到提交凭据的 P95 增量 ≤ 10 ms。无可见动效时定时重绘归零。指标只在测试机器实测后报告。 |
 | 5. 实机验收 | 使用开发包覆盖安装后，分别验证按键触发、真实解锁、失败回退、切换磁贴、展示中取消和系统减少动态效果。对勾出现时长单独记录。用户确认实机视觉，再制作正式交付件。 |
 
-开发方案对应当前仓库的 `src/provider/status_surface.cpp`、`src/provider/provider.cpp`、`include/fl/provider_presentation.hpp` 和 `locales`。本目录是设计交付，尚未接入锁屏运行代码。
+实现位于 `src/provider/status_surface.cpp`、`src/provider/status_art.cpp`、`src/provider/provider.cpp`、`include/fl/provider_presentation.hpp` 和 `locales`。自动化验证覆盖往返端点、引导恢复、终态只播一次、透明画布、提醒文字及不同 DPI 的布局。真实 Windows 安全桌面上的构图、字幕、系统辅助功能与登录延迟留待实机验收。

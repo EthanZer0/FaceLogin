@@ -1,6 +1,8 @@
 #pragma once
 #include <windows.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -26,42 +28,99 @@ enum class Tone
 };
 enum class StatusIcon
 {
-    Accent,
+    Waiting,
     Scan,
-    Verified
+    Guidance,
+    Verified,
+    Retry
 };
-constexpr StatusIcon IconForState(DisplayState state)
+constexpr StatusIcon IconForState(DisplayState state, Tone tone)
 {
     switch (state)
     {
     case DisplayState::Recognizing:
-        return StatusIcon::Scan;
+        return tone == Tone::Guidance ? StatusIcon::Guidance : StatusIcon::Scan;
     case DisplayState::Ready:
         return StatusIcon::Verified;
+    case DisplayState::Failed:
+    case DisplayState::Cancelled:
+        return StatusIcon::Retry;
     default:
-        return StatusIcon::Accent;
+        return StatusIcon::Waiting;
     }
 }
-constexpr DWORD IconMotionDuration(StatusIcon icon)
+struct StatusFrame
 {
-    switch (icon)
+    float extent = 42.0f, cornersAlpha = 1.0f, scanY = 80.5f, retryAngle = 0.0f, retryAlpha = 1.0f;
+    bool active = false;
+};
+class StatusMotion
+{
+    static constexpr ULONGLONG ScanPeriod = 1800;
+    StatusIcon icon_ = StatusIcon::Waiting;
+    uint64_t attempt_ = 0;
+    ULONGLONG start_ = 0, scanOffset_ = 0;
+    bool enabled_ = false, resumed_ = false;
+
+    static float Smooth(float t) { return t * t * (3.0f - 2.0f * t); }
+
+  public:
+    void Set(StatusIcon icon, uint64_t attempt, ULONGLONG now, bool enabled)
     {
-    case StatusIcon::Scan:
-        return 220;
-    case StatusIcon::Verified:
-        return 160;
-    default:
-        return 0;
+        if (icon_ == icon && attempt_ == attempt && enabled_ == enabled)
+            return;
+        resumed_ = attempt_ == attempt && icon_ == StatusIcon::Guidance && icon == StatusIcon::Scan;
+        if (attempt_ == attempt && icon_ == StatusIcon::Scan && icon == StatusIcon::Guidance)
+            scanOffset_ = (now - start_ + scanOffset_) % ScanPeriod;
+        else if (!resumed_)
+            scanOffset_ = 0;
+        icon_ = icon;
+        attempt_ = attempt;
+        start_ = now;
+        enabled_ = enabled;
     }
-}
-inline float IconMotionProgress(StatusIcon icon, ULONGLONG elapsed, bool enabled)
-{
-    const auto duration = IconMotionDuration(icon);
-    if (!enabled || elapsed >= duration)
-        return 1.0f;
-    const float remaining = 1.0f - float(elapsed) / float(duration);
-    return 1.0f - remaining * remaining * remaining;
-}
+    StatusFrame Frame(ULONGLONG now) const
+    {
+        const auto elapsed = now - start_;
+        auto progress = [&](ULONGLONG duration) {
+            return enabled_ ? Smooth(float(std::min(elapsed, duration)) / float(duration)) : 1.0f;
+        };
+        StatusFrame result;
+        switch (icon_)
+        {
+        case StatusIcon::Scan:
+        {
+            const float phase = float((elapsed + scanOffset_) % ScanPeriod) / float(ScanPeriod);
+            result.scanY = enabled_ ? 53.0f + 55.0f * Smooth(1.0f - std::abs(2.0f * phase - 1.0f)) : 80.5f;
+            result.extent = resumed_ ? 38.0f : 42.0f - 4.0f * progress(220);
+            result.active = enabled_;
+            break;
+        }
+        case StatusIcon::Guidance:
+            result.extent = 38.0f;
+            break;
+        case StatusIcon::Verified:
+        {
+            const float p = progress(160);
+            result.extent = 38.0f - 7.0f * p;
+            result.cornersAlpha = 0.64f * (1.0f - p);
+            result.active = enabled_ && elapsed < 160;
+            break;
+        }
+        case StatusIcon::Retry:
+        {
+            const float p = progress(180);
+            result.retryAngle = -60.0f * (1.0f - p);
+            result.retryAlpha = 0.65f + 0.35f * p;
+            result.active = enabled_ && elapsed < 180;
+            break;
+        }
+        default:
+            break;
+        }
+        return result;
+    }
+};
 enum class SurfaceMode
 {
     Hidden,
@@ -77,17 +136,17 @@ inline SurfaceMode ResolveSurfaceMode(bool visible, bool input, bool rendered, b
 struct Presentation
 {
     uint64_t serial = 0;
+    uint64_t attempt = 0;
     std::wstring text;
-    Tone tone = Tone::Neutral;
-    StatusIcon icon = StatusIcon::Accent;
+    std::wstring overlayText;
+    StatusIcon icon = StatusIcon::Waiting;
     bool visible = false;
     bool busy = false;
     bool overlayAllowed = false;
 };
 inline bool IsVisible(DisplayState state, bool selected, bool advised)
 {
-    return selected && advised && state != DisplayState::Submitted && state != DisplayState::Cancelled &&
-           state != DisplayState::Completed;
+    return selected && advised && state != DisplayState::Submitted && state != DisplayState::Completed;
 }
 // Never expose internal transport/worker exception text in LogonUI. Only these
 // namespaces are allowed to reach Locale(); everything else maps to a generic
@@ -137,35 +196,35 @@ inline Tone StatusTone(DisplayState state, std::string_view status)
         return Tone::Guidance;
     return Tone::Progress;
 }
-inline COLORREF Accent(Tone tone)
+inline std::wstring_view OverlayCaption(const Presentation &value, bool motionEnabled)
 {
-    switch (tone)
-    {
-    case Tone::Progress:
-    case Tone::Success:
-        return RGB(16, 169, 121);
-    case Tone::Guidance:
-        return RGB(231, 174, 67);
-    case Tone::Error:
-        return RGB(225, 93, 93);
-    default:
-        return RGB(132, 145, 166);
-    }
+    if (value.icon == StatusIcon::Scan && motionEnabled)
+        return {};
+    return value.overlayText.empty() ? std::wstring_view(value.text) : std::wstring_view(value.overlayText);
 }
-inline RECT OverlayBounds(RECT monitor, UINT dpi, int measuredTextWidth)
+struct OverlayLayout
+{
+    RECT window{}, mark{}, caption{};
+};
+inline OverlayLayout StatusOverlayLayout(RECT monitor, UINT dpi, bool hasCaption)
 {
     if (!dpi)
         dpi = 96;
     auto scale = [dpi](int dip) { return MulDiv(dip, dpi, 96); };
-    const LONG screenWidth = std::max<LONG>(1, monitor.right - monitor.left);
-    const LONG screenHeight = std::max<LONG>(1, monitor.bottom - monitor.top);
-    const LONG maxWidth = std::max<LONG>(
-        1, std::min<LONG>(scale(720), screenWidth - std::min<LONG>(scale(48), screenWidth - 1)));
-    const LONG width = std::clamp<LONG>(std::max(0, measuredTextWidth) + scale(74),
-                                        std::min<LONG>(scale(260), maxWidth), maxWidth);
-    const LONG height = std::min<LONG>(scale(52), screenHeight);
-    const LONG left = monitor.left + (screenWidth - width) / 2,
-               top = monitor.top + (screenHeight - height) / 2;
-    return {left, top, left + width, top + height};
+    const LONG screenWidth = monitor.right - monitor.left, screenHeight = monitor.bottom - monitor.top;
+    const LONG margin = scale(12), captionHeight = scale(44);
+    // Reserve space for the caption even when scanning hides it, so the mark does not jump.
+    const LONG side = std::min<LONG>({scale(160), screenWidth - 2 * margin,
+                                     screenHeight - 2 * margin - captionHeight});
+    if (side < scale(64))
+        return {};
+    const LONG width = hasCaption ? std::min<LONG>(scale(440), screenWidth - 2 * margin) : side;
+    const LONG captionTop = MulDiv(side, 137, 160);
+    const LONG height = hasCaption ? std::max(side, captionTop + captionHeight) : side;
+    const LONG left = monitor.left + (screenWidth - width) / 2;
+    const LONG top = std::min(monitor.top + (screenHeight - side) / 2, monitor.bottom - margin - captionTop - captionHeight);
+    const LONG markLeft = monitor.left + (screenWidth - side) / 2 - left;
+    return {{left, top, left + width, top + height}, {markLeft, 0, markLeft + side, side},
+            hasCaption ? RECT{margin, captionTop, width - margin, captionTop + captionHeight} : RECT{}};
 }
 } // namespace fl::provider
