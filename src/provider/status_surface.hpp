@@ -1,5 +1,6 @@
 #pragma once
 #include "fl/provider_presentation.hpp"
+#include "fl/verified_feedback.hpp"
 #include <credentialprovider.h>
 #include <wrl/client.h>
 #include <mutex>
@@ -31,6 +32,7 @@ class StatusOverlay
     bool Create(HWND owner);
     bool Update(const Presentation &presentation);
     bool Animating() const { return animating_; }
+    VerifiedFeedback Feedback(uint64_t attempt) const;
     void Advance();
     void Reveal();
     void Hide();
@@ -71,6 +73,7 @@ class StatusSurface
     void Select(bool selected);
     void Show(Presentation presentation, ICredentialProviderCredential *credential);
     bool Animating() const;
+    VerifiedFeedback Feedback(uint64_t attempt) const;
     void Advance();
     SurfaceMode Mode() const;
     HWND Owner() const;

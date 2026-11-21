@@ -245,6 +245,14 @@ void StatusOverlay::Advance()
     animating_ = frame.active;
     lastFrame_ = now;
 }
+VerifiedFeedback StatusOverlay::Feedback(uint64_t attempt) const
+{
+    if (failed_ || !Created() || !IsWindow(owner_))
+        return VerifiedFeedback::Unavailable;
+    return visible_ && icon_ == StatusIcon::Verified && attempt_ == attempt && IsWindowVisible(window_)
+               ? VerifiedFeedback::Visible
+               : VerifiedFeedback::Pending;
+}
 bool StatusOverlay::Paint(const StatusFrame &frame)
 {
     auto &bitmap = *bitmap_;
@@ -334,6 +342,20 @@ bool StatusSurface::Animating() const
 {
     std::lock_guard lock(mutex_);
     return mode_ == SurfaceMode::OverlayOnly && overlay_.Animating();
+}
+VerifiedFeedback StatusSurface::Feedback(uint64_t attempt) const
+{
+    std::lock_guard lock(mutex_);
+    if (!bound_ || !selected_ || !callbacksHealthy_ || !cookie_)
+        return VerifiedFeedback::Unavailable;
+    const auto feedback = overlay_.Feedback(attempt);
+    if (feedback == VerifiedFeedback::Unavailable)
+        return feedback;
+    if (presentation_.attempt != attempt || presentation_.icon != StatusIcon::Verified)
+        return VerifiedFeedback::Pending;
+    if (mode_ == SurfaceMode::OverlayOnly)
+        return feedback;
+    return publishing_ ? VerifiedFeedback::Pending : VerifiedFeedback::Unavailable;
 }
 void StatusSurface::Advance()
 {

@@ -1,6 +1,7 @@
 #include "fl/provider_attempt.hpp"
 #include "fl/provider_input.hpp"
 #include "fl/provider_presentation.hpp"
+#include "fl/verified_feedback.hpp"
 #include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
@@ -236,4 +237,26 @@ TEST(ProviderPresentation, CredentialHandoffNeverShowsNativeFallbackControls)
     EXPECT_EQ(ResolveSurfaceMode(true, true, false, true, false), SurfaceMode::Hidden);
     EXPECT_EQ(ResolveSurfaceMode(true, true, true, false, false), SurfaceMode::Hidden);
     EXPECT_EQ(ResolveSurfaceMode(false, true, true, true, false), SurfaceMode::Hidden);
+}
+TEST(ProviderPresentation, HoldsVerifiedFeedbackFromTheFirstVisibleFrame)
+{
+    VerifiedHold hold;
+    EXPECT_EQ(hold.Remaining(1, 100, VerifiedFeedback::Pending), 16u);
+    EXPECT_EQ(hold.Remaining(1, 130, VerifiedFeedback::Visible), 240u);
+    EXPECT_EQ(hold.Remaining(1, 230, VerifiedFeedback::Visible), 140u);
+    EXPECT_EQ(hold.Remaining(1, 369, VerifiedFeedback::Visible), 1u);
+    EXPECT_EQ(hold.Remaining(1, 370, VerifiedFeedback::Visible), 0u);
+    EXPECT_EQ(hold.Remaining(1, 400, VerifiedFeedback::Visible), 0u);
+}
+TEST(ProviderPresentation, BypassesTheHoldWhenVerifiedFeedbackCannotBeShown)
+{
+    VerifiedHold hold;
+    EXPECT_EQ(hold.Remaining(1, 100, VerifiedFeedback::Unavailable), 0u);
+    EXPECT_EQ(hold.Remaining(1, 105, VerifiedFeedback::Visible), 0u);
+    EXPECT_EQ(hold.Remaining(2, 120, VerifiedFeedback::Pending), 16u);
+    EXPECT_EQ(hold.Remaining(2, 183, VerifiedFeedback::Pending), 1u);
+    EXPECT_EQ(hold.Remaining(2, 184, VerifiedFeedback::Visible), 0u);
+    EXPECT_EQ(hold.Remaining(3, 190, VerifiedFeedback::Visible), 240u);
+    EXPECT_EQ(hold.Remaining(3, 201, VerifiedFeedback::Unavailable), 0u);
+    EXPECT_EQ(hold.Remaining(3, 205, VerifiedFeedback::Visible), 0u);
 }

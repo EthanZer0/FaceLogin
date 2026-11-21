@@ -82,6 +82,7 @@ class Credential : public ICredentialProviderCredential
     };
     std::atomic<std::shared_ptr<Dispatch>> dispatch_;
     fl::provider::AttemptRunner runner_{[this] { QueueUi(); }};
+    fl::provider::VerifiedHold verifiedHold_; // Guarded by control_.
     std::optional<fl::provider::CredentialData> submitted_;
     std::shared_ptr<void> Hold()
     {
@@ -97,6 +98,15 @@ class Credential : public ICredentialProviderCredential
     std::wstring StatusText() const
     {
         return LocalizedStatus(runner_.Snapshot().status);
+    }
+    DWORD FeedbackWaitLocked(uint64_t attempt, ULONGLONG now)
+    {
+        auto dispatch = dispatch_.load();
+        const auto feedback = selected_ && advised_ && inputAvailable_ && inputActive_ &&
+                                      dispatch && dispatch->healthy && !dispatch->stopped
+                                  ? surface_.Feedback(attempt)
+                                  : fl::provider::VerifiedFeedback::Unavailable;
+        return verifiedHold_.Remaining(attempt, now, feedback);
     }
     void PublishUi() noexcept
     {
@@ -114,9 +124,9 @@ class Credential : public ICredentialProviderCredential
             }
             auto state = static_cast<fl::provider::DisplayState>(snapshot.phase);
             value.attempt = snapshot.id;
-            // Keep the existing visual and caption while Windows validates the submitted credential.
+            // Preserve the check while changing the caption to reflect the Windows handoff.
             value.nativeAllowed = state != fl::provider::DisplayState::Submitted;
-            value.text = LocalizedStatus(value.nativeAllowed ? std::string_view(snapshot.status) : "provider.ready");
+            value.text = LocalizedStatus(value.nativeAllowed ? std::string_view(snapshot.status) : "provider.signingIn");
             value.icon = fl::provider::IconForState(state, fl::provider::StatusTone(state, snapshot.status));
             if (state == fl::provider::DisplayState::Failed && snapshot.status == "credential.rejected")
                 value.overlayAllowed = false;
@@ -162,22 +172,25 @@ class Credential : public ICredentialProviderCredential
                 if (SUCCEEDED(com))
                 {
                     auto nextRefresh = GetTickCount64() + 100;
+                    ULONGLONG notifyAfter = 0;
                     while (!state->stopped)
                     {
                         const bool animate = surface_.Animating();
                         const auto now = GetTickCount64();
-                        const DWORD refreshWait = nextRefresh > now ? DWORD(nextRefresh - now) : 0;
+                        const auto nextUpdate = notifyAfter ? std::min(nextRefresh, notifyAfter) : nextRefresh;
+                        const DWORD refreshWait = nextUpdate > now ? DWORD(nextUpdate - now) : 0;
                         const auto wait = WaitForSingleObject(state->wake.get(),
                                                               animate ? std::min<DWORD>(32, refreshWait) : refreshWait);
                         if (state->stopped)
                             break;
-                        if (wait == WAIT_TIMEOUT && GetTickCount64() < nextRefresh)
+                        if (wait == WAIT_TIMEOUT && GetTickCount64() < nextUpdate)
                         {
                             surface_.Advance();
                             continue;
                         }
                         PublishUi();
                         nextRefresh = GetTickCount64() + 100;
+                        notifyAfter = 0;
                         bool notify = false;
                         uint64_t generation;
                         {
@@ -187,8 +200,15 @@ class Credential : public ICredentialProviderCredential
                             if (selected_ && advised_ && snapshot.phase == fl::provider::Phase::Ready &&
                                 notified_ != snapshot.id)
                             {
-                                notified_ = snapshot.id;
-                                notify = true;
+                                const auto checkedAt = GetTickCount64();
+                                const auto remaining = FeedbackWaitLocked(snapshot.id, checkedAt);
+                                if (remaining)
+                                    notifyAfter = checkedAt + remaining;
+                                else
+                                {
+                                    notified_ = snapshot.id;
+                                    notify = true;
+                                }
                             }
                         }
                         if (notify && !state->stopped && !providerEvents_->Notify())
@@ -304,10 +324,12 @@ class Credential : public ICredentialProviderCredential
     }
 
   public:
-    bool ReadyForAuto() const
+    bool ReadyForAuto()
     {
         std::lock_guard lock(control_);
-        return selected_ && runner_.Snapshot().phase == fl::provider::Phase::Ready;
+        const auto snapshot = runner_.Snapshot();
+        return selected_ && snapshot.phase == fl::provider::Phase::Ready &&
+               !FeedbackWaitLocked(snapshot.id, GetTickCount64());
     }
     void EnableAutomatic()
     {
@@ -586,7 +608,10 @@ class Credential : public ICredentialProviderCredential
                     return S_OK;
                 }
                 generation = activation_;
-                data = runner_.Consume();
+                const auto snapshot = runner_.Snapshot();
+                if (snapshot.phase == fl::provider::Phase::Ready &&
+                    !FeedbackWaitLocked(snapshot.id, GetTickCount64()))
+                    data = runner_.Consume();
             }
             if (!data)
             {
