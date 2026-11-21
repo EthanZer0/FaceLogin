@@ -1748,7 +1748,7 @@ onBeforeUnmount(() => {
     >
       <template v-if="modal?.kind === 'about'" #card>
         <AboutCard
-          :open="dialogOpen"
+          :open="dialogOpen && nativeVisible"
           :version="info.version"
           :t="t"
           @close="dismiss"

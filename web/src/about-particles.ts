@@ -8,7 +8,6 @@ const palette = [
 ];
 const firstParticleAt = 120;
 const spawnInterval = 120;
-const spawnUntil = 5000;
 
 function particle(color: string, startsAt: number) {
   return {
@@ -29,23 +28,14 @@ function particle(color: string, startsAt: number) {
 
 export function playAboutParticles(canvas: HTMLCanvasElement) {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  if (motion.matches) return;
   const context = canvas.getContext("2d");
   if (!context) return;
 
-  // Include both accent colors in the opening group on every run.
-  const particles = palette.map((color) => particle(color, firstParticleAt));
-  let colorIndex = Math.floor(Math.random() * palette.length);
-  for (
-    let at = firstParticleAt + spawnInterval;
-    at < spawnUntil;
-    at += spawnInterval
-  ) {
-    particles.push(particle(palette[colorIndex % palette.length], at));
-    colorIndex += 1;
-  }
-  const end = Math.max(...particles.map((p) => p.startsAt + p.lifetime * 1000));
-  const opening = performance.now();
+  let frame: number | undefined;
+  let opening = 0;
+  let nextParticleAt = 0;
+  let colorIndex = 0;
+  let particles: ReturnType<typeof particle>[] = [];
 
   const clear = () => {
     context.resetTransform();
@@ -54,8 +44,12 @@ export function playAboutParticles(canvas: HTMLCanvasElement) {
 
   const draw = (now: number) => {
     const elapsed = now - opening;
-    clear();
-    if (elapsed >= end || motion.matches) return;
+    if (elapsed >= nextParticleAt) {
+      particles.push(particle(palette[colorIndex], elapsed));
+      colorIndex = (colorIndex + 1) % palette.length;
+      // Skip missed emissions after a long frame to keep the density bounded.
+      nextParticleAt = elapsed + spawnInterval;
+    }
 
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -64,11 +58,15 @@ export function playAboutParticles(canvas: HTMLCanvasElement) {
     const pixelHeight = Math.round(height * scale);
     if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    clear();
     context.setTransform(scale, 0, 0, scale, 0, 0);
 
+    let active = 0;
     for (const p of particles) {
       const age = (elapsed - p.startsAt) / 1000;
-      if (age <= 0 || age >= p.lifetime) continue;
+      if (age >= p.lifetime) continue;
+      particles[active++] = p;
+      if (age <= 0) continue;
       const x = p.x * width + Math.sin(p.phase + p.frequency * age) * p.sway;
       const y = p.y + p.speed * age;
       context.save();
@@ -79,12 +77,36 @@ export function playAboutParticles(canvas: HTMLCanvasElement) {
       context.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
       context.restore();
     }
+    particles.length = active;
     frame = requestAnimationFrame(draw);
   };
 
-  let frame = requestAnimationFrame(draw);
+  const stop = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+    particles = [];
+  };
+  const syncPlayback = () => {
+    if (motion.matches || document.hidden) {
+      stop();
+      clear();
+    } else if (frame === undefined) {
+      opening = performance.now();
+      nextParticleAt = firstParticleAt + spawnInterval;
+      colorIndex = Math.floor(Math.random() * palette.length);
+      // Include both accent colors in the opening group on every run.
+      particles = palette.map((color) => particle(color, firstParticleAt));
+      frame = requestAnimationFrame(draw);
+    }
+  };
+
+  motion.addEventListener("change", syncPlayback);
+  document.addEventListener("visibilitychange", syncPlayback);
+  syncPlayback();
   return () => {
-    cancelAnimationFrame(frame);
-    clear();
+    stop();
+    motion.removeEventListener("change", syncPlayback);
+    document.removeEventListener("visibilitychange", syncPlayback);
+    // Let the last frame fade out with the dialog.
   };
 }
