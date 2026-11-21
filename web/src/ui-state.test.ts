@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   livenessChoices,
+  livenessThresholdForSave,
+  livenessThresholdRange,
   mergeSettingsDraft,
   validFaceName,
   isErrorEvent,
@@ -47,6 +49,19 @@ describe("Console state boundaries", () => {
         (choice) => !choice.disabled,
       ),
     ).toBe(true);
+  });
+  it("accepts new anti-spoof thresholds only in the Console range", () => {
+    const { min, max } = livenessThresholdRange;
+    expect(livenessThresholdForSave(min, 0.8)).toBe(min);
+    expect(livenessThresholdForSave(max, 0.8)).toBe(max);
+    expect(livenessThresholdForSave(0.86000001, 0.8)).toBe(0.86);
+    for (const value of [0.74, 0.96, NaN, Infinity])
+      expect(() => livenessThresholdForSave(value, 0.8)).toThrow("liveness.threshold");
+  });
+  it("keeps existing threshold precision when saving unrelated settings", () => {
+    for (const saved of [0.549999952, 0.800000012, 0.99000001])
+      expect(livenessThresholdForSave(saved, saved)).toBe(saved);
+    expect(livenessThresholdForSave(0.75, 0.55)).toBe(0.75);
   });
   it("rejects empty, control and oversized names while allowing Unicode names", () => {
     for (const name of [" ", "x\u0000y", "a".repeat(81), "x\ny"])

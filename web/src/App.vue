@@ -45,7 +45,13 @@ import {
   deploymentStatusKey,
   type DeploymentStatus,
 } from "./deployment-state";
-import { livenessChoices, mergeSettingsDraft, validFaceName } from "./ui-state";
+import {
+  livenessChoices,
+  livenessThresholdForSave,
+  livenessThresholdRange,
+  mergeSettingsDraft,
+  validFaceName,
+} from "./ui-state";
 type Page = "enroll" | "faces" | "settings" | "diagnostics";
 const launchMode = new URLSearchParams(location.search).get("mode");
 const settingsOnly = launchMode === "admin";
@@ -794,11 +800,11 @@ async function confirmModal() {
   }
 }
 async function saveSettings() {
-  const threshold = Number(settings.value.livenessThreshold);
-  if (!Number.isFinite(threshold) || threshold < 0.05 || threshold > 0.99) {
-    throw new Error("liveness.threshold");
-  }
-  const update = { ...settings.value, livenessThreshold: Math.round(threshold * 100) / 100 };
+  const previous = JSON.parse(savedSettings.value || "{}").livenessThreshold;
+  const update = {
+    ...settings.value,
+    livenessThreshold: livenessThresholdForSave(settings.value.livenessThreshold, previous),
+  };
   try {
     await call("settings", update);
   } catch (reason) {
@@ -1448,27 +1454,22 @@ onBeforeUnmount(() => {
                       :disabled="busy || !info.admin"
                     />
                   </div>
-                  <UiSlider
-                    v-if="settings.liveness !== 'none'"
-                    id="antispoof-threshold"
-                    v-model="settings.livenessThreshold"
-                    :min="0.05"
-                    :max="0.99"
-                    :step="0.01"
-                    :default="0.8"
-                    :label="t('liveness.thresholdLabel')"
-                    :default-label="t('ui.sliderDefault')"
-                    :low-label="t('ui.sliderLow')"
-                    :reset-label="t('ui.sliderReset')"
-                    :disabled="busy || !info.admin"
-                  >
-                    <template #help>
+                  <div v-if="settings.liveness !== 'none'" class="setting-row">
+                    <div class="setting-label">
+                      <label for="antispoof-threshold">{{ t("liveness.thresholdLabel") }}</label>
                       <UiHelp
                         :text="t('liveness.thresholdHelp')"
                         :label="t('ui.help')"
                       />
-                    </template>
-                  </UiSlider>
+                    </div>
+                    <UiSlider
+                      id="antispoof-threshold"
+                      v-model="settings.livenessThreshold"
+                      v-bind="livenessThresholdRange"
+                      :outside-range-label="t('liveness.thresholdSavedOutsideRange')"
+                      :disabled="busy || !info.admin"
+                    />
+                  </div>
                   <div class="setting-row">
                     <div class="setting-label">
                       <label id="coldboot-label">{{

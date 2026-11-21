@@ -1,3 +1,13 @@
+export const livenessThresholdRange = { min: 0.75, max: 0.95, step: 0.01 };
+
+export function livenessThresholdForSave(value: number, savedValue: number | undefined): number {
+  const { min, max } = livenessThresholdRange;
+  if (!Number.isFinite(value) || (value !== savedValue && (value < min || value > max)))
+    throw new Error("liveness.threshold");
+  // Keep older calibrated values when saving changes to other settings.
+  return value === savedValue ? value : Math.round(value * 100) / 100;
+}
+
 // Never offer a liveness mode that the active model pack cannot provide.
 // When health is unavailable, leave choices enabled so the service returns
 // the authoritative error rather than silently hiding recovery paths.

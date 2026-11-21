@@ -2080,63 +2080,29 @@ i.on {
 
 /* Threshold slider. */
 .ui-slider {
-  min-width: 0;
-  padding: 5px 0 3px;
-  border-top: 1px solid #f0f3f4;
-}
-.slider-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px;
   align-items: center;
-  gap: 4px;
-  min-height: 22px;
-}
-.slider-head label {
-  color: var(--ink);
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-.slider-head .help-trigger {
-  width: 20px;
-  height: 20px;
+  column-gap: 12px;
+  min-width: 0;
 }
 .slider-value {
-  margin-left: auto;
-  color: var(--ink);
-  font-size: 12px;
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  border: 1px solid #dae7e1;
+  border-radius: 8px;
+  background: #edf5f1;
+  color: #17654e;
+  font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.slider-tag {
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--dense-soft);
-  color: var(--muted);
-  font-size: 9.5px;
-  white-space: nowrap;
-}
-.slider-tag.warning {
-  background: #f4eedf;
-  color: #906a27;
-}
-.slider-reset {
-  padding: 0 0 0 3px;
-  border: 0;
-  background: none;
-  color: var(--green);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.slider-track {
-  position: relative;
-  height: 22px;
-  display: flex;
-  align-items: center;
 }
 .ui-slider input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
   width: 100%;
-  height: 22px;
+  height: 38px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -2145,8 +2111,8 @@ i.on {
   cursor: pointer;
 }
 .ui-slider input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  border-radius: 999px;
   background: linear-gradient(
     to right,
     var(--green) 0 var(--slider-percent),
@@ -2156,13 +2122,18 @@ i.on {
 .ui-slider input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   margin-top: -5px;
   border: 2px solid var(--green);
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 3px #1d3b3326;
+  transition: box-shadow var(--fast) var(--ease);
+}
+.ui-slider input[type="range"]:not(:disabled):hover::-webkit-slider-thumb,
+.ui-slider input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px #09846120;
 }
 .ui-slider input[type="range"]:focus-visible {
   outline: 2px solid var(--green);
@@ -2173,24 +2144,20 @@ i.on {
   cursor: default;
   opacity: 0.48;
 }
-.slider-default-mark {
-  position: absolute;
-  top: 3px;
-  width: 1px;
-  height: 16px;
-  background: #8fa2a6;
-  pointer-events: none;
-  transform: translateX(-0.5px);
-}
 .slider-scale {
   display: flex;
   justify-content: space-between;
+  padding-inline: 1px;
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.ui-slider.disabled {
-  opacity: 0.65;
+.slider-range-note {
+  grid-column: 1 / -1;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 /* Diagnostics: compact KPI row, logs and maintenance side by side. */
@@ -2707,18 +2674,6 @@ i.on {
   padding: 5px 10px;
   font-size: 12px;
 }
-.settings-panel .ui-slider {
-  padding: 10px 0 8px;
-}
-.settings-panel .slider-head {
-  min-height: 26px;
-}
-.settings-panel .slider-head label {
-  font-size: 13px;
-}
-.settings-panel .slider-value {
-  font-size: 13px;
-}
 .settings-panel .save-bar {
   flex: none;
 }
@@ -3112,7 +3067,7 @@ i.on {
   margin-top: 20px;
 }
 
-/* Settings: one label column, one control column, and a single slider column. */
+/* Settings: align labels and controls across rows. */
 .settings-panel .setting-row {
   grid-template-columns: 178px minmax(0, 1fr);
   align-items: start;
@@ -3149,11 +3104,6 @@ i.on {
 .settings-panel .model-control .panel-actions {
   margin-top: 2px;
 }
-.settings-panel > .ui-slider {
-  width: calc(100% - 198px);
-  margin-left: 198px;
-  padding-top: 8px;
-}
 .settings-panel .setting-row > .ui-switch {
   margin-top: 8px;
 }
@@ -3177,10 +3127,6 @@ i.on {
 @media (max-width: 780px) {
   .settings-panel .setting-row {
     grid-template-columns: 158px minmax(0, 1fr);
-  }
-  .settings-panel > .ui-slider {
-    width: calc(100% - 170px);
-    margin-left: 170px;
   }
   .viewfinder-actions {
     padding: 0 12px;
@@ -3217,10 +3163,6 @@ i.on {
   }
   .settings-panel .setting-row > .setting-label {
     min-height: 0;
-  }
-  .settings-panel > .ui-slider {
-    width: 100%;
-    margin-left: 0;
   }
   .settings-panel .setting-row > .ui-switch {
     margin-top: 0;
@@ -3350,10 +3292,6 @@ body {
 .settings-panel .setting-row > .setting-label {
   min-height: 38px;
 }
-.settings-panel > .ui-slider {
-  width: calc(100% - 126px);
-  margin-left: 126px;
-}
 .settings-panel .model-setting > .setting-label {
   min-height: 32px;
 }
@@ -3362,18 +3300,10 @@ body {
     grid-template-columns: 112px minmax(0, 1fr);
     gap: 12px;
   }
-  .settings-panel > .ui-slider {
-    width: calc(100% - 124px);
-    margin-left: 124px;
-  }
 }
 @media (max-width: 640px) {
   .settings-panel .setting-row {
     grid-template-columns: 1fr;
-  }
-  .settings-panel > .ui-slider {
-    width: 100%;
-    margin-left: 0;
   }
   .faces-summary .faces-add {
     margin-left: 0;
