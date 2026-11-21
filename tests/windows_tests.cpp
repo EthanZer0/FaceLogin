@@ -286,7 +286,7 @@ TEST(ProviderPresentation, KeepsTheBlinkInstructionAndTerminalFeedback)
     constexpr auto recognizing = DisplayState::Recognizing;
     const auto blink = StatusKey("liveness.blinkPrompt", recognizing);
     EXPECT_EQ(blink, "liveness.blinkPrompt");
-    EXPECT_EQ(IconForState(recognizing, StatusTone(recognizing, blink)), StatusIcon::Guidance);
+    EXPECT_EQ(IconForState(recognizing, StatusTone(recognizing, blink)), StatusIcon::Blink);
     EXPECT_EQ(StatusKey("vision.timeout", DisplayState::Failed), "vision.timeout");
     EXPECT_EQ(StatusKey("liveness.antispoofFailed", DisplayState::Failed), "liveness.antispoofFailed");
     EXPECT_EQ(StatusTone(DisplayState::Failed, "vision.noMatch"), Tone::Error);
@@ -297,7 +297,7 @@ TEST(ProviderPresentation, ShowsTheCheckOnlyAfterFaceVerification)
 {
     using namespace fl::provider;
     EXPECT_EQ(IconForState(DisplayState::Recognizing, Tone::Progress), StatusIcon::Scan);
-    EXPECT_EQ(IconForState(DisplayState::Recognizing, Tone::Guidance), StatusIcon::Guidance);
+    EXPECT_EQ(IconForState(DisplayState::Recognizing, Tone::Guidance), StatusIcon::Blink);
     EXPECT_EQ(IconForState(DisplayState::Ready, Tone::Success), StatusIcon::Verified);
     EXPECT_EQ(IconForState(DisplayState::Submitted, Tone::Success), StatusIcon::Verified);
     EXPECT_EQ(IconForState(DisplayState::Failed, Tone::Error), StatusIcon::Retry);
@@ -320,14 +320,53 @@ TEST(ProviderPresentation, ScanReversesAndResumesWithoutRestartingTheAttempt)
     EXPECT_FLOAT_EQ(motion.Frame(start + 1800ms).scanY, 53);
     EXPECT_TRUE(motion.Frame(start + 25s).active);
     const auto before = motion.Frame(start + 1125ms).scanY;
-    motion.Set(StatusIcon::Guidance, 1, start + 1125ms, true);
-    EXPECT_FALSE(motion.Frame(start + 1200ms).active);
+    motion.Set(StatusIcon::Blink, 1, start + 1125ms, true);
+    EXPECT_TRUE(motion.Frame(start + 1200ms).active);
     motion.Set(StatusIcon::Scan, 1, start + 2200ms, true);
     EXPECT_FLOAT_EQ(motion.Frame(start + 2200ms).scanY, before);
     EXPECT_LT(motion.Frame(start + 2425ms).scanY, before);
     motion.Set(StatusIcon::Scan, 2, start + 2600ms, false);
     EXPECT_FLOAT_EQ(motion.Frame(start + 2600ms).scanY, 80.5f);
     EXPECT_FALSE(motion.Frame(start + 2600ms).active);
+}
+TEST(ProviderPresentation, BlinkDemonstrationClosesAndReopensInFourHundredMilliseconds)
+{
+    using namespace fl::provider;
+    const StatusClock::time_point start{};
+    StatusMotion motion;
+    motion.Set(StatusIcon::Blink, 1, start, true);
+    EXPECT_TRUE(motion.Frame(start).active);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 100ms).blinkClosure, 0.0f);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 150ms).blinkClosure, 0.5f);
+    motion.Set(StatusIcon::Blink, 1, start + 160ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 200ms).blinkClosure, 1.0f);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 250ms).blinkClosure, 1.0f);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 325ms).blinkClosure, 0.5f);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 400ms).blinkClosure, 0.0f);
+    EXPECT_FALSE(motion.Frame(start + 400ms).active);
+}
+TEST(ProviderPresentation, BlinkPlaysOncePerAttemptAcrossStateChangesAndOverlayResets)
+{
+    using namespace fl::provider;
+    const StatusClock::time_point start{};
+    StatusMotion motion;
+    motion.Set(StatusIcon::Blink, 1, start, true);
+    EXPECT_TRUE(motion.Frame(start + 150ms).active);
+    motion.Set(StatusIcon::Scan, 1, start + 200ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 200ms).blinkClosure, 0.0f);
+    motion.Set(StatusIcon::Blink, 1, start + 250ms, true);
+    EXPECT_FALSE(motion.Frame(start + 400ms).active);
+    motion.Reset();
+    motion.Set(StatusIcon::Blink, 1, start + 500ms, true);
+    EXPECT_FALSE(motion.Frame(start + 650ms).active);
+    motion.Set(StatusIcon::Blink, 2, start + 700ms, false);
+    EXPECT_FALSE(motion.Frame(start + 850ms).active);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 850ms).blinkClosure, 0.0f);
+    motion.Set(StatusIcon::Blink, 3, start + 1s, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 1200ms).blinkClosure, 1.0f);
+    motion.Set(StatusIcon::Verified, 3, start + 1210ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 1210ms).blinkClosure, 0.0f);
+    EXPECT_GT(motion.Frame(start + 1210ms).cornersAlpha, 0.0f);
 }
 TEST(ProviderPresentation, TerminalMotionPlaysOncePerAttemptAndHonorsReducedMotion)
 {
@@ -494,6 +533,40 @@ TEST(ProviderPresentation, FlatArtworkHasTransparentMarginsAndVisibleFirstFrameF
     EXPECT_NE(entered, pixels);
     EXPECT_EQ(pixels.front(), 0u);
     EXPECT_NE(std::ranges::find(pixels, 0xffffaba1u), pixels.end());
+}
+TEST(ProviderPresentation, BlinkArtworkClipsThePupilAndKeepsTheFrameAlignedAcrossDpi)
+{
+    using namespace fl::provider;
+    const StatusClock::time_point start{};
+    StatusMotion motion;
+    motion.Set(StatusIcon::Blink, 1, start, true);
+    for (const int dpi : {96, 120, 144, 192, 240})
+    {
+        SCOPED_TRACE(dpi);
+        const int side = MulDiv(160, dpi, 96);
+        const int width = side + 24;
+        const RECT mark{12, 0, 12 + side, side};
+        const auto coordinate = [&](int x, int y) {
+            return size_t(MulDiv(y, dpi, 96)) * width + 12 + MulDiv(x, dpi, 96);
+        };
+        const auto draw = [&](StatusClock::time_point time) {
+            std::vector<uint32_t> pixels(size_t(width) * side);
+            DrawStatusPortrait(pixels.data(), width, side, mark, StatusIcon::Blink);
+            DrawStatusFrame(pixels.data(), width, side, mark, StatusIcon::Blink, motion.Frame(time));
+            return pixels;
+        };
+        const auto open = draw(start);
+        const auto closing = draw(start + 190ms);
+        const auto closed = draw(start + 225ms);
+        EXPECT_EQ(open.front(), 0u);
+        EXPECT_EQ(open[coordinate(80, 75)], 0xffffc980u);
+        EXPECT_EQ(closing[coordinate(80, 75)], 0u);
+        EXPECT_EQ(closed[coordinate(80, 75)], 0u);
+        EXPECT_EQ(closed[coordinate(80, 84)], 0xffffc980u);
+        EXPECT_EQ(open[coordinate(51, 42)], 0xffc6e2d3u);
+        EXPECT_EQ(open[coordinate(51, 42)], closed[coordinate(51, 42)]);
+        EXPECT_EQ(open, draw(start + 400ms));
+    }
 }
 
 namespace

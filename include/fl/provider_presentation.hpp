@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -31,7 +32,7 @@ enum class StatusIcon
 {
     Waiting,
     Scan,
-    Guidance,
+    Blink,
     Verified,
     Retry
 };
@@ -40,7 +41,7 @@ constexpr StatusIcon IconForState(DisplayState state, Tone tone)
     switch (state)
     {
     case DisplayState::Recognizing:
-        return tone == Tone::Guidance ? StatusIcon::Guidance : StatusIcon::Scan;
+        return tone == Tone::Guidance ? StatusIcon::Blink : StatusIcon::Scan;
     case DisplayState::Ready:
     case DisplayState::Submitted:
         return StatusIcon::Verified;
@@ -54,6 +55,7 @@ constexpr StatusIcon IconForState(DisplayState state, Tone tone)
 struct StatusFrame
 {
     float extent = 42.0f, cornersAlpha = 1.0f, scanY = 80.5f, retryAngle = 0.0f, retryAlpha = 1.0f;
+    float blinkClosure = 0.0f;
     bool active = false;
 };
 using StatusClock = std::chrono::steady_clock;
@@ -74,20 +76,31 @@ class StatusMotion
     uint64_t attempt_ = 0;
     StatusClock::time_point start_{};
     StatusClock::duration scanOffset_{};
-    bool enabled_ = false, resumed_ = false;
+    std::optional<uint64_t> blinkAttempt_;
+    bool enabled_ = false, resumed_ = false, playBlink_ = false;
 
     static float Smooth(float t) { return t * t * (3.0f - 2.0f * t); }
 
   public:
+    void Reset()
+    {
+        // Recreating the overlay during a challenge must not replay the hint.
+        const auto blinkAttempt = blinkAttempt_;
+        *this = {};
+        blinkAttempt_ = blinkAttempt;
+    }
     void Set(StatusIcon icon, uint64_t attempt, StatusClock::time_point now, bool enabled)
     {
         if (icon_ == icon && attempt_ == attempt && enabled_ == enabled)
             return;
-        resumed_ = attempt_ == attempt && icon_ == StatusIcon::Guidance && icon == StatusIcon::Scan;
-        if (attempt_ == attempt && icon_ == StatusIcon::Scan && icon == StatusIcon::Guidance)
+        resumed_ = attempt_ == attempt && icon_ == StatusIcon::Blink && icon == StatusIcon::Scan;
+        if (attempt_ == attempt && icon_ == StatusIcon::Scan && icon == StatusIcon::Blink)
             scanOffset_ = (now - start_ + scanOffset_) % ScanPeriod;
         else if (!resumed_)
             scanOffset_ = {};
+        playBlink_ = icon == StatusIcon::Blink && enabled && blinkAttempt_ != attempt;
+        if (icon == StatusIcon::Blink)
+            blinkAttempt_ = attempt;
         icon_ = icon;
         attempt_ = attempt;
         start_ = now;
@@ -111,9 +124,19 @@ class StatusMotion
             result.active = enabled_;
             break;
         }
-        case StatusIcon::Guidance:
+        case StatusIcon::Blink:
+        {
             result.extent = 38.0f;
+            if (playBlink_ && elapsed < 400ms)
+            {
+                const float milliseconds = std::chrono::duration<float, std::milli>(elapsed).count();
+                const float closing = std::clamp((milliseconds - 100.0f) / 100.0f, 0.0f, 1.0f);
+                const float opening = std::clamp((milliseconds - 250.0f) / 150.0f, 0.0f, 1.0f);
+                result.blinkClosure = Smooth(closing) - Smooth(opening);
+                result.active = true;
+            }
             break;
+        }
         case StatusIcon::Verified:
         {
             const float p = progress(160ms);

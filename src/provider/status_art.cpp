@@ -1,6 +1,7 @@
 #include "fl/provider_art.hpp"
 #include <array>
 #include <span>
+#include <utility>
 
 namespace fl::provider
 {
@@ -128,6 +129,20 @@ struct Raster
         Line(points, stroke + 2.4f, Outline);
         Line(points, stroke, color);
     }
+    std::pair<float, float> HorizontalSpan(std::span<const Point> points, float row) const
+    {
+        float left = float(width), right = 0;
+        for (size_t i = 1; i < points.size(); ++i)
+        {
+            const auto a = points[i - 1], b = points[i];
+            if (row < std::min(a.y, b.y) || row >= std::max(a.y, b.y))
+                continue;
+            const float x = a.x + (row - a.y) * (b.x - a.x) / (b.y - a.y);
+            left = std::min(left, x);
+            right = std::max(right, x);
+        }
+        return {left, right};
+    }
     void FillPortrait(COLORREF color) const
     {
         // Every horizontal slice of the symmetric portrait is one filled span.
@@ -139,20 +154,12 @@ struct Raster
         for (int y = top; y < bottom; ++y)
         {
             std::array<float, 4> left, right;
-            left.fill(float(width));
-            right.fill(0);
             for (size_t sample = 0; sample < left.size(); ++sample)
             {
                 const float row = y + (sample + 0.5f) / left.size();
-                for (size_t i = 1; i < points.size(); ++i)
-                {
-                    const auto a = points[i - 1], b = points[i];
-                    if (row < std::min(a.y, b.y) || row >= std::max(a.y, b.y))
-                        continue;
-                    const float x = a.x + (row - a.y) * (b.x - a.x) / (b.y - a.y);
-                    left[sample] = std::min(left[sample], x);
-                    right[sample] = std::max(right[sample], x);
-                }
+                const auto bounds = HorizontalSpan(points, row);
+                left[sample] = bounds.first;
+                right[sample] = bounds.second;
             }
             const int minX = std::max(0, int(std::floor(*std::min_element(left.begin(), left.end()))));
             const int maxX = std::min(width, int(std::ceil(*std::max_element(right.begin(), right.end()))));
@@ -162,6 +169,32 @@ struct Raster
                 for (size_t sample = 0; sample < left.size(); ++sample)
                     coverage += std::max(0.0f, std::min(x + 1.0f, right[sample]) - std::max(float(x), left[sample]));
                 Blend(x, y, color, coverage / left.size());
+            }
+        }
+    }
+    void FillPupil(std::span<const Point> eyelids) const
+    {
+        Path opening;
+        for (const auto point : eyelids)
+            opening.Line(Map(point));
+        const auto center = Map({80, 79});
+        const float fillEdge = 8.5f * scale + 0.5f;
+        const float outlineEdge = 9.6f * scale + 0.5f;
+        const int top = std::max(0, int(std::floor(center.y - outlineEdge)));
+        const int bottom = std::min(height, int(std::ceil(center.y + outlineEdge)));
+        for (int y = top; y < bottom; ++y)
+        {
+            const float row = y + 0.5f;
+            const auto [left, right] = HorizontalSpan(opening.Points(), row);
+            const int start = std::max(0, int(std::floor(std::max(left, center.x - outlineEdge))));
+            const int end = std::min(width, int(std::ceil(std::min(right, center.x + outlineEdge))));
+            for (int x = start; x < end; ++x)
+            {
+                const float clip = std::max(0.0f, std::min(x + 1.0f, right) - std::max(float(x), left));
+                const float dx = x + 0.5f - center.x, dy = row - center.y;
+                const float distance = std::sqrt(dx * dx + dy * dy);
+                Blend(x, y, Outline, clip * std::clamp(outlineEdge - distance, 0.0f, 1.0f));
+                Blend(x, y, Amber, clip * std::clamp(fillEdge - distance, 0.0f, 1.0f));
             }
         }
     }
@@ -187,11 +220,25 @@ void DrawCorners(const Raster &raster, float extent, float opacity, COLORREF col
             raster.Line(path.Points(), 4.0f, color, opacity);
         }
 }
+void DrawEye(const Raster &raster, float closure)
+{
+    const float upper = 56.0f + 30.0f * closure;
+    Path eyelids;
+    eyelids.Line({45, 80});
+    eyelids.Cubic({63, upper}, {97, upper}, {115, 80});
+    if (closure < 1.0f)
+    {
+        const float lower = 101.0f - 15.0f * closure;
+        eyelids.Cubic({97, lower}, {63, lower}, {45, 80});
+        raster.FillPupil(eyelids.Points());
+    }
+    raster.Ink(eyelids.Points(), 5.6f, Amber);
+}
 } // namespace
 
 void DrawStatusPortrait(uint32_t *pixels, int width, int height, RECT mark, StatusIcon icon)
 {
-    if (icon == StatusIcon::Verified || icon == StatusIcon::Retry)
+    if (icon != StatusIcon::Waiting && icon != StatusIcon::Scan)
         return;
     const Raster raster{pixels, width, height, mark, (mark.right - mark.left) / 160.0f};
     raster.Line(Portrait.Points(), 2.4f, Outline);
@@ -221,8 +268,7 @@ void DrawStatusFrame(uint32_t *pixels, int width, int height, RECT mark, StatusI
             raster.Line(points, 5.0f, Red, frame.retryAlpha);
         return;
     }
-    const COLORREF color = icon == StatusIcon::Verified ? Green : icon == StatusIcon::Guidance ? Amber
-                                                      : icon == StatusIcon::Scan ? Scan : Mint;
+    const COLORREF color = icon == StatusIcon::Verified ? Green : icon == StatusIcon::Scan ? Scan : Mint;
     if (frame.cornersAlpha > 0)
         DrawCorners(raster, frame.extent, frame.cornersAlpha, color);
     if (icon == StatusIcon::Scan)
@@ -232,5 +278,7 @@ void DrawStatusFrame(uint32_t *pixels, int width, int height, RECT mark, StatusI
     }
     else if (icon == StatusIcon::Verified)
         raster.Ink(Check, 6.6f, Green);
+    else if (icon == StatusIcon::Blink)
+        DrawEye(raster, frame.blinkClosure);
 }
 } // namespace fl::provider

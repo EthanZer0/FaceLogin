@@ -255,6 +255,7 @@
   "provider.expired": "验证结果已超时，按任意键重新识别",
   "provider.keyboardWaiting": "按任意键开始",
   "provider.scanning": "正在识别人脸",
+  "provider.blinkPrompt": "请眨一次眼",
   "provider.keyboardTimeout": "识别超时，按任意键重试",
   "provider.startFailed": "无法启动识别，请使用密码或 PIN 登录",
   "provider.error": "人脸识别遇到问题，请重试；如仍失败请使用密码或 PIN 登录。",

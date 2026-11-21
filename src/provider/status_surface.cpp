@@ -158,7 +158,7 @@ void StatusOverlay::Hide()
     visible_ = false;
     nextFrame_.reset();
     bitmap_.reset();
-    motion_ = {};
+    motion_.Reset();
     caption_.clear();
 }
 void StatusOverlay::Destroy()

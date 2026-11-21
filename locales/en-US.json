@@ -255,6 +255,7 @@
   "provider.expired": "Verification expired. Press any key to retry",
   "provider.keyboardWaiting": "Press any key to start",
   "provider.scanning": "Recognizing your face",
+  "provider.blinkPrompt": "Blink once",
   "provider.keyboardTimeout": "Recognition timed out. Press any key to retry",
   "provider.startFailed": "Unable to start recognition. Use your password or PIN",
   "provider.error": "Face recognition encountered a problem. Retry, or use your password or PIN.",

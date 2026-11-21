@@ -166,6 +166,8 @@ class Credential : public ICredentialProviderCredential
                 value.overlayText = fl::Wide(fl::Locale("provider.keyboardWaiting"));
             else if (value.overlayAllowed && value.icon == fl::provider::StatusIcon::Scan)
                 value.overlayText = fl::Wide(fl::Locale("provider.scanning"));
+            else if (value.overlayAllowed && value.icon == fl::provider::StatusIcon::Blink)
+                value.overlayText = fl::Wide(fl::Locale("provider.blinkPrompt"));
             else if (value.overlayAllowed && snapshot.phase == fl::provider::Phase::Failed &&
                      snapshot.status == "vision.timeout")
                 value.overlayText = fl::Wide(fl::Locale("provider.keyboardTimeout"));
