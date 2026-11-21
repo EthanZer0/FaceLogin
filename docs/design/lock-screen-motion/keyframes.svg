@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 160" width="800" height="160">
+  <title>FaceLogin 光学取景框关键帧</title>
+  <desc>从左到右为待机、扫描、姿态引导、人脸通过和超时重试。每个状态占用 160 × 160 的透明画布。</desc>
+  <view id="waiting" viewBox="0 0 160 160"/>
+  <view id="scanning" viewBox="160 0 160 160"/>
+  <view id="guidance" viewBox="320 0 160 160"/>
+  <view id="verified" viewBox="480 0 160 160"/>
+  <view id="retry" viewBox="640 0 160 160"/>
+  <defs>
+    <linearGradient id="glass" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="140" y2="148">
+      <stop stop-color="#486a61" stop-opacity=".97"/>
+      <stop offset=".37" stop-color="#24453d" stop-opacity=".93"/>
+      <stop offset=".77" stop-color="#18382f" stop-opacity=".94"/>
+      <stop offset="1" stop-color="#2b584c" stop-opacity=".93"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#e4fff1" stop-opacity=".86"/>
+      <stop offset=".33" stop-color="#9fe1bd" stop-opacity=".82"/>
+      <stop offset=".62" stop-color="#81ad9e" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#b6f4dc" stop-opacity=".87"/>
+    </linearGradient>
+    <linearGradient id="reflection" x1=".17" y1="0" x2=".62" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#c1f9da" stop-opacity=".27"/>
+      <stop offset=".42" stop-color="#b5f8d7" stop-opacity=".09"/>
+      <stop offset=".43" stop-color="#b5f8d7" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="shadow" gradientUnits="userSpaceOnUse" cx="80" cy="91" r="73">
+      <stop offset=".25" stop-color="#021410" stop-opacity=".75"/>
+      <stop offset=".7" stop-color="#041a15" stop-opacity=".63"/>
+      <stop offset="1" stop-color="#041a15" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bloom">
+      <stop stop-color="#83f9cb" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#83f9cb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="head" x1=".2" y1="0" x2=".75" y2="1">
+      <stop stop-color="#b0ebc9" stop-opacity=".5"/>
+      <stop offset=".45" stop-color="#abebc9" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#abebc9" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="amber-head" x1=".2" y1="0" x2=".75" y2="1">
+      <stop stop-color="#ffcd79" stop-opacity=".44"/>
+      <stop offset=".45" stop-color="#ffcd79" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#ffcd79" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#83f9cb" stop-opacity="0"/>
+      <stop offset=".61" stop-color="#83f9cb" stop-opacity=".14"/>
+      <stop offset=".66" stop-color="#83f9cb" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#83f9cb" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beam-core">
+      <stop stop-color="#83f9cb" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#e1ffef" stop-opacity=".96"/>
+      <stop offset="1" stop-color="#83f9cb" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="scan-aperture"><rect x="31" y="37" width="98" height="89" rx="17"/></clipPath>
+    <g id="optical-plate">
+      <rect width="160" height="160" fill="url(#shadow)"/>
+      <rect x="16" y="16" width="128" height="128" rx="31" fill="url(#glass)" stroke="#234437" stroke-width="3"/>
+      <rect x="16" y="16" width="128" height="128" rx="31" fill="url(#reflection)" stroke="url(#rim)" stroke-width="1.35"/>
+      <rect x="18.5" y="18.5" width="123" height="123" rx="29" fill="none" stroke="#d1ffec" stroke-opacity=".16" stroke-width=".8"/>
+      <circle cx="80" cy="79" r="49.5" fill="url(#bloom)" stroke="currentColor" stroke-opacity=".18" stroke-width=".7"/>
+    </g>
+    <path id="portrait" d="M80 42C65 42 55 53 55 68C55 79 60 88 68 93C71 95 70 99 65 101L56 105C46 110 40 115 39 121Q38 125 43 125H117Q122 125 121 121C120 115 114 110 104 105L95 101C90 99 89 95 92 93C100 88 105 79 105 68C105 53 95 42 80 42Z" transform="translate(14.4 14.4) scale(.82)" stroke="currentColor" stroke-opacity=".64" stroke-width="1.28"/>
+    <path id="corner" d="M52 35H44Q35 35 35 44V52"/>
+    <g id="corners">
+      <use href="#corner"/>
+      <use href="#corner" transform="translate(160 0) scale(-1 1)"/>
+      <use href="#corner" transform="translate(0 160) scale(1 -1)"/>
+      <use href="#corner" transform="translate(160 160) scale(-1 -1)"/>
+    </g>
+    <g id="lit-corners" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#corners" stroke="currentColor" stroke-width="11" opacity=".12"/>
+      <use href="#corners" stroke="currentColor" stroke-width="6.5" opacity=".24"/>
+      <use href="#corners" stroke="currentColor" stroke-width="3.35" opacity=".9"/>
+      <use href="#corners" stroke="#edfff6" stroke-width="1.15" opacity=".36"/>
+    </g>
+    <path id="check" d="M55 81L72 98L107 62"/>
+    <path id="retry-mark" d="M99 65C95 58 88 54 80 54C66 54 55 65 55 79C55 93 66 104 80 104C91 104 100 97 104 88M87 67L101 67L103 53"/>
+  </defs>
+
+  <g id="waiting-art" color="#a4d8bc">
+    <use href="#optical-plate"/>
+    <use href="#portrait" fill="url(#head)"/>
+    <use href="#lit-corners"/>
+  </g>
+  <g id="scanning-art" transform="translate(160 0)" color="#83f9cb">
+    <use href="#optical-plate"/>
+    <use href="#portrait" fill="url(#head)"/>
+    <g clip-path="url(#scan-aperture)">
+      <rect x="31" y="78" width="98" height="23" fill="url(#beam)"/>
+      <rect x="31" y="92.35" width="98" height="1.3" fill="url(#beam-core)"/>
+    </g>
+    <use href="#lit-corners" transform="translate(7.11 7.11) scale(.9111)"/>
+  </g>
+  <g id="guidance-art" transform="translate(320 0)" color="#ffcd79">
+    <use href="#optical-plate"/>
+    <use href="#portrait" fill="url(#amber-head)"/>
+    <g clip-path="url(#scan-aperture)">
+      <rect x="31" y="91" width="98" height="1.3" fill="#ffcd79" opacity=".2"/>
+    </g>
+    <use href="#lit-corners"/>
+  </g>
+  <g id="verified-art" transform="translate(480 0)" color="#94ffc7">
+    <use href="#optical-plate"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#check" stroke="currentColor" stroke-width="17" opacity=".13"/>
+      <use href="#check" stroke="currentColor" stroke-width="11" opacity=".29"/>
+      <use href="#check" stroke="currentColor" stroke-width="6.5" opacity=".95"/>
+      <use href="#check" stroke="#f1fff9" stroke-width="2.1" opacity=".71"/>
+    </g>
+  </g>
+  <g id="retry-art" transform="translate(640 0)" color="#ffa299">
+    <use href="#optical-plate"/>
+    <use href="#lit-corners" opacity=".36"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#retry-mark" stroke="currentColor" stroke-width="17" opacity=".13"/>
+      <use href="#retry-mark" stroke="currentColor" stroke-width="11" opacity=".29"/>
+      <use href="#retry-mark" stroke="currentColor" stroke-width="6.5" opacity=".95"/>
+      <use href="#retry-mark" stroke="#f1fff9" stroke-width="2.1" opacity=".71"/>
+    </g>
+  </g>
+</svg>
