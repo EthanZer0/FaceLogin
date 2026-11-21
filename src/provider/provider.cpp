@@ -108,13 +108,15 @@ class Credential : public ICredentialProviderCredential
                 std::lock_guard lock(control_);
                 snapshot = runner_.Snapshot();
                 value.serial = ++presentationSerial_;
-                value.visible = fl::provider::IsVisible(static_cast<fl::provider::DisplayState>(snapshot.phase),
-                                                        selected_, advised_);
                 value.overlayAllowed = inputAvailable_ && inputActive_;
+                value.visible = fl::provider::IsVisible(static_cast<fl::provider::DisplayState>(snapshot.phase),
+                                                        selected_, advised_, value.overlayAllowed);
             }
             auto state = static_cast<fl::provider::DisplayState>(snapshot.phase);
             value.attempt = snapshot.id;
-            value.text = LocalizedStatus(snapshot.status);
+            // Keep the existing visual and caption while Windows validates the submitted credential.
+            value.nativeAllowed = state != fl::provider::DisplayState::Submitted;
+            value.text = LocalizedStatus(value.nativeAllowed ? std::string_view(snapshot.status) : "provider.ready");
             value.icon = fl::provider::IconForState(state, fl::provider::StatusTone(state, snapshot.status));
             if (state == fl::provider::DisplayState::Failed && snapshot.status == "credential.rejected")
                 value.overlayAllowed = false;

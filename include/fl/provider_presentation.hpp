@@ -41,6 +41,7 @@ constexpr StatusIcon IconForState(DisplayState state, Tone tone)
     case DisplayState::Recognizing:
         return tone == Tone::Guidance ? StatusIcon::Guidance : StatusIcon::Scan;
     case DisplayState::Ready:
+    case DisplayState::Submitted:
         return StatusIcon::Verified;
     case DisplayState::Failed:
     case DisplayState::Cancelled:
@@ -127,11 +128,13 @@ enum class SurfaceMode
     OverlayOnly,
     NativeFallback
 };
-inline SurfaceMode ResolveSurfaceMode(bool visible, bool input, bool rendered, bool callbacks)
+inline SurfaceMode ResolveSurfaceMode(bool visible, bool input, bool rendered, bool callbacks, bool nativeAllowed = true)
 {
-    return !visible                         ? SurfaceMode::Hidden
-           : input && rendered && callbacks ? SurfaceMode::OverlayOnly
-                                            : SurfaceMode::NativeFallback;
+    if (!visible)
+        return SurfaceMode::Hidden;
+    if (input && rendered && callbacks)
+        return SurfaceMode::OverlayOnly;
+    return nativeAllowed ? SurfaceMode::NativeFallback : SurfaceMode::Hidden;
 }
 struct Presentation
 {
@@ -143,10 +146,12 @@ struct Presentation
     bool visible = false;
     bool busy = false;
     bool overlayAllowed = false;
+    bool nativeAllowed = true;
 };
-inline bool IsVisible(DisplayState state, bool selected, bool advised)
+inline bool IsVisible(DisplayState state, bool selected, bool advised, bool overlayActive = false)
 {
-    return selected && advised && state != DisplayState::Submitted && state != DisplayState::Completed;
+    return selected && advised && state != DisplayState::Completed &&
+           (state != DisplayState::Submitted || overlayActive);
 }
 // Never expose internal transport/worker exception text in LogonUI. Only these
 // namespaces are allowed to reach Locale(); everything else maps to a generic
@@ -185,7 +190,7 @@ inline Tone StatusTone(DisplayState state, std::string_view status)
 {
     if (state == DisplayState::Failed)
         return Tone::Error;
-    if (state == DisplayState::Ready)
+    if (state == DisplayState::Ready || state == DisplayState::Submitted)
         return Tone::Success;
     if (state != DisplayState::Recognizing)
         return Tone::Neutral;

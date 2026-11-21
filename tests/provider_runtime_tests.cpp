@@ -229,3 +229,11 @@ TEST(ProviderPresentation, OnlyHealthyOverlayHidesAllNativeFields)
     EXPECT_EQ(ResolveSurfaceMode(true, true, true, false), SurfaceMode::NativeFallback);
     EXPECT_EQ(ResolveSurfaceMode(false, true, true, true), SurfaceMode::Hidden);
 }
+TEST(ProviderPresentation, CredentialHandoffNeverShowsNativeFallbackControls)
+{
+    EXPECT_EQ(ResolveSurfaceMode(true, true, true, true, false), SurfaceMode::OverlayOnly);
+    EXPECT_EQ(ResolveSurfaceMode(true, false, true, true, false), SurfaceMode::Hidden);
+    EXPECT_EQ(ResolveSurfaceMode(true, true, false, true, false), SurfaceMode::Hidden);
+    EXPECT_EQ(ResolveSurfaceMode(true, true, true, false, false), SurfaceMode::Hidden);
+    EXPECT_EQ(ResolveSurfaceMode(false, true, true, true, false), SurfaceMode::Hidden);
+}

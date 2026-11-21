@@ -283,9 +283,10 @@ TEST(ProviderPresentation, ShowsTheCheckOnlyAfterFaceVerification)
     EXPECT_EQ(IconForState(DisplayState::Recognizing, Tone::Progress), StatusIcon::Scan);
     EXPECT_EQ(IconForState(DisplayState::Recognizing, Tone::Guidance), StatusIcon::Guidance);
     EXPECT_EQ(IconForState(DisplayState::Ready, Tone::Success), StatusIcon::Verified);
+    EXPECT_EQ(IconForState(DisplayState::Submitted, Tone::Success), StatusIcon::Verified);
     EXPECT_EQ(IconForState(DisplayState::Failed, Tone::Error), StatusIcon::Retry);
     EXPECT_EQ(IconForState(DisplayState::Cancelled, Tone::Neutral), StatusIcon::Retry);
-    for (auto state : {DisplayState::Waiting, DisplayState::Submitted, DisplayState::Completed})
+    for (auto state : {DisplayState::Waiting, DisplayState::Completed})
         EXPECT_EQ(IconForState(state, Tone::Neutral), StatusIcon::Waiting);
 }
 TEST(ProviderPresentation, ScanReversesAndResumesWithoutRestartingTheAttempt)
@@ -368,7 +369,7 @@ TEST(ProviderPresentation, CollapsesInitializationIntoOneShortStatus)
     EXPECT_EQ(StatusKey("model.loading"), "provider.preparing");
     EXPECT_EQ(StatusKey("camera.warming"), "provider.preparing");
 }
-TEST(ProviderPresentation, HidesOutsideActiveTileAndAfterCredentialHandoff)
+TEST(ProviderPresentation, HidesOutsideActiveTileAndAfterWindowsCompletesSignIn)
 {
     using namespace fl::provider;
     EXPECT_TRUE(IsVisible(DisplayState::Waiting, true, true));
@@ -378,6 +379,21 @@ TEST(ProviderPresentation, HidesOutsideActiveTileAndAfterCredentialHandoff)
     EXPECT_TRUE(IsVisible(DisplayState::Cancelled, true, true));
     for (auto state : {DisplayState::Submitted, DisplayState::Completed})
         EXPECT_FALSE(IsVisible(state, true, true));
+    EXPECT_TRUE(IsVisible(DisplayState::Submitted, true, true, true));
+    EXPECT_FALSE(IsVisible(DisplayState::Submitted, false, true, true));
+    EXPECT_FALSE(IsVisible(DisplayState::Submitted, true, false, true));
+    EXPECT_FALSE(IsVisible(DisplayState::Completed, true, true, true));
+}
+TEST(ProviderPresentation, KeepsTheSameVerifiedAnimationThroughWindowsHandoff)
+{
+    using namespace fl::provider;
+    StatusMotion motion;
+    motion.Set(IconForState(DisplayState::Ready, Tone::Success), 4, 100, true);
+    const auto mid = motion.Frame(180);
+    ASSERT_TRUE(mid.active);
+    motion.Set(IconForState(DisplayState::Submitted, Tone::Success), 4, 180, true);
+    EXPECT_FLOAT_EQ(motion.Frame(180).cornersAlpha, mid.cornersAlpha);
+    EXPECT_FALSE(motion.Frame(260).active);
 }
 TEST(ProviderPresentation, ScalesAndCentersOnNegativeCoordinateMonitors)
 {

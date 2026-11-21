@@ -380,7 +380,8 @@ void StatusSurface::PublishOnce(ICredentialProviderCredential *credential)
         p = presentation_;
         p.visible = p.visible && selected_ && bound_;
         const bool rendered = p.visible && p.overlayAllowed && callbacksHealthy_ && overlay_.Update(p);
-        mode = ResolveSurfaceMode(p.visible, p.overlayAllowed, rendered, cookie_ != 0 && callbacksHealthy_);
+        mode = ResolveSurfaceMode(p.visible, p.overlayAllowed, rendered, cookie_ != 0 && callbacksHealthy_,
+                                  p.nativeAllowed);
         if (mode != SurfaceMode::OverlayOnly)
             overlay_.Hide();
         if (!bound_)
@@ -399,7 +400,7 @@ void StatusSurface::PublishOnce(ICredentialProviderCredential *credential)
     {
         std::lock_guard lock(mutex_);
         overlay_.Hide();
-        mode_ = SurfaceMode::NativeFallback;
+        mode_ = ResolveSurfaceMode(p.visible, false, false, false, p.nativeAllowed);
         return;
     }
     {
@@ -434,7 +435,7 @@ void StatusSurface::PublishOnce(ICredentialProviderCredential *credential)
             overlay_.Hide();
             callbacksHealthy_ = false;
         }
-        mode = SurfaceMode::NativeFallback;
+        mode = p.nativeAllowed ? SurfaceMode::NativeFallback : SurfaceMode::Hidden;
         apply(mode);
     }
     {
