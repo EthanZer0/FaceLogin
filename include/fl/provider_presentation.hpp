@@ -170,17 +170,21 @@ inline bool IsVisible(DisplayState state, bool selected, bool advised, bool over
 // Never expose internal transport/worker exception text in LogonUI. Only these
 // namespaces are allowed to reach Locale(); everything else maps to a generic
 // retryable message. Diagnostic detail stays in the broker log.
-inline std::string StatusKey(std::string_view status)
+inline std::string StatusKey(std::string_view status, DisplayState state)
 {
     const auto end = status.find_first_of(":;");
     std::string key(status.substr(0, end));
-    if (key.empty())
-        return "provider.waiting";
     // The vision worker reports model loading and camera warm-up as separate
     // progress frames. In LogonUI they are one initialization phase; keep the
     // overlay text stable instead of cycling through three messages.
     if (key == "model.loading" || key == "camera.warming")
         return "provider.preparing";
+    // Keep scanning through per-frame feedback. Only the blink challenge
+    // requires an explicit instruction to complete authentication.
+    if (state == DisplayState::Recognizing && key != "provider.preparing" && key != "liveness.blinkPrompt")
+        return "provider.scanning";
+    if (key.empty())
+        return "provider.waiting";
     for (std::string_view prefix : {"provider.", "vision.", "liveness.", "camera.", "model.", "identity.",
                                     "enrollment.", "credential."})
         if (key.starts_with(prefix))
@@ -200,7 +204,7 @@ inline std::string StatusKey(std::string_view status)
         return key;
     return "provider.error";
 }
-inline Tone StatusTone(DisplayState state, std::string_view status)
+inline Tone StatusTone(DisplayState state, std::string_view key)
 {
     if (state == DisplayState::Failed)
         return Tone::Error;
@@ -208,12 +212,7 @@ inline Tone StatusTone(DisplayState state, std::string_view status)
         return Tone::Success;
     if (state != DisplayState::Recognizing)
         return Tone::Neutral;
-    if (status == "vision.noFace" || status == "vision.noMatch" || status == "vision.multipleFaces" ||
-        status == "vision.tooSmall" || status == "vision.blurry" || status == "liveness.waiting" ||
-        status == "liveness.blinkPrompt" || status == "liveness.antispoofPrompt" ||
-        status == "liveness.antispoofFailed")
-        return Tone::Guidance;
-    return Tone::Progress;
+    return key == "liveness.blinkPrompt" ? Tone::Guidance : Tone::Progress;
 }
 inline std::wstring_view OverlayCaption(const Presentation &value, bool motionEnabled)
 {

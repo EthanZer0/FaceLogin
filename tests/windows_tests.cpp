@@ -266,14 +266,29 @@ TEST(ConsoleRecovery, OnlySuccessfulExitReportsRecovery)
     EXPECT_EQ(fl::console::RecoveryError(true, 0, WAIT_OBJECT_0, 0), nullptr);
 }
 
-TEST(ProviderPresentation, MapsRecognitionGuidanceAndTerminalColors)
+TEST(ProviderPresentation, KeepsScanningThroughTransientRecognitionFeedback)
 {
     using namespace fl::provider;
-    EXPECT_EQ(StatusTone(DisplayState::Recognizing, "model.loading"), Tone::Progress);
-    for (const char *key : {"vision.noFace", "vision.noMatch", "vision.tooSmall", "vision.blurry",
-                            "vision.multipleFaces", "liveness.waiting", "liveness.blinkPrompt",
-                            "liveness.antispoofPrompt", "liveness.antispoofFailed"})
-        EXPECT_EQ(StatusTone(DisplayState::Recognizing, key), Tone::Guidance);
+    constexpr auto state = DisplayState::Recognizing;
+    for (const char *status : {"vision.noFace", "vision.noMatch", "vision.tooSmall", "vision.blurry",
+                               "vision.multipleFaces", "liveness.waiting", "liveness.antispoofPrompt",
+                               "liveness.antispoofFailed", "vision.recognizing"})
+    {
+        SCOPED_TRACE(status);
+        const auto key = StatusKey(status, state);
+        EXPECT_EQ(key, "provider.scanning");
+        EXPECT_EQ(IconForState(state, StatusTone(state, key)), StatusIcon::Scan);
+    }
+}
+TEST(ProviderPresentation, KeepsTheBlinkInstructionAndTerminalFeedback)
+{
+    using namespace fl::provider;
+    constexpr auto recognizing = DisplayState::Recognizing;
+    const auto blink = StatusKey("liveness.blinkPrompt", recognizing);
+    EXPECT_EQ(blink, "liveness.blinkPrompt");
+    EXPECT_EQ(IconForState(recognizing, StatusTone(recognizing, blink)), StatusIcon::Guidance);
+    EXPECT_EQ(StatusKey("vision.timeout", DisplayState::Failed), "vision.timeout");
+    EXPECT_EQ(StatusKey("liveness.antispoofFailed", DisplayState::Failed), "liveness.antispoofFailed");
     EXPECT_EQ(StatusTone(DisplayState::Failed, "vision.noMatch"), Tone::Error);
     EXPECT_EQ(StatusTone(DisplayState::Ready, "provider.ready"), Tone::Success);
     EXPECT_EQ(StatusTone(DisplayState::Waiting, "provider.waiting"), Tone::Neutral);
@@ -377,23 +392,27 @@ TEST(ProviderPresentation, ActiveScanUsesTheArtworkAndKeepsTheNativeText)
 TEST(ProviderPresentation, MapsInternalFailuresToUserFacingStatus)
 {
     using namespace fl::provider;
-    EXPECT_EQ(StatusKey("ipc.timeout: 121;worker.exit=1"), "ipc.timeout");
-    EXPECT_EQ(StatusKey("ipc.transfer: 109;worker.exit=1"), "ipc.transfer");
-    EXPECT_EQ(StatusKey("ipc.result;worker.exit=1"), "ipc.result");
-    EXPECT_EQ(StatusKey("ipc.unmapped"), "provider.error");
-    EXPECT_EQ(StatusKey("vision.noFace"), "vision.noFace");
-    EXPECT_EQ(StatusKey("liveness.antispoofFailed"), "liveness.antispoofFailed");
-    EXPECT_EQ(StatusKey("service.unavailable"), "service.unavailable");
-    EXPECT_EQ(StatusKey("worker.launch: 5"), "provider.error");
-    EXPECT_EQ(StatusKey("unit.failed"), "provider.error");
-    EXPECT_EQ(StatusKey(""), "provider.waiting");
+    constexpr auto failed = DisplayState::Failed;
+    EXPECT_EQ(StatusKey("ipc.timeout: 121;worker.exit=1", failed), "ipc.timeout");
+    EXPECT_EQ(StatusKey("ipc.transfer: 109;worker.exit=1", failed), "ipc.transfer");
+    EXPECT_EQ(StatusKey("ipc.result;worker.exit=1", failed), "ipc.result");
+    EXPECT_EQ(StatusKey("ipc.unmapped", failed), "provider.error");
+    EXPECT_EQ(StatusKey("vision.noFace", failed), "vision.noFace");
+    EXPECT_EQ(StatusKey("service.unavailable", failed), "service.unavailable");
+    EXPECT_EQ(StatusKey("worker.launch: 5", failed), "provider.error");
+    EXPECT_EQ(StatusKey("unit.failed", failed), "provider.error");
+    EXPECT_EQ(StatusKey("", DisplayState::Waiting), "provider.waiting");
 }
 TEST(ProviderPresentation, CollapsesInitializationIntoOneShortStatus)
 {
     using namespace fl::provider;
-    EXPECT_EQ(StatusKey("provider.preparing"), "provider.preparing");
-    EXPECT_EQ(StatusKey("model.loading"), "provider.preparing");
-    EXPECT_EQ(StatusKey("camera.warming"), "provider.preparing");
+    constexpr auto state = DisplayState::Recognizing;
+    for (const char *status : {"provider.preparing", "model.loading", "camera.warming"})
+    {
+        const auto key = StatusKey(status, state);
+        EXPECT_EQ(key, "provider.preparing");
+        EXPECT_EQ(IconForState(state, StatusTone(state, key)), StatusIcon::Scan);
+    }
 }
 TEST(ProviderPresentation, HidesOutsideActiveTileAndAfterWindowsCompletesSignIn)
 {

@@ -18,9 +18,8 @@ namespace
 {
 std::atomic<long> objects = 0;
 HMODULE module = nullptr;
-std::wstring LocalizedStatus(std::string_view status)
+std::wstring LocalizedStatus(const std::string &key)
 {
-    auto key = fl::provider::StatusKey(status);
     auto text = fl::Locale(key);
     if (text == key)
         text = fl::Locale("provider.error");
@@ -123,7 +122,9 @@ class Credential : public ICredentialProviderCredential
     }
     std::wstring StatusText() const
     {
-        return LocalizedStatus(runner_.Snapshot().status);
+        const auto snapshot = runner_.Snapshot();
+        return LocalizedStatus(fl::provider::StatusKey(snapshot.status,
+                                                     static_cast<fl::provider::DisplayState>(snapshot.phase)));
     }
     DWORD FeedbackWaitLocked(uint64_t attempt, ULONGLONG now)
     {
@@ -152,8 +153,9 @@ class Credential : public ICredentialProviderCredential
             value.attempt = snapshot.id;
             // Preserve the check while changing the caption to reflect the Windows handoff.
             value.nativeAllowed = state != fl::provider::DisplayState::Submitted;
-            value.text = LocalizedStatus(value.nativeAllowed ? std::string_view(snapshot.status) : "provider.signingIn");
-            value.icon = fl::provider::IconForState(state, fl::provider::StatusTone(state, snapshot.status));
+            const auto key = value.nativeAllowed ? fl::provider::StatusKey(snapshot.status, state) : "provider.signingIn";
+            value.text = LocalizedStatus(key);
+            value.icon = fl::provider::IconForState(state, fl::provider::StatusTone(state, key));
             if (state == fl::provider::DisplayState::Failed && snapshot.status == "credential.rejected")
                 value.overlayAllowed = false;
             value.busy = snapshot.phase == fl::provider::Phase::Recognizing ||
