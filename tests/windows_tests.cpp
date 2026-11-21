@@ -11,6 +11,7 @@
 #include <wincred.h>
 #include <opencv2/imgproc.hpp>
 using namespace fl;
+using namespace std::chrono_literals;
 TEST(CaptureTransport, RejectsInvalidDimensionsAndCopiesBeforeNextFrame)
 {
     std::array<BYTE, 6> pixels{1, 2, 3, 4, 5, 6};
@@ -292,47 +293,72 @@ TEST(ProviderPresentation, ShowsTheCheckOnlyAfterFaceVerification)
 TEST(ProviderPresentation, ScanReversesAndResumesWithoutRestartingTheAttempt)
 {
     using namespace fl::provider;
+    const StatusClock::time_point start{};
     StatusMotion motion;
-    motion.Set(StatusIcon::Scan, 1, 0, true);
-    EXPECT_FLOAT_EQ(motion.Frame(0).scanY, 53);
-    EXPECT_FLOAT_EQ(motion.Frame(0).extent, 42);
-    EXPECT_FLOAT_EQ(motion.Frame(220).extent, 38);
-    EXPECT_FLOAT_EQ(motion.Frame(450).scanY, 80.5f);
-    motion.Set(StatusIcon::Scan, 1, 500, true);
-    EXPECT_FLOAT_EQ(motion.Frame(900).scanY, 108);
-    EXPECT_FLOAT_EQ(motion.Frame(1800).scanY, 53);
-    EXPECT_TRUE(motion.Frame(25000).active);
-    const auto before = motion.Frame(1125).scanY;
-    motion.Set(StatusIcon::Guidance, 1, 1125, true);
-    EXPECT_FALSE(motion.Frame(1200).active);
-    motion.Set(StatusIcon::Scan, 1, 2200, true);
-    EXPECT_FLOAT_EQ(motion.Frame(2200).scanY, before);
-    EXPECT_LT(motion.Frame(2425).scanY, before);
-    motion.Set(StatusIcon::Scan, 2, 2600, false);
-    EXPECT_FLOAT_EQ(motion.Frame(2600).scanY, 80.5f);
-    EXPECT_FALSE(motion.Frame(2600).active);
+    motion.Set(StatusIcon::Scan, 1, start, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start).scanY, 53);
+    EXPECT_FLOAT_EQ(motion.Frame(start).extent, 42);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 220ms).extent, 38);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 450ms).scanY, 80.5f);
+    motion.Set(StatusIcon::Scan, 1, start + 500ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 900ms).scanY, 108);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 1800ms).scanY, 53);
+    EXPECT_TRUE(motion.Frame(start + 25s).active);
+    const auto before = motion.Frame(start + 1125ms).scanY;
+    motion.Set(StatusIcon::Guidance, 1, start + 1125ms, true);
+    EXPECT_FALSE(motion.Frame(start + 1200ms).active);
+    motion.Set(StatusIcon::Scan, 1, start + 2200ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 2200ms).scanY, before);
+    EXPECT_LT(motion.Frame(start + 2425ms).scanY, before);
+    motion.Set(StatusIcon::Scan, 2, start + 2600ms, false);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 2600ms).scanY, 80.5f);
+    EXPECT_FALSE(motion.Frame(start + 2600ms).active);
 }
 TEST(ProviderPresentation, TerminalMotionPlaysOncePerAttemptAndHonorsReducedMotion)
 {
     using namespace fl::provider;
+    const StatusClock::time_point start{};
     StatusMotion motion;
-    motion.Set(StatusIcon::Retry, 1, 100, true);
-    EXPECT_FLOAT_EQ(motion.Frame(100).retryAngle, -60);
-    EXPECT_FLOAT_EQ(motion.Frame(190).retryAngle, -30);
-    EXPECT_FLOAT_EQ(motion.Frame(190).retryAlpha, 0.825f);
-    EXPECT_FLOAT_EQ(motion.Frame(280).retryAngle, 0);
-    motion.Set(StatusIcon::Retry, 1, 290, true);
-    EXPECT_FALSE(motion.Frame(290).active);
-    motion.Set(StatusIcon::Retry, 2, 300, true);
-    EXPECT_FLOAT_EQ(motion.Frame(300).retryAngle, -60);
-    motion.Set(StatusIcon::Verified, 3, 450, true);
-    EXPECT_GT(motion.Frame(450).cornersAlpha, 0);
-    EXPECT_FLOAT_EQ(motion.Frame(610).cornersAlpha, 0);
-    EXPECT_FALSE(motion.Frame(610).active);
-    motion.Set(StatusIcon::Retry, 4, 700, false);
-    EXPECT_FLOAT_EQ(motion.Frame(700).retryAngle, 0);
-    EXPECT_FLOAT_EQ(motion.Frame(700).retryAlpha, 1);
-    EXPECT_FALSE(motion.Frame(700).active);
+    motion.Set(StatusIcon::Retry, 1, start + 100ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 100ms).retryAngle, -60);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 190ms).retryAngle, -30);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 190ms).retryAlpha, 0.825f);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 280ms).retryAngle, 0);
+    motion.Set(StatusIcon::Retry, 1, start + 290ms, true);
+    EXPECT_FALSE(motion.Frame(start + 290ms).active);
+    motion.Set(StatusIcon::Retry, 2, start + 300ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 300ms).retryAngle, -60);
+    motion.Set(StatusIcon::Verified, 3, start + 450ms, true);
+    EXPECT_GT(motion.Frame(start + 450ms).cornersAlpha, 0);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 610ms).cornersAlpha, 0);
+    EXPECT_FALSE(motion.Frame(start + 610ms).active);
+    motion.Set(StatusIcon::Retry, 4, start + 700ms, false);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 700ms).retryAngle, 0);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 700ms).retryAlpha, 1);
+    EXPECT_FALSE(motion.Frame(start + 700ms).active);
+}
+TEST(ProviderPresentation, EarlyAndLateDrawsKeepTheSameSixtyHertzCadence)
+{
+    using namespace fl::provider;
+    const StatusClock::time_point start{};
+    const auto first = NextStatusFrame(start, start);
+    EXPECT_EQ(first - start, 16667us);
+    EXPECT_EQ(NextStatusFrame(first, start + 8ms), first);
+    const auto second = first + StatusFrameInterval;
+    EXPECT_EQ(NextStatusFrame(first, first), second);
+    EXPECT_EQ(NextStatusFrame(first, first + 4ms), second);
+    EXPECT_EQ(NextStatusFrame(first, start + 51ms), start + 4 * StatusFrameInterval);
+}
+TEST(ProviderPresentation, InterpolatesMotionBetweenWholeMilliseconds)
+{
+    using namespace fl::provider;
+    const StatusClock::time_point start{};
+    StatusMotion motion;
+    motion.Set(StatusIcon::Retry, 1, start, true);
+    const auto first = motion.Frame(start + 90ms);
+    const auto next = motion.Frame(start + 90ms + 500us);
+    EXPECT_GT(next.retryAngle, first.retryAngle);
+    EXPECT_LT(next.retryAngle, motion.Frame(start + 91ms).retryAngle);
 }
 TEST(ProviderPresentation, ActiveScanUsesTheArtworkAndKeepsTheNativeText)
 {
@@ -387,13 +413,14 @@ TEST(ProviderPresentation, HidesOutsideActiveTileAndAfterWindowsCompletesSignIn)
 TEST(ProviderPresentation, KeepsTheSameVerifiedAnimationThroughWindowsHandoff)
 {
     using namespace fl::provider;
+    const StatusClock::time_point start{};
     StatusMotion motion;
-    motion.Set(IconForState(DisplayState::Ready, Tone::Success), 4, 100, true);
-    const auto mid = motion.Frame(180);
+    motion.Set(IconForState(DisplayState::Ready, Tone::Success), 4, start, true);
+    const auto mid = motion.Frame(start + 80ms);
     ASSERT_TRUE(mid.active);
-    motion.Set(IconForState(DisplayState::Submitted, Tone::Success), 4, 180, true);
-    EXPECT_FLOAT_EQ(motion.Frame(180).cornersAlpha, mid.cornersAlpha);
-    EXPECT_FALSE(motion.Frame(260).active);
+    motion.Set(IconForState(DisplayState::Submitted, Tone::Success), 4, start + 80ms, true);
+    EXPECT_FLOAT_EQ(motion.Frame(start + 80ms).cornersAlpha, mid.cornersAlpha);
+    EXPECT_FALSE(motion.Frame(start + 160ms).active);
 }
 TEST(ProviderPresentation, ScalesAndCentersOnNegativeCoordinateMonitors)
 {
@@ -425,25 +452,26 @@ TEST(ProviderPresentation, BoundsLongMessagesOnSmallDisplays)
 TEST(ProviderPresentation, FlatArtworkHasTransparentMarginsAndVisibleFirstFrameFeedback)
 {
     using namespace fl::provider;
+    const StatusClock::time_point start{};
     constexpr int side = 160;
     const RECT mark{0, 0, side, side};
     std::vector<uint32_t> pixels(side * side);
     StatusMotion motion;
-    motion.Set(StatusIcon::Scan, 1, 0, true);
+    motion.Set(StatusIcon::Scan, 1, start, true);
     DrawStatusPortrait(pixels.data(), side, side, mark, StatusIcon::Scan);
-    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Scan, motion.Frame(900));
+    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Scan, motion.Frame(start + 900ms));
     EXPECT_EQ(pixels.front(), 0u);
     EXPECT_EQ(pixels[side * 108 + 80], 0xfff1faf5u);
     std::ranges::fill(pixels, 0);
-    motion.Set(StatusIcon::Verified, 1, 901, true);
-    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Verified, motion.Frame(901));
+    motion.Set(StatusIcon::Verified, 1, start + 901ms, true);
+    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Verified, motion.Frame(start + 901ms));
     EXPECT_EQ(pixels[side * 93 + 74], 0xff93edbbu);
     std::ranges::fill(pixels, 0);
-    motion.Set(StatusIcon::Retry, 2, 1000, true);
-    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Retry, motion.Frame(1000));
+    motion.Set(StatusIcon::Retry, 2, start + 1s, true);
+    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Retry, motion.Frame(start + 1s));
     const auto entered = pixels;
     std::ranges::fill(pixels, 0);
-    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Retry, motion.Frame(1180));
+    DrawStatusFrame(pixels.data(), side, side, mark, StatusIcon::Retry, motion.Frame(start + 1180ms));
     EXPECT_NE(entered, pixels);
     EXPECT_EQ(pixels.front(), 0u);
     EXPECT_NE(std::ranges::find(pixels, 0xffffaba1u), pixels.end());

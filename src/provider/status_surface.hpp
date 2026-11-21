@@ -6,6 +6,7 @@
 #include <mutex>
 #include <atomic>
 #include <memory>
+#include <optional>
 
 namespace fl::provider
 {
@@ -22,16 +23,17 @@ class StatusOverlay
     std::wstring caption_;
     RECT previousMonitor_{};
     UINT previousDpi_ = 0;
-    ULONGLONG lastFrame_ = 0;
-    bool visible_ = false, animating_ = false, motionEnabled_ = false, failed_ = false;
+    std::optional<StatusClock::time_point> nextFrame_;
+    bool visible_ = false, motionEnabled_ = false, failed_ = false;
     bool Paint(const StatusFrame &frame);
+    bool PaintFrame(StatusClock::time_point now, bool began);
 
   public:
     StatusOverlay();
     ~StatusOverlay();
     bool Create(HWND owner);
     bool Update(const Presentation &presentation);
-    bool Animating() const { return animating_; }
+    std::optional<StatusClock::time_point> NextFrame() const { return nextFrame_; }
     VerifiedFeedback Feedback(uint64_t attempt) const;
     void Advance();
     void Reveal();
@@ -72,7 +74,7 @@ class StatusSurface
     void Unbind();
     void Select(bool selected);
     void Show(Presentation presentation, ICredentialProviderCredential *credential);
-    bool Animating() const;
+    std::optional<StatusClock::time_point> NextFrame() const;
     VerifiedFeedback Feedback(uint64_t attempt) const;
     void Advance();
     SurfaceMode Mode() const;

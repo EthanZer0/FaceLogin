@@ -155,7 +155,8 @@ void StatusOverlay::Hide()
 {
     if (Created())
         ShowWindowAsync(window_, SW_HIDE);
-    visible_ = animating_ = false;
+    visible_ = false;
+    nextFrame_.reset();
     bitmap_.reset();
     motion_ = {};
     caption_.clear();
@@ -184,13 +185,9 @@ bool StatusOverlay::Update(const Presentation &value)
         return false;
     const UINT windowDpi = GetDpiForWindow(owner_);
     const UINT dpi = windowDpi ? windowDpi : 96;
-    const auto now = GetTickCount64();
     const bool began = !visible_ || icon_ != value.icon || attempt_ != value.attempt;
     if (began)
-    {
         motionEnabled_ = ClientAnimationEnabled();
-        motion_.Set(value.icon, value.attempt, now, motionEnabled_);
-    }
     const auto caption = OverlayCaption(value, motionEnabled_);
     const bool changed = !bitmap_ || icon_ != value.icon || caption_ != caption ||
                          previousDpi_ != dpi || !EqualRect(&previousMonitor_, &monitor.rcMonitor);
@@ -213,14 +210,14 @@ bool StatusOverlay::Update(const Presentation &value)
         }
         icon_ = value.icon;
         attempt_ = value.attempt;
-        const auto frame = motion_.Frame(now);
-        if (!Paint(frame))
+        const auto now = StatusClock::now();
+        if (began)
+            motion_.Set(icon_, attempt_, now, motionEnabled_);
+        if (!PaintFrame(now, began))
             return false;
         SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         visible_ = true;
-        animating_ = frame.active;
-        lastFrame_ = now;
         return true;
     }
     catch (...)
@@ -230,20 +227,16 @@ bool StatusOverlay::Update(const Presentation &value)
 }
 void StatusOverlay::Advance()
 {
-    if (!animating_)
+    if (!nextFrame_)
         return;
-    const auto now = GetTickCount64();
-    if (now - lastFrame_ < 24)
+    const auto now = StatusClock::now();
+    if (now < *nextFrame_)
         return;
-    const auto frame = motion_.Frame(now);
-    if (!Created() || !IsWindow(owner_) || !Paint(frame))
+    if (!Created() || !IsWindow(owner_) || !PaintFrame(now, false))
     {
         Hide();
         failed_ = true;
-        return;
     }
-    animating_ = frame.active;
-    lastFrame_ = now;
 }
 VerifiedFeedback StatusOverlay::Feedback(uint64_t attempt) const
 {
@@ -252,6 +245,17 @@ VerifiedFeedback StatusOverlay::Feedback(uint64_t attempt) const
     return visible_ && icon_ == StatusIcon::Verified && attempt_ == attempt && IsWindowVisible(window_)
                ? VerifiedFeedback::Visible
                : VerifiedFeedback::Pending;
+}
+bool StatusOverlay::PaintFrame(StatusClock::time_point now, bool began)
+{
+    const auto frame = motion_.Frame(now);
+    if (!Paint(frame))
+        return false;
+    if (frame.active)
+        nextFrame_ = NextStatusFrame(began ? now : nextFrame_.value_or(now), StatusClock::now());
+    else
+        nextFrame_.reset();
+    return true;
 }
 bool StatusOverlay::Paint(const StatusFrame &frame)
 {
@@ -338,10 +342,10 @@ SurfaceMode StatusSurface::Mode() const
     std::lock_guard lock(mutex_);
     return mode_;
 }
-bool StatusSurface::Animating() const
+std::optional<StatusClock::time_point> StatusSurface::NextFrame() const
 {
     std::lock_guard lock(mutex_);
-    return mode_ == SurfaceMode::OverlayOnly && overlay_.Animating();
+    return mode_ == SurfaceMode::OverlayOnly ? overlay_.NextFrame() : std::nullopt;
 }
 VerifiedFeedback StatusSurface::Feedback(uint64_t attempt) const
 {

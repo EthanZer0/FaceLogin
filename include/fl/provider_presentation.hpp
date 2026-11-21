@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -55,18 +56,30 @@ struct StatusFrame
     float extent = 42.0f, cornersAlpha = 1.0f, scanY = 80.5f, retryAngle = 0.0f, retryAlpha = 1.0f;
     bool active = false;
 };
+using StatusClock = std::chrono::steady_clock;
+inline constexpr auto StatusFrameInterval = std::chrono::microseconds(16'667);
+
+inline StatusClock::time_point NextStatusFrame(StatusClock::time_point deadline, StatusClock::time_point now)
+{
+    if (deadline > now)
+        return deadline;
+    // Stay on the same cadence when a draw runs late, skipping missed frames.
+    return deadline + StatusFrameInterval * (1 + (now - deadline) / StatusFrameInterval);
+}
+
 class StatusMotion
 {
-    static constexpr ULONGLONG ScanPeriod = 1800;
+    static constexpr StatusClock::duration ScanPeriod = std::chrono::milliseconds(1800);
     StatusIcon icon_ = StatusIcon::Waiting;
     uint64_t attempt_ = 0;
-    ULONGLONG start_ = 0, scanOffset_ = 0;
+    StatusClock::time_point start_{};
+    StatusClock::duration scanOffset_{};
     bool enabled_ = false, resumed_ = false;
 
     static float Smooth(float t) { return t * t * (3.0f - 2.0f * t); }
 
   public:
-    void Set(StatusIcon icon, uint64_t attempt, ULONGLONG now, bool enabled)
+    void Set(StatusIcon icon, uint64_t attempt, StatusClock::time_point now, bool enabled)
     {
         if (icon_ == icon && attempt_ == attempt && enabled_ == enabled)
             return;
@@ -74,26 +87,27 @@ class StatusMotion
         if (attempt_ == attempt && icon_ == StatusIcon::Scan && icon == StatusIcon::Guidance)
             scanOffset_ = (now - start_ + scanOffset_) % ScanPeriod;
         else if (!resumed_)
-            scanOffset_ = 0;
+            scanOffset_ = {};
         icon_ = icon;
         attempt_ = attempt;
         start_ = now;
         enabled_ = enabled;
     }
-    StatusFrame Frame(ULONGLONG now) const
+    StatusFrame Frame(StatusClock::time_point now) const
     {
+        using namespace std::chrono_literals;
         const auto elapsed = now - start_;
-        auto progress = [&](ULONGLONG duration) {
-            return enabled_ ? Smooth(float(std::min(elapsed, duration)) / float(duration)) : 1.0f;
+        auto progress = [&](StatusClock::duration duration) {
+            return enabled_ ? Smooth(float(std::min(elapsed, duration).count()) / float(duration.count())) : 1.0f;
         };
         StatusFrame result;
         switch (icon_)
         {
         case StatusIcon::Scan:
         {
-            const float phase = float((elapsed + scanOffset_) % ScanPeriod) / float(ScanPeriod);
+            const float phase = float(((elapsed + scanOffset_) % ScanPeriod).count()) / float(ScanPeriod.count());
             result.scanY = enabled_ ? 53.0f + 55.0f * Smooth(1.0f - std::abs(2.0f * phase - 1.0f)) : 80.5f;
-            result.extent = resumed_ ? 38.0f : 42.0f - 4.0f * progress(220);
+            result.extent = resumed_ ? 38.0f : 42.0f - 4.0f * progress(220ms);
             result.active = enabled_;
             break;
         }
@@ -102,18 +116,18 @@ class StatusMotion
             break;
         case StatusIcon::Verified:
         {
-            const float p = progress(160);
+            const float p = progress(160ms);
             result.extent = 38.0f - 7.0f * p;
             result.cornersAlpha = 0.64f * (1.0f - p);
-            result.active = enabled_ && elapsed < 160;
+            result.active = enabled_ && elapsed < 160ms;
             break;
         }
         case StatusIcon::Retry:
         {
-            const float p = progress(180);
+            const float p = progress(180ms);
             result.retryAngle = -60.0f * (1.0f - p);
             result.retryAlpha = 0.65f + 0.35f * p;
-            result.active = enabled_ && elapsed < 180;
+            result.active = enabled_ && elapsed < 180ms;
             break;
         }
         default:

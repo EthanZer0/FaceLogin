@@ -35,6 +35,32 @@ struct ComApartment
             CoUninitialize();
     }
 };
+DWORD WaitForPresentation(HANDLE wake, HANDLE frameTimer, std::optional<fl::provider::StatusClock::time_point> frame,
+                          DWORD refreshWait)
+{
+    if (!frame || !refreshWait)
+        return WaitForSingleObject(wake, refreshWait);
+    const auto remaining = *frame - fl::provider::StatusClock::now();
+    if (remaining <= fl::provider::StatusClock::duration::zero())
+        return WaitForSingleObject(wake, 0);
+
+    const auto frameWait = std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
+    if (frameTimer && remaining < std::chrono::milliseconds(refreshWait))
+    {
+        using TimerTicks = std::chrono::duration<LONGLONG, std::ratio<1, 10'000'000>>;
+        LARGE_INTEGER due{};
+        due.QuadPart = -std::chrono::ceil<TimerTicks>(remaining).count();
+        if (SetWaitableTimer(frameTimer, &due, 0, nullptr, nullptr, FALSE))
+        {
+            // A state change or cancellation takes priority when both handles are signaled.
+            const HANDLE events[] = {wake, frameTimer};
+            const auto wait = WaitForMultipleObjects(2, events, FALSE, refreshWait);
+            if (wait != WAIT_FAILED)
+                return wait;
+        }
+    }
+    return WaitForSingleObject(wake, std::min(refreshWait, static_cast<DWORD>(frameWait)));
+}
 static_assert(static_cast<int>(fl::provider::Phase::Failed) ==
               static_cast<int>(fl::provider::DisplayState::Failed));
 static_assert(static_cast<int>(fl::provider::Phase::Cancelled) ==
@@ -171,19 +197,20 @@ class Credential : public ICredentialProviderCredential
                 SetEvent(state->initialized.get());
                 if (SUCCEEDED(com))
                 {
+                    fl::Handle frameTimer{CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                                                 TIMER_MODIFY_STATE | SYNCHRONIZE)};
                     auto nextRefresh = GetTickCount64() + 100;
                     ULONGLONG notifyAfter = 0;
                     while (!state->stopped)
                     {
-                        const bool animate = surface_.Animating();
+                        const auto frame = surface_.NextFrame();
                         const auto now = GetTickCount64();
                         const auto nextUpdate = notifyAfter ? std::min(nextRefresh, notifyAfter) : nextRefresh;
                         const DWORD refreshWait = nextUpdate > now ? DWORD(nextUpdate - now) : 0;
-                        const auto wait = WaitForSingleObject(state->wake.get(),
-                                                              animate ? std::min<DWORD>(32, refreshWait) : refreshWait);
+                        const auto wait = WaitForPresentation(state->wake.get(), frameTimer.get(), frame, refreshWait);
                         if (state->stopped)
                             break;
-                        if (wait == WAIT_TIMEOUT && GetTickCount64() < nextUpdate)
+                        if ((wait == WAIT_TIMEOUT || wait == WAIT_OBJECT_0 + 1) && GetTickCount64() < nextUpdate)
                         {
                             surface_.Advance();
                             continue;
