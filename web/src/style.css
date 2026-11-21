@@ -30,6 +30,19 @@ body,
 body {
   overflow: hidden;
 }
+body,
+a,
+img {
+  user-select: none;
+}
+input:not([type]),
+input[type="text"],
+textarea,
+[contenteditable=""],
+[contenteditable="true"],
+[contenteditable="plaintext-only"] {
+  user-select: text;
+}
 button,
 input {
   font: inherit;

@@ -1076,6 +1076,7 @@ onBeforeUnmount(() => {
                   v-if="image"
                   :src="image"
                   :alt="t('enrollment.preview')"
+                  draggable="false"
                 />
                 <svg
                   v-if="image && renderedFrame.width && renderedFrame.height"

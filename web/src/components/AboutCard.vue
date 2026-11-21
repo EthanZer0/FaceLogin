@@ -83,6 +83,7 @@ watch(
       :href="projectUrl"
       target="_blank"
       rel="noopener noreferrer"
+      draggable="false"
       @click="openProject"
     >
       <svg class="about-github" viewBox="0 0 16 16" aria-hidden="true">
