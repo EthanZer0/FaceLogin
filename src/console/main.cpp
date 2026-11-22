@@ -56,6 +56,19 @@ bool FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr, UINT flags = 0
     return SetWindowPos(h, nullptr, bounds.left, bounds.top, bounds.right-bounds.left, bounds.bottom-bounds.top,
                         SWP_NOZORDER | SWP_NOACTIVATE | flags) != FALSE;
 }
+void UpdateWindowMaterial()
+{
+    const DWORD policy = DWMNCRP_ENABLED;
+    DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
+    const int edge = customTitleBar ? 1 : 0;
+    const MARGINS margins{edge, edge, edge, edge};
+    DwmExtendFrameIntoClientArea(window, &margins);
+    const DWORD corner = customTitleBar ? DWMWCP_ROUNDSMALL : DWMWCP_DEFAULT;
+    const DWORD border = customTitleBar ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
+    // DWM owns the outer shadow and scales it with the monitor.
+    DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
+    DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
+}
 bool SetCustomTitleBar(bool enabled)
 {
     if (customTitleBar == enabled)
@@ -73,11 +86,7 @@ bool SetCustomTitleBar(bool enabled)
         return false;
     }
     fitOnRestore = minimized;
-    const DWORD corner = enabled ? DWMWCP_ROUNDSMALL : DWMWCP_DEFAULT;
-    const DWORD border = enabled ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
-    // Older Windows builds keep their default frame appearance.
-    DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
-    DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
+    UpdateWindowMaterial();
     return true;
 }
 void SyncWebView(HWND h)
@@ -517,6 +526,11 @@ void HandleMessage(const fl::Json &request)
 }
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
+    if (msg == WM_DWMCOMPOSITIONCHANGED)
+    {
+        UpdateWindowMaterial();
+        return 0;
+    }
     if (msg == WM_TIMER && w == StartupTimer)
     {
         ShowStartupWindow();

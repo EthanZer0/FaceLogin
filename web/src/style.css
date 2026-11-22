@@ -823,7 +823,6 @@ i.on {
   align-items: center;
   gap: 12px;
   padding: 18px 0;
-  border-bottom: 1px solid var(--line);
 }
 .face-index {
   width: 36px;
@@ -1522,7 +1521,7 @@ i.on {
   font: inherit;
 }
 .top-status .service-indicator {
-  width: 120px;
+  max-width: 120px;
 }
 .top-status .version {
   padding: 0 6px;
@@ -1837,7 +1836,6 @@ i.on {
 .face-row {
   min-height: 45px;
   padding: 4px;
-  border-bottom: 1px solid var(--dense-line);
 }
 .face-row .face-index {
   width: 22px;
@@ -1942,7 +1940,6 @@ i.on {
   min-height: 36px;
   padding: 4px 0;
   gap: 8px;
-  border-top: 1px solid #f0f3f4;
 }
 .settings-panel .setting-row:first-of-type {
   border-top: 0;
@@ -2588,7 +2585,6 @@ i.on {
   padding: 0 0 22px;
   margin: 0 0 22px;
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
 }
@@ -2770,7 +2766,6 @@ i.on {
   gap: 16px;
   min-height: 48px;
   padding: 8px 4px;
-  border-bottom: 1px solid var(--dense-line);
 }
 .maintenance-label {
   min-width: 0;
