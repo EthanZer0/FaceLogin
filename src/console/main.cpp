@@ -5,6 +5,7 @@
 #include "fl/console_deployment.hpp"
 #include "fl/deployment.hpp"
 #include "fl/credentials.hpp"
+#include "window_shadow.hpp"
 #include <wrl.h>
 #include <WebView2.h>
 #include <wincred.h>
@@ -20,6 +21,7 @@ using Microsoft::WRL::ComPtr;
 namespace
 {
 HWND window = nullptr;
+fl::console::WindowShadow windowShadow;
 ComPtr<ICoreWebView2Controller> controller;
 ComPtr<ICoreWebView2> view;
 std::atomic_bool busy = false;
@@ -60,14 +62,13 @@ void UpdateWindowMaterial()
 {
     const DWORD policy = DWMNCRP_ENABLED;
     DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
-    const int edge = customTitleBar ? 1 : 0;
-    const MARGINS margins{edge, edge, edge, edge};
+    const MARGINS margins{};
     DwmExtendFrameIntoClientArea(window, &margins);
     const DWORD corner = customTitleBar ? DWMWCP_ROUNDSMALL : DWMWCP_DEFAULT;
     const DWORD border = customTitleBar ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
-    // DWM owns the outer shadow and scales it with the monitor.
     DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
     DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
+    windowShadow.Sync(window, customTitleBar);
 }
 bool SetCustomTitleBar(bool enabled)
 {
@@ -526,6 +527,12 @@ void HandleMessage(const fl::Json &request)
 }
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
+    if (msg == WM_WINDOWPOSCHANGED || msg == WM_ACTIVATE)
+    {
+        const auto result = DefWindowProcW(h, msg, w, l);
+        windowShadow.Sync(h, customTitleBar);
+        return result;
+    }
     if (msg == WM_DWMCOMPOSITIONCHANGED)
     {
         UpdateWindowMaterial();
@@ -619,6 +626,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     }
     if (msg == WM_DESTROY)
     {
+        windowShadow.Destroy();
         closing = true;
         KillTimer(h, StartupTimer);
         WTSUnRegisterSessionNotification(h);
