@@ -3,7 +3,10 @@ import { ref, onMounted, onBeforeUnmount, nextTick, useId } from "vue";
 import UiIcon from "./UiIcon.vue";
 import { placeHint } from "../controls";
 import { useHoverHint } from "../hover-hint";
-defineProps<{ text: string; label: string }>();
+withDefaults(
+  defineProps<{ text: string; label: string; variant?: "info" | "warning" }>(),
+  { variant: "info" },
+);
 const id = "help-" + useId(),
   trigger = ref<HTMLButtonElement>(),
   bubble = ref<HTMLElement>();
@@ -62,12 +65,13 @@ onBeforeUnmount(() => {
       ref="trigger"
       type="button"
       class="help-trigger"
+      :class="{ 'help-warning': variant === 'warning' }"
       :aria-label="label + ': ' + text"
       :aria-describedby="open ? id : undefined"
       @mouseenter="enter"
       @mouseleave="leave"
     >
-      <UiIcon name="info" :size="16" /></button
+      <UiIcon :name="variant" :size="16" /></button
   ></span>
   <Teleport :to="target"
     ><Transition name="hint"

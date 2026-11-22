@@ -171,7 +171,7 @@
   "ui.noProfiles": "첫 얼굴 프로필부터 시작하세요",
   "ui.enrollFirst": "첫 프로필 등록",
   "ui.rename": "이름 변경",
-  "ui.credentialTitle": "Windows 자격 증명",
+  "ui.credentialTitle": "계정 자격 증명",
   "ui.credentialHelp": "계정 암호를 변경한 후 저장된 자격 증명을 갱신하세요.",
   "ui.updatePassword": "암호 갱신",
   "ui.admin": "관리자 모드",
@@ -359,5 +359,7 @@
   "model.archiveInvalid": "패키지가 불완전하거나 검증에 실패했습니다. 이 릴리스용 FaceLogin ZIP을 선택하세요.",
   "model.confirmSwitch": "현재 계정에 대상 모델과 호환되는 프로필이 없습니다. 전환 후 다시 등록해야 합니다. 이전 모델로 돌아가면 기존 호환 프로필을 사용할 수 있습니다.",
   "model.notInstalled": "전환하기 전에 설정에서 대상 모델을 설치하세요.",
-  "model.needsRepair": "대상 모델 검증에 실패했습니다. 다시 가져오세요."
+  "model.needsRepair": "대상 모델 검증에 실패했습니다. 다시 가져오세요.",
+  "face.warningLabel": "프로필 경고",
+  "face.incompatibleHelp": "이 프로필은 현재 인식 모델과 호환되지 않습니다. 다시 등록하세요."
 }

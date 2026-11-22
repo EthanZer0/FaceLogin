@@ -1260,23 +1260,12 @@ onBeforeUnmount(() => {
             </div>
           </template>
           <template v-else-if="page === 'faces'">
-            <div class="page-toolbar">
+            <div class="page-toolbar faces-toolbar">
               <div class="page-heading">
                 <h2 id="faces-title">{{ t("ui.facesTitle") }}</h2>
-                <span class="count-badge">{{ faces.length }} / 10</span>
+                <span class="faces-count">{{ faces.length }} / 10</span>
               </div>
-            </div>
-            <div class="faces-summary">
-              <span
-                ><small>{{ t("ui.account") }}</small
-                ><strong>{{ currentUser }}</strong></span
-              >
-              <span
-                ><small>{{ t("ui.available") }}</small
-                ><strong>{{ compatibleCount }} / {{ faces.length }}</strong></span
-              >
               <UiButton
-                class="faces-add"
                 variant="primary"
                 icon="plus"
                 :disabled="busy || faces.length >= 10"
@@ -1284,43 +1273,47 @@ onBeforeUnmount(() => {
                 >{{ t("action.enroll") }}</UiButton
               >
             </div>
-            <div class="scroll-content faces-content">
-              <div v-if="!faces.length" class="empty-state compact">
+            <div class="faces-library">
+              <div v-if="!faces.length" class="faces-empty">
                 <UiIcon name="brand" :size="32" />
                 <span>{{ t("ui.noProfiles") }}</span>
-                <UiButton
-                  variant="primary"
-                  icon="plus"
-                  @click="navigate('enroll')"
-                  >{{ t("ui.enrollFirst") }}</UiButton
-                >
               </div>
-              <div v-else class="face-table">
+              <div v-else class="scroll-content faces-content">
                 <div class="face-table-head" aria-hidden="true">
-                  <span></span><span>{{ t("ui.name") }}</span
-                  ><span>{{ t("ui.createdAt") }}</span
+                  <span>{{ t("ui.name") }}</span
+                  ><span class="face-date-heading">{{ t("ui.createdAt") }}</span
                   ><span>{{ t("ui.actions") }}</span>
                 </div>
-                <article
-                  v-for="(face, index) in faces"
-                  :key="face.id"
-                  class="face-row"
-                >
-                  <span class="face-index">{{
-                    String(index + 1).padStart(2, "0")
-                  }}</span>
+                <article v-for="face in faces" :key="face.id" class="face-row">
                   <div class="face-information">
-                    <h3>{{ face.label }}</h3>
-                    <span
-                      :class="face.compatible ? 'state-good' : 'state-warning'"
-                      >{{
-                        t(
-                          face.damaged ? "face.damaged" : face.compatible ? "face.compatible" : "face.reenroll",
-                        )
-                      }}</span
-                    >
+                    <span class="face-symbol"
+                      ><UiIcon name="brand" :size="21"
+                    /></span>
+                    <div class="face-name">
+                      <h3 :title="face.label">{{ face.label }}</h3>
+                      <UiHelp
+                        v-if="face.damaged || !face.compatible"
+                        variant="warning"
+                        :label="t('face.warningLabel')"
+                        :text="
+                          t(
+                            face.damaged
+                              ? 'face.damaged'
+                              : 'face.incompatibleHelp',
+                          )
+                        "
+                      />
+                    </div>
                   </div>
-                  <time class="face-date">{{ displayDate(face.createdAt) }}</time>
+                  <time
+                    class="face-date"
+                    :datetime="
+                      face.createdAt
+                        ? new Date(face.createdAt * 1000).toISOString()
+                        : undefined
+                    "
+                    >{{ displayDate(face.createdAt) }}</time
+                  >
                   <div class="face-actions">
                     <UiButton
                       variant="ghost"
@@ -1329,7 +1322,8 @@ onBeforeUnmount(() => {
                       :title="t('ui.rename')"
                       :disabled="busy"
                       @click="openModal('rename', { face })"
-                    /><UiButton
+                    />
+                    <UiButton
                       variant="ghost"
                       class="danger-text"
                       icon="trash"
@@ -1341,26 +1335,26 @@ onBeforeUnmount(() => {
                   </div>
                 </article>
               </div>
-              <section class="credential-section">
-                <div class="credential-heading">
-                  <h3>{{ t("ui.credentialTitle") }}</h3>
-                  <UiHelp
-                    :text="t('ui.credentialHelp')"
-                    :label="t('ui.help')"
-                  />
-                </div>
-                <UiButton
-                  :disabled="busy"
-                  @click="
-                    run(async () => {
-                      await call('password');
-                      notice = t('status.saved');
-                    })
-                  "
-                  >{{ t("ui.updatePassword") }}</UiButton
-                >
-              </section>
             </div>
+            <section class="credential-section">
+              <div class="credential-heading">
+                <UiIcon name="shield" :size="18" />
+                <div class="credential-copy">
+                  <h3>{{ t("ui.credentialTitle") }}</h3>
+                  <span :title="currentUser">{{ currentUser }}</span>
+                </div>
+              </div>
+              <UiButton
+                :disabled="busy"
+                @click="
+                  run(async () => {
+                    await call('password');
+                    notice = t('status.saved');
+                  })
+                "
+                >{{ t("ui.updatePassword") }}</UiButton
+              >
+            </section>
           </template>
           <template v-else-if="page === 'settings'">
             <div class="page-toolbar">

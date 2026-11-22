@@ -171,7 +171,7 @@
   "ui.noProfiles": "Start with your first profile",
   "ui.enrollFirst": "Enroll first profile",
   "ui.rename": "Rename",
-  "ui.credentialTitle": "Windows credentials",
+  "ui.credentialTitle": "Account credentials",
   "ui.credentialHelp": "Update the stored credential after changing your account password.",
   "ui.updatePassword": "Update password",
   "ui.admin": "Administrator",
@@ -359,5 +359,7 @@
   "model.archiveInvalid": "The package is incomplete or failed verification. Choose a FaceLogin ZIP for this release.",
   "model.confirmSwitch": "This account has no profiles compatible with the target model. You will need to enroll after switching. Your previous compatible profiles are available when you switch back.",
   "model.notInstalled": "Install the target model in Settings before switching.",
-  "model.needsRepair": "The target model failed validation. Import it again."
+  "model.needsRepair": "The target model failed validation. Import it again.",
+  "face.warningLabel": "Profile warning",
+  "face.incompatibleHelp": "This profile is incompatible with the current recognition model. Enroll it again."
 }
