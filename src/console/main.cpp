@@ -67,7 +67,9 @@ void UpdateWindowMaterial()
     const int edge = customTitleBar ? 1 : 0;
     const MARGINS margins{edge, edge, edge, edge};
     DwmExtendFrameIntoClientArea(window, &margins);
-    const DWORD corner = customTitleBar ? DWMWCP_ROUNDSMALL : DWMWCP_DEFAULT;
+    // The small-corner preference produced a compact, bottom-heavy shadow in
+    // same-machine user comparisons. Use normal window corners for this host.
+    const DWORD corner = customTitleBar ? DWMWCP_ROUND : DWMWCP_DEFAULT;
     const DWORD border = customTitleBar ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
     DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
     DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
