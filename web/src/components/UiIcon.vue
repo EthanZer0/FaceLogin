@@ -27,6 +27,11 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 });
         stroke="none"
       />
     </template>
-    <path v-else :d="paths[name] || paths.info" />
+    <path
+      v-else
+      :d="paths[name] || paths.info"
+      :fill="name === 'person' ? 'currentColor' : 'none'"
+      :stroke="name === 'person' ? 'none' : 'currentColor'"
+    />
   </svg>
 </template>

@@ -1275,7 +1275,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="faces-library">
               <div v-if="!faces.length" class="faces-empty">
-                <UiIcon name="brand" :size="32" />
+                <UiIcon name="person" :size="32" />
                 <span>{{ t("ui.noProfiles") }}</span>
               </div>
               <div v-else class="scroll-content faces-content">
@@ -1287,7 +1287,7 @@ onBeforeUnmount(() => {
                 <article v-for="face in faces" :key="face.id" class="face-row">
                   <div class="face-information">
                     <span class="face-symbol"
-                      ><UiIcon name="brand" :size="21"
+                      ><UiIcon name="person" :size="24"
                     /></span>
                     <div class="face-name">
                       <h3 :title="face.label">{{ face.label }}</h3>
@@ -1337,12 +1337,9 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <section class="credential-section">
-              <div class="credential-heading">
-                <UiIcon name="shield" :size="18" />
-                <div class="credential-copy">
-                  <h3>{{ t("ui.credentialTitle") }}</h3>
-                  <span :title="currentUser">{{ currentUser }}</span>
-                </div>
+              <div class="credential-copy">
+                <h3>{{ t("ui.credentialTitle") }}</h3>
+                <span :title="currentUser">{{ currentUser }}</span>
               </div>
               <UiButton
                 :disabled="busy"

@@ -3314,8 +3314,8 @@ body {
   width: 34px;
   height: 34px;
   border-radius: 7px;
-  background: #e8eee8;
-  color: #789581;
+  background: #ecefee;
+  color: #8a9297;
   flex: none;
   display: grid;
   place-items: center;
@@ -3391,7 +3391,7 @@ body {
   font-size: 14px;
 }
 .faces-empty > svg {
-  color: #789581;
+  color: #8a9297;
 }
 .credential-section {
   display: flex;
@@ -3403,15 +3403,6 @@ body {
   margin-top: 18px;
   padding: 14px 12px 0;
   border-top: 1px solid var(--line);
-}
-.credential-heading {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-}
-.credential-heading > svg {
-  color: #819286;
 }
 .credential-copy {
   min-width: 0;

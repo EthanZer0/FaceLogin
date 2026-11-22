@@ -1,4 +1,5 @@
 export const iconPaths = {
+  person: "M16 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 20v-1c0-3.3 3.6-6 8-6s8 2.7 8 6v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z",
   power: "M12 3v9M7 5.8a8 8 0 1 0 10 0",
   close: "m6 6 12 12M18 6 6 18",
   minimize: "M5 12h14",
