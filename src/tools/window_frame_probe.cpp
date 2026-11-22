@@ -16,15 +16,18 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr DWORD Style = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX;
 constexpr COLORREF Background = RGB(244, 247, 246);
-constexpr int Header = 164;
+constexpr int Header = 200;
 constexpr int FirstMode = 100;
 constexpr int BorderId = 110;
 constexpr int ExtensionId = 111;
+constexpr int CornerId = 113;
+constexpr int ReferenceId = 114;
+constexpr const wchar_t *ReferenceClass = L"FaceLoginUntouchedNativeFrame";
 const std::array<const wchar_t *, 4> Names{
-    L"1 标准系统窗口", L"2 当前 Console", L"3 保留系统三侧", L"4 三侧 + WebView2"};
+    L"1 完整系统框架", L"2 全窗口客户区", L"3 保留系统三侧", L"4 三侧 + WebView2"};
 
 struct Probe {
-    HWND window{}, border{}, extension{}, info{}, closeButton{}, reportButton{};
+    HWND window{}, border{}, extension{}, corners{}, info{}, closeButton{}, reportButton{}, referenceButton{}, reference{};
     std::array<HWND, 4> modes{};
     HFONT font{};
     int mode = 0;
@@ -66,8 +69,8 @@ struct Probe {
         // EXTENDED_FRAME_BOUNDS describes visible bounds, not the shadow extent.
         const auto text = std::wstring(Names[mode]) + L"    DPI " + std::to_wstring(GetDpiForWindow(window)) +
             L"    客户区 " + std::to_wstring(client.right) + L" × " + std::to_wstring(client.bottom) +
-            L" px\r\n" + (mode == 1 ? L"复现当前配置：完整客户区，四侧框架扩展 1 px。" :
-                mode == 0 ? L"标准标题栏与系统框架，作为同机基准。" :
+            L" px\r\n" + (mode == 1 ? L"全窗口客户区，四侧扩展 1 px；圆角由下拉框控制。" :
+                mode == 0 ? L"完整系统框架；纯默认窗口请点击“原生基准”。" :
                 L"保留左、右、底部系统框架，只移除标题栏。") +
             (mode == 3 ? (webReady ? L" WebView2 已加载。" : L" WebView2 加载中。") : L"");
         if (info) SetWindowTextW(info, text.c_str());
@@ -88,14 +91,15 @@ struct Probe {
         const auto policyHr = DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
         const auto margins = Margins();
         const auto marginHr = DwmExtendFrameIntoClientArea(window, &margins);
-        // Keep the same small corner preference in every mode to isolate framing.
-        const DWORD corner = DWMWCP_ROUNDSMALL;
+        const auto selected = SendMessageW(corners, CB_GETCURSEL, 0, 0);
+        const DWORD corner = selected == 1 ? DWMWCP_ROUND : selected == 2 ? DWMWCP_ROUNDSMALL : DWMWCP_DEFAULT;
         const auto cornerHr = DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
         const DWORD color = SendMessageW(border, BM_GETCHECK, 0, 0) == BST_CHECKED ?
             DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
         const auto borderHr = DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &color, sizeof(color));
         log << "material margins=" << margins.cxLeftWidth << ',' << margins.cxRightWidth << ','
             << margins.cyTopHeight << ',' << margins.cyBottomHeight << " hideBorder=" << (color == DWMWA_COLOR_NONE)
+            << " corner=" << corner
             << " hr(policy,extend,corner,border)=" << std::hex << policyHr << ',' << marginHr << ','
             << cornerHr << ',' << borderHr << std::dec << '\n';
         log.flush();
@@ -131,9 +135,11 @@ struct Probe {
             MoveWindow(modes[i], Px(16) + i * (buttonWidth + Px(6)), Px(36), buttonWidth, Px(34), TRUE);
         MoveWindow(border, Px(16), Px(80), Px(170), Px(28), TRUE);
         MoveWindow(extension, Px(200), Px(80), Px(245), Px(180), TRUE);
-        MoveWindow(info, Px(16), Px(116), r.right - Px(32), Px(44), TRUE);
+        MoveWindow(corners, Px(200), Px(116), Px(245), Px(180), TRUE);
+        MoveWindow(info, Px(16), Px(152), r.right - Px(32), Px(44), TRUE);
         MoveWindow(closeButton, r.right - Px(76), Px(4), Px(60), Px(26), TRUE);
         MoveWindow(reportButton, Px(460), Px(80), Px(90), Px(28), TRUE);
+        MoveWindow(referenceButton, Px(560), Px(80), Px(110), Px(28), TRUE);
         if (controller) {
             r.top = std::min<LONG>(Px(Header), r.bottom);
             controller->put_Bounds(r);
@@ -145,12 +151,13 @@ struct Probe {
         font = CreateFontW(-Px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         for (auto h : modes) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
-        for (auto h : {border, extension, info, closeButton, reportButton}) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+        for (auto h : {border, extension, corners, info, closeButton, reportButton, referenceButton}) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         if (previous) DeleteObject(previous);
     }
     void Select(int selected) {
         mode = selected;
-        // Mode 2 reproduces the shipped host, including its hidden border.
+        // Mode 2 retains the shipped host's frame configuration; corner
+        // preference is independent so its effect can be compared in place.
         SendMessageW(border, BM_SETCHECK, mode == 1 ? BST_CHECKED : BST_UNCHECKED, 0);
         EnableWindow(border, mode != 1);
         EnableWindow(extension, Retained());
@@ -161,6 +168,19 @@ struct Probe {
         Layout();
         InvalidateRect(window, nullptr, TRUE);
         Snapshot("select");
+    }
+    HWND CreateReference(bool visible) {
+        // A separate top-level HWND: no custom NCCALCSIZE, frame extension,
+        // corner preference, hit testing, fixed sizing, or activation handlers.
+        // Its WNDPROC is literally DefWindowProcW, including default painting.
+        const auto h = CreateWindowExW(0, ReferenceClass,
+            L"原生基准：无 DWM 定制，可缩放；请先激活窗口再观察阴影",
+            WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, Px(700), Px(500),
+            nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        log << "untouchedNativeReference created=" << (h != nullptr) << " noDwmCalls=1\n";
+        log.flush();
+        if (visible && h) ShowWindow(h, SW_SHOWNORMAL);
+        return h;
     }
     void StartWeb() {
         const auto cache = directory / L"WebView2";
@@ -263,6 +283,22 @@ struct Probe {
                 Check(EqualRect(&baseline, &actual), "material does not resize client area");
             }
         }
+        for (int corner = 0; corner < 3; ++corner) {
+            SendMessageW(corners, CB_SETCURSEL, corner, 0);
+            Material();
+            RECT actual{};
+            GetClientRect(window, &actual);
+            Check(EqualRect(&baseline, &actual), "corner preference does not resize client area");
+        }
+        const auto native = CreateReference(false);
+        Check(native != nullptr, "untouched native reference created");
+        if (native) {
+            const auto proc = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(native, GWLP_WNDPROC));
+            Check(proc == DefWindowProcW, "reference uses the system window procedure directly");
+            Check((GetWindowLongPtrW(native, GWL_STYLE) & WS_OVERLAPPEDWINDOW) == WS_OVERLAPPEDWINDOW,
+                "reference keeps standard resize and maximize styles");
+            DestroyWindow(native);
+        }
     }
     LRESULT Proc(UINT msg, WPARAM w, LPARAM l) {
         if (msg == WM_NCCALCSIZE && mode != 0) {
@@ -295,7 +331,7 @@ struct Probe {
         if (msg == WM_COMMAND) {
             const auto id = LOWORD(w);
             if (id >= FirstMode && id < FirstMode + 4) Select(id - FirstMode);
-            else if (id == BorderId || (id == ExtensionId && HIWORD(w) == CBN_SELCHANGE)) {
+            else if (id == BorderId || ((id == ExtensionId || id == CornerId) && HIWORD(w) == CBN_SELCHANGE)) {
                 Material();
                 Snapshot("materialControl");
             }
@@ -303,6 +339,10 @@ struct Probe {
             else if (id == 112) {
                 log.flush();
                 ShellExecuteW(window, L"open", report.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            }
+            else if (id == ReferenceId) {
+                if (IsWindow(reference)) { ShowWindow(reference, SW_RESTORE); SetForegroundWindow(reference); }
+                else reference = CreateReference(true);
             }
             return 0;
         }
@@ -333,7 +373,7 @@ struct Probe {
             const auto old = SelectObject(dc, font);
             SetTextColor(dc, RGB(36, 56, 49)); SetBkMode(dc, TRANSPARENT);
             r.left = Px(16); r.right -= Px(88); r.top = Px(7); r.bottom = Px(30);
-            DrawTextW(dc, L"FaceLogin 窗口阴影对照    拖动此处移动窗口", -1, &r, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            DrawTextW(dc, L"FaceLogin 阴影对照 v2    拖动此处移动窗口", -1, &r, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             if (mode != 3) {
                 GetClientRect(window, &r); r.top = Px(Header);
                 DrawTextW(dc, L"请比较窗口外部四侧的阴影与圆角\n\n先保持默认边框，再切换隐藏边框进行对照\n本工具不连接服务、不打开摄像头、不修改账户数据", -1, &r, DT_CENTER | DT_WORDBREAK);
@@ -346,6 +386,7 @@ struct Probe {
         }
         if (msg == WM_CLOSE) {
             closing = true;
+            if (IsWindow(reference)) DestroyWindow(reference);
             if (controller) controller->Close();
             controller.Reset(); web.Reset();
             DestroyWindow(window); return 0;
@@ -380,9 +421,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) 
     wc.hbrBackground = CreateSolidBrush(Background);
     wc.lpszClassName = L"FaceLoginWindowFrameProbe";
     if (!RegisterClassW(&wc)) { DeleteObject(wc.hbrBackground); CoUninitialize(); return 2; }
-    p.window = CreateWindowExW(0, wc.lpszClassName, L"FaceLogin 窗口阴影对照", Style | WS_CLIPCHILDREN,
+    WNDCLASSW native{};
+    native.lpfnWndProc = DefWindowProcW;
+    native.hInstance = instance;
+    native.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    native.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    native.lpszClassName = ReferenceClass;
+    if (!RegisterClassW(&native)) {
+        UnregisterClassW(wc.lpszClassName, instance); DeleteObject(wc.hbrBackground); CoUninitialize(); return 2;
+    }
+    p.window = CreateWindowExW(0, wc.lpszClassName, L"FaceLogin 窗口阴影对照 v2", Style | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 800, 680, nullptr, nullptr, instance, &p);
-    if (!p.window) { UnregisterClassW(wc.lpszClassName, instance); DeleteObject(wc.hbrBackground); CoUninitialize(); return 2; }
+    if (!p.window) { UnregisterClassW(ReferenceClass, instance); UnregisterClassW(wc.lpszClassName, instance); DeleteObject(wc.hbrBackground); CoUninitialize(); return 2; }
     for (int i = 0; i < 4; ++i)
         p.modes[i] = CreateWindowW(L"BUTTON", Names[i], WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
             0, 0, 1, 1, p.window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(FirstMode + i)), instance, nullptr);
@@ -393,11 +443,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) 
     for (auto text : {L"框架扩展：不扩展", L"框架扩展：仅顶部 1 px", L"框架扩展：四侧 1 px", L"框架扩展：整窗"})
         SendMessageW(p.extension, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
     SendMessageW(p.extension, CB_SETCURSEL, 0, 0);
+    p.corners = CreateWindowW(L"COMBOBOX", nullptr, WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
+        0, 0, 1, 1, p.window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(CornerId)), instance, nullptr);
+    for (auto text : {L"圆角偏好：系统默认", L"圆角偏好：普通圆角", L"圆角偏好：小圆角（旧配置）"})
+        SendMessageW(p.corners, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
+    SendMessageW(p.corners, CB_SETCURSEL, 0, 0);
     p.info = CreateWindowW(L"STATIC", L"", WS_CHILD | WS_VISIBLE, 0, 0, 1, 1, p.window, nullptr, instance, nullptr);
     p.closeButton = CreateWindowW(L"BUTTON", L"关闭", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
         0, 0, 1, 1, p.window, reinterpret_cast<HMENU>(IDCANCEL), instance, nullptr);
     p.reportButton = CreateWindowW(L"BUTTON", L"打开日志", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
         0, 0, 1, 1, p.window, reinterpret_cast<HMENU>(112), instance, nullptr);
+    p.referenceButton = CreateWindowW(L"BUTTON", L"原生基准", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 1, 1, p.window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ReferenceId)), instance, nullptr);
     p.Fonts(); p.Select(0);
     if (p.selfTest) {
         p.TestNative();
@@ -411,6 +468,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) 
     }
     p.log << "exit=" << (p.failed ? 1 : 0) << '\n'; p.log.flush();
     if (p.font) DeleteObject(p.font);
+    UnregisterClassW(ReferenceClass, instance);
     UnregisterClassW(wc.lpszClassName, instance); DeleteObject(wc.hbrBackground);
     CoUninitialize();
     return result == -1 ? 2 : static_cast<int>(msg.wParam);
