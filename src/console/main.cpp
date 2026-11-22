@@ -10,6 +10,7 @@
 #include <wincred.h>
 #include <shellapi.h>
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <shobjidl.h>
 #include <wtsapi32.h>
 #include <thread>
@@ -28,6 +29,9 @@ bool snapshotBusy = false;
 bool closing = false;
 bool settingsOnly = false;
 bool setupMode = false;
+bool customTitleBarAvailable = false;
+bool customTitleBar = false;
+bool fitOnRestore = false;
 std::string previewToken;
 fl::Handle maintenanceProcess;
 std::string maintenanceAction;
@@ -35,18 +39,40 @@ RECT ConsoleBounds(HMONITOR target, UINT dpi, std::optional<POINT> origin = std:
 {
     MONITORINFO monitor{sizeof(monitor)};
     GetMonitorInfoW(target, &monitor);
-    RECT frame{};
-    AdjustWindowRectExForDpi(&frame, fl::console::WindowStyle, FALSE, 0, dpi);
-    return fl::console::WindowBounds(monitor.rcWork, dpi, {frame.right-frame.left, frame.bottom-frame.top}, origin);
+    return fl::console::WindowBounds(monitor.rcWork, dpi, fl::console::WindowFrame(dpi, customTitleBar), origin);
 }
-void FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr)
+bool FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr, UINT flags = 0)
 {
     RECT current{};
     GetWindowRect(h, &current);
     const RECT &anchor = suggested ? *suggested : current;
     RECT bounds = ConsoleBounds(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), dpi, POINT{anchor.left, anchor.top});
-    SetWindowPos(h, nullptr, bounds.left, bounds.top, bounds.right-bounds.left, bounds.bottom-bounds.top,
-                 SWP_NOZORDER | SWP_NOACTIVATE);
+    return SetWindowPos(h, nullptr, bounds.left, bounds.top, bounds.right-bounds.left, bounds.bottom-bounds.top,
+                        SWP_NOZORDER | SWP_NOACTIVATE | flags) != FALSE;
+}
+bool SetCustomTitleBar(bool enabled)
+{
+    if (customTitleBar == enabled)
+        return true;
+    const bool minimized = IsIconic(window);
+    customTitleBar = enabled;
+    const bool applied = minimized
+                             ? SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                                            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+                                                SWP_NOZORDER | SWP_NOACTIVATE) != FALSE
+                             : FitWindow(window, GetDpiForWindow(window), nullptr, SWP_FRAMECHANGED);
+    if (!applied)
+    {
+        customTitleBar = !enabled;
+        return false;
+    }
+    fitOnRestore = minimized;
+    const DWORD corner = enabled ? DWMWCP_ROUNDSMALL : DWMWCP_DEFAULT;
+    const DWORD border = enabled ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
+    // Older Windows builds keep their default frame appearance.
+    DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
+    DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
+    return true;
 }
 std::vector<BYTE> CredentialPrefill(ULONG &package)
 {
@@ -190,7 +216,28 @@ void HandleMessage(const fl::Json &request)
 {
     if (closing)
         return;
-    if (request.value("action", "") == "diagnosticsSnapshot")
+    const auto action = request.value("action", "");
+    if (action == "windowChromeReady")
+    {
+        const bool enabled = customTitleBarAvailable && SetCustomTitleBar(true);
+        const auto reply = fl::Json{{"id", request.value("id", 0)}, {"ok", true},
+                                    {"data", {{"enabled", enabled}}}};
+        view->PostWebMessageAsJson(fl::Wide(reply.dump()).c_str());
+        return;
+    }
+    if (action == "windowMinimize" || action == "windowClose")
+    {
+        // Window controls are independent of in-flight management requests.
+        if (customTitleBar)
+        {
+            if (action == "windowClose")
+                PostMessageW(window, WM_CLOSE, 0, 0);
+            else
+                PostMessageW(window, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+        }
+        return;
+    }
+    if (action == "diagnosticsSnapshot")
     {
         HandleDiagnosticsSnapshot(window, request.value("id", 0));
         return;
@@ -205,7 +252,6 @@ void HandleMessage(const fl::Json &request)
     if (work.joinable())
         work.join();
     fl::Json body = request.value("body", fl::Json::object());
-    auto action = request.value("action", "");
     try
     {
         if (settingsOnly && (action == "previewStart" || action == "capture" || action == "commit" ||
@@ -222,7 +268,8 @@ void HandleMessage(const fl::Json &request)
                 CloseHandle(token);
             }
             Respond(new fl::Json{{"id", request.value("id", 0)}, {"ok", true},
-                                  {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0}}}});
+                                  {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0},
+                                            {"customTitleBar", customTitleBarAvailable}}}});
             return;
         }
         if (action == "openProject")
@@ -434,21 +481,33 @@ void HandleMessage(const fl::Json &request)
 }
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
+    if (msg == WM_NCCALCSIZE && customTitleBar)
+        return 0;
     if (msg == WM_DPICHANGED)
     {
         auto rect = reinterpret_cast<RECT *>(l);
-        FitWindow(h, LOWORD(w), rect);
+        if (IsIconic(h))
+            fitOnRestore = true;
+        else
+            FitWindow(h, LOWORD(w), rect);
         return 0;
     }
     if (msg == WM_DISPLAYCHANGE || (msg == WM_SETTINGCHANGE && w == SPI_SETWORKAREA))
     {
-        if (!IsIconic(h)) FitWindow(h, GetDpiForWindow(h));
+        if (IsIconic(h))
+            fitOnRestore = true;
+        else
+            FitWindow(h, GetDpiForWindow(h));
         return 0;
     }
     if (msg == WM_NCLBUTTONDBLCLK && w == HTCAPTION) return 0;
     if (msg == WM_SYSCOMMAND && ((w & 0xfff0) == SC_SIZE || (w & 0xfff0) == SC_MAXIMIZE)) return 0;
+    if (msg == WM_MOVE && controller)
+        controller->NotifyParentWindowPositionChanged();
     if (msg == WM_SIZE && controller)
     {
+        if (w == SIZE_RESTORED && std::exchange(fitOnRestore, false))
+            FitWindow(h, GetDpiForWindow(h));
         RECT bounds;
         GetClientRect(h, &bounds);
         controller->put_Bounds(bounds);
@@ -655,7 +714,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                              nullptr, nullptr, instance, nullptr);
     WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
     ShowWindow(window, show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL);
-    FitWindow(window, GetDpiForWindow(window));
+    if (IsIconic(window))
+        fitOnRestore = true;
+    else
+        FitWindow(window, GetDpiForWindow(window));
     std::filesystem::path data;
     try
     {
@@ -701,6 +763,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                     controller->put_ZoomFactor(1.0);
                     ComPtr<ICoreWebView2Settings5> settings5;
                     if (SUCCEEDED(settings.As(&settings5))) settings5->put_IsPinchZoomEnabled(FALSE);
+                    ComPtr<ICoreWebView2Settings9> settings9;
+                    customTitleBarAvailable = SUCCEEDED(settings.As(&settings9)) &&
+                                               SUCCEEDED(settings9->put_IsNonClientRegionSupportEnabled(TRUE));
                     ComPtr<ICoreWebView2_3> v3;
                     view.As(&v3);
                     if (!v3)
@@ -722,6 +787,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                                 CoTaskMemFree(uri);
                                 if (!allowed)
                                     args->put_Cancel(TRUE);
+                                 else
+                                     SetCustomTitleBar(false);
+                                return S_OK;
+                            })
+                            .Get(),
+                        &token);
+                    view->add_ProcessFailed(
+                        Callback<ICoreWebView2ProcessFailedEventHandler>(
+                            [](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *args) -> HRESULT {
+                                COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
+                                if (SUCCEEDED(args->get_ProcessFailedKind(&kind)) &&
+                                    (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED ||
+                                     kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED))
+                                    SetCustomTitleBar(false);
                                 return S_OK;
                             })
                             .Get(),

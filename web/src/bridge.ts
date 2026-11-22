@@ -85,6 +85,10 @@ export function diagnosticsSnapshot<T>() {
   return send<T>("diagnosticsSnapshot");
 }
 
+export function windowCommand(action: "windowMinimize" | "windowClose") {
+  window.chrome?.webview?.postMessage({ action });
+}
+
 let requests: Promise<unknown> = Promise.resolve();
 export function call<T = any>(
   action: string,

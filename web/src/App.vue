@@ -32,6 +32,7 @@ import {
   diagnosticsSnapshot,
   onConsoleVisibility,
   onSessionInvalidated,
+  windowCommand,
 } from "./bridge";
 import {
   diagnosticRefresh,
@@ -91,6 +92,7 @@ const info = ref<any>({ version: "3.0.0-dev", admin: false }),
   health = ref<any>(null),
   faces = ref<any[]>([]),
   cameras = ref<any[]>([]);
+const customTitleBar = ref(false);
 const settings = ref<any>({
   model: "buffalo_l",
   camera: "",
@@ -975,6 +977,13 @@ function exportDiagnostics() {
 onMounted(() =>
   run(async () => {
     info.value = await call("info");
+    if (info.value.customTitleBar) {
+      customTitleBar.value = true;
+      await nextTick();
+      void call<{ enabled: boolean }>("windowChromeReady")
+        .then(({ enabled }) => { customTitleBar.value = enabled; })
+        .catch(() => { customTitleBar.value = false; });
+    }
     try {
       await readDeploymentStatus();
     } catch {}
@@ -1000,7 +1009,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <div class="instrument">
+  <div class="instrument" :class="{ 'custom-titlebar': customTitleBar, 'dialog-active': !!modal }">
     <header class="topbar">
       <div class="brand">
         <UiIcon name="brand" :size="24" class="brand-symbol" />
@@ -1038,6 +1047,22 @@ onBeforeUnmount(() => {
           ><span class="version-number">{{ info.version }}</span
           ><UiIcon name="info" :size="14"
         /></UiButton>
+        <div v-if="customTitleBar" class="window-controls" role="group" :aria-label="t('ui.windowControls')">
+          <UiButton
+            variant="ghost"
+            class="window-control"
+            :aria-label="t('ui.windowMinimize')"
+            :title="t('ui.windowMinimize')"
+            @click="windowCommand('windowMinimize')"
+          ><UiIcon name="minimize" :size="16" /></UiButton>
+          <UiButton
+            variant="ghost"
+            class="window-control window-close"
+            :aria-label="t('ui.windowClose')"
+            :title="t('ui.windowClose')"
+            @click="windowCommand('windowClose')"
+          ><UiIcon name="close" :size="16" /></UiButton>
+        </div>
       </div>
     </header>
     <Transition name="notice"

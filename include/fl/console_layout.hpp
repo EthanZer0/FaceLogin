@@ -6,6 +6,14 @@
 namespace fl::console
 {
 inline constexpr DWORD WindowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+inline SIZE WindowFrame(UINT dpi, bool customTitleBar)
+{
+    RECT frame{};
+    if (!customTitleBar)
+        AdjustWindowRectExForDpi(&frame, WindowStyle, FALSE, 0, dpi ? dpi : 96);
+    return {frame.right - frame.left, frame.bottom - frame.top};
+}
+
 inline RECT WindowBounds(RECT work, UINT dpi, SIZE frame, std::optional<POINT> origin = std::nullopt)
 {
     if (!dpi) dpi = 96;

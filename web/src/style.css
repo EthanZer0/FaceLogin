@@ -1546,6 +1546,50 @@ i.on {
   width: 13px;
   height: 13px;
 }
+.custom-titlebar:not(.dialog-active) .topbar {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.custom-titlebar .topbar :is(.tabs, .version, .window-controls) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.window-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+.window-controls .window-control {
+  width: 38px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 6px;
+  color: #43524f;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.window-controls .window-control:hover {
+  border-color: transparent;
+  background: #e6eeea;
+}
+.window-controls .window-control:active {
+  background: #d9e7e0;
+}
+.window-controls .window-control:focus-visible {
+  outline-offset: 1px;
+}
+.window-controls .window-close:hover {
+  background: #fbe8e9;
+  color: #a32937;
+}
+.window-controls .window-close:active {
+  background: #f5d6d9;
+  color: #8c2330;
+}
 .notification {
   top: 52px;
   right: 20px;

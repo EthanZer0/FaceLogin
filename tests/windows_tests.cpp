@@ -215,6 +215,24 @@ TEST(ConsoleLayout, DefaultSizeAndFixedWindowStyle)
     EXPECT_EQ(fl::console::WindowStyle & (WS_THICKFRAME | WS_MAXIMIZEBOX), 0u);
     EXPECT_NE(fl::console::WindowStyle & WS_MINIMIZEBOX, 0u);
 }
+TEST(ConsoleLayout, CustomTitleBarUsesTheFullWindowAsTheFixedClientArea)
+{
+    using namespace fl::console;
+    for (const UINT dpi : {96u, 120u, 144u, 192u, 240u})
+    {
+        SCOPED_TRACE(dpi);
+        const auto fallback = WindowFrame(dpi, false);
+        const auto custom = WindowFrame(dpi, true);
+        EXPECT_GT(fallback.cy, 0);
+        EXPECT_EQ(custom.cx, 0);
+        EXPECT_EQ(custom.cy, 0);
+        const auto bounds = WindowBounds({-3840, -200, 0, 1960}, dpi, custom, POINT{-3600, 30});
+        EXPECT_EQ(bounds.right - bounds.left, MulDiv(800, dpi, 96));
+        EXPECT_EQ(bounds.bottom - bounds.top, MulDiv(800, dpi, 96));
+        EXPECT_EQ(bounds.left, -3600);
+        EXPECT_EQ(bounds.top, std::min<LONG>(30, 1960 - MulDiv(812, dpi, 96)));
+    }
+}
 TEST(ConsoleLayout, DpiAndConstrainedWorkAreasStayInsideMargin)
 {
     for (UINT dpi : {96u, 120u, 144u, 192u, 240u})
