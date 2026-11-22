@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FaceLogin · 日志页面设计预览</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #29342f;
+      --muted: #869189;
+      --green: #397960;
+      --line: #e1e7e2;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    body {
+      margin: 0;
+      padding: 28px 20px 40px;
+      background: #e7ebe8;
+      color: var(--ink);
+      font:
+        14px/1.5 "Segoe UI",
+        "Microsoft YaHei",
+        sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 0;
+      color: inherit;
+      background: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      white-space: nowrap;
+      transition:
+        background 0.14s var(--ease),
+        color 0.14s var(--ease),
+        border-color 0.14s var(--ease);
+    }
+    button:focus-visible {
+      outline: 2px solid #67927a;
+      outline-offset: 3px;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    button:hover:not(:disabled) {
+      background: #e7eee7;
+    }
+    svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+    .review {
+      max-width: 800px;
+      margin: 0 auto 16px;
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      color: #69786e;
+      font-size: 12px;
+    }
+    .states {
+      display: flex;
+      gap: 3px;
+    }
+    .states button {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 5px;
+    }
+    .states button[aria-pressed="true"] {
+      background: #fff;
+      color: #355641;
+    }
+    .window {
+      width: min(800px, 100%);
+      height: 800px;
+      max-height: calc(100dvh - 100px);
+      min-height: 360px;
+      margin: auto;
+      background: #f6f8f6;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow:
+        0 20px 60px #20372a16,
+        0 2px 10px #20372a0b;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+    .topbar {
+      height: 62px;
+      flex: none;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .brand {
+      width: 27px;
+      height: 27px;
+      color: #53796a;
+    }
+    .topbar h1 {
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.4px;
+    }
+    .topbar h1 span {
+      font-weight: 400;
+      color: #7b8780;
+      margin-left: 5px;
+    }
+    .top-meta {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      font-size: 11px;
+      color: #8b958e;
+    }
+    .connected,
+    .context-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #6d9981;
+      flex: none;
+    }
+    .window-controls {
+      display: flex;
+      margin-right: -16px;
+      margin-left: 9px;
+    }
+    .window-controls span {
+      width: 34px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      color: #6c7871;
+    }
+    .window-controls svg {
+      width: 15px;
+      height: 15px;
+    }
+    .nav {
+      height: 43px;
+      flex: none;
+      display: flex;
+      align-items: stretch;
+      gap: 29px;
+      padding: 0 28px;
+      color: #7c8881;
+      font-size: 13px;
+    }
+    .nav span {
+      display: flex;
+      align-items: center;
+      position: relative;
+    }
+    .nav .active {
+      color: #263b30;
+      font-weight: 600;
+    }
+    .nav .active:after {
+      content: "";
+      height: 2px;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #33765c;
+      border-radius: 2px;
+    }
+    .page {
+      padding: 28px 28px 20px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+    .heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex: none;
+      margin-bottom: 16px;
+    }
+    .heading h2 {
+      font-size: 23px;
+      font-weight: 650;
+      line-height: 32px;
+      letter-spacing: -0.5px;
+    }
+    .heading-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .text-button,
+    .secondary {
+      height: 36px;
+      padding: 0 12px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+    .text-button {
+      color: #66796c;
+    }
+    .secondary {
+      background: #fff;
+      border: 1px solid #dce4dd;
+      color: #526358;
+    }
+    .secondary:hover:not(:disabled) {
+      border-color: #bfd1c3;
+      background: #eff4ef;
+    }
+    .icon-button {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border-radius: 5px;
+      color: #819086;
+    }
+    .icon-button svg {
+      width: 16px;
+      height: 16px;
+    }
+    .context {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 36px;
+      flex: none;
+      padding-bottom: 15px;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+      line-height: 18px;
+    }
+    .context-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      color: #63776a;
+    }
+    .context-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: #919b93;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .context-item strong {
+      font-weight: 500;
+      color: #42614c;
+    }
+    .context[data-offline="true"] .context-left {
+      color: #a08149;
+    }
+    .context[data-offline="true"] .dot {
+      background: #b79961;
+    }
+    .context[data-offline="true"] .context-item strong {
+      color: #9b7a3f;
+    }
+    .context[data-offline="true"] .context-right {
+      color: #9b9f98;
+    }
+    .log-toolbar {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex: none;
+    }
+    .filter {
+      display: flex;
+      gap: 16px;
+      height: 32px;
+      align-items: center;
+    }
+    .filter button {
+      padding: 3px 0;
+      font-size: 12px;
+      color: #939d94;
+      position: relative;
+    }
+    .filter button:hover {
+      background: none;
+      color: #4e7159;
+    }
+    .filter button[aria-pressed="true"] {
+      color: #335a42;
+      font-weight: 600;
+    }
+    .filter button[aria-pressed="true"]:after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: #6e9278;
+    }
+    .updated {
+      font-size: 11px;
+      color: #98a199;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .updated.stale {
+      color: #a08149;
+    }
+    .log-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: #d3ddd5 transparent;
+    }
+    .log-day {
+      padding-bottom: 15px;
+    }
+    .log-day h3 {
+      font-size: 11px;
+      font-weight: 400;
+      color: #9aa39b;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .log-day h3 small {
+      font: inherit;
+      color: #a7afa8;
+      font-variant-numeric: tabular-nums;
+    }
+    .event {
+      display: grid;
+      grid-template-columns: 74px minmax(0, 1fr);
+      column-gap: 18px;
+      align-items: baseline;
+      min-height: 46px;
+      padding: 12px 4px;
+      border-radius: 5px;
+      transition: background 0.14s var(--ease);
+    }
+    .event:hover {
+      background: #edf2ed;
+    }
+    .event time {
+      font-size: 12px;
+      line-height: 20px;
+      font-variant-numeric: tabular-nums;
+      color: #919c93;
+      white-space: nowrap;
+    }
+    .event h4 {
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      color: #46584b;
+      overflow-wrap: anywhere;
+    }
+    .event.error h4 {
+      color: #ab635c;
+    }
+    .event.warning h4 {
+      color: #a08046;
+    }
+    .event p {
+      margin: 4px 0 0;
+      color: #9b7d76;
+      font-size: 12px;
+      line-height: 18px;
+      overflow-wrap: anywhere;
+    }
+    .event.warning p {
+      color: #9c8a6a;
+    }
+    .empty {
+      height: 100%;
+      min-height: 100px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8b978e;
+      font-size: 14px;
+    }
+    .maintenance {
+      min-height: 66px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+      margin-top: 12px;
+    }
+    .login-state {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      white-space: nowrap;
+    }
+    .login-state strong {
+      font-size: 13px;
+      font-weight: 500;
+      color: #516557;
+    }
+    .login-state span {
+      font-size: 11px;
+      color: #99a396;
+    }
+    .maintenance-actions {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+    .maintenance-actions .text-button {
+      font-size: 12px;
+    }
+    .note {
+      max-width: 800px;
+      margin: 14px auto 0;
+      color: #8b978e;
+      font-size: 11px;
+      line-height: 1.8;
+    }
+    .toast {
+      position: fixed;
+      bottom: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 6px;
+      background: #2d4436;
+      color: #fff;
+      padding: 10px 17px;
+      font-size: 13px;
+      box-shadow: 0 6px 30px #20372a24;
+      z-index: 5;
+    }
+    dialog {
+      padding: 24px;
+      border: 1px solid #ffffffa0;
+      border-radius: 9px;
+      width: min(400px, calc(100vw - 32px));
+      background: #fafcfaf7;
+      color: var(--ink);
+      box-shadow: 0 24px 80px #142a2526;
+    }
+    dialog::backdrop {
+      background: #23332d30;
+      backdrop-filter: blur(8px);
+    }
+    dialog h2 {
+      font-size: 19px;
+      line-height: 26px;
+      font-weight: 600;
+      margin: 0 28px 18px 0;
+    }
+    dialog p {
+      font-size: 13px;
+      color: #718074;
+      line-height: 1.8;
+    }
+    .dismiss-icon {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+    }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 24px;
+    }
+    .primary {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 6px;
+      background: #293c33;
+      color: #fff;
+      font-size: 13px;
+    }
+    .primary:hover {
+      background: #385143 !important;
+    }
+    .spinning {
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    @media (max-width: 620px) {
+      body {
+        padding: 12px;
+      }
+      .review {
+        flex-direction: column;
+        gap: 8px;
+      }
+      .topbar {
+        padding: 0 16px;
+      }
+      .nav {
+        padding: 0 16px;
+      }
+      .page {
+        padding: 20px 16px 12px;
+      }
+      .top-meta .connected {
+        display: none;
+      }
+      .context {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 7px;
+        padding-bottom: 12px;
+      }
+      .context-left {
+        gap: 14px;
+      }
+      .context-right {
+        font-size: 11px;
+      }
+      .heading {
+        margin-bottom: 12px;
+      }
+      .heading h2 {
+        font-size: 21px;
+      }
+      .event {
+        grid-template-columns: 66px minmax(0, 1fr);
+        gap: 12px;
+      }
+      .maintenance {
+        gap: 8px;
+      }
+      .maintenance-actions {
+        gap: 3px;
+      }
+      .maintenance-actions button {
+        padding: 0 9px;
+      }
+      .login-state span {
+        display: none;
+      }
+    }
+    @media (max-height: 560px) {
+      .page {
+        padding-top: 16px;
+      }
+      .heading {
+        margin-bottom: 8px;
+      }
+      .context {
+        padding-bottom: 8px;
+      }
+      .log-toolbar {
+        height: 42px;
+      }
+      .maintenance {
+        min-height: 52px;
+        padding-top: 8px;
+        margin-top: 8px;
+      }
+      .event {
+        padding-top: 9px;
+        padding-bottom: 9px;
+        min-height: 40px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+  <svg
+    style="position: absolute; width: 0; height: 0; overflow: hidden"
+    aria-hidden="true"
+  >
+    <defs>
+      <symbol id="brand" viewBox="0 0 24 24">
+        <path
+          d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h2m10 0h2a2 2 0 0 0 2-2v-3"
+        />
+        <path
+          d="M12 5c-3 0-4.6 2.3-4.6 5.4 0 2.4 1 4.4 2.6 5.2v1.1c-3 .7-5 2.3-5 5.3h14c0-3-2-4.6-5-5.3v-1.1c1.6-.8 2.6-2.8 2.6-5.2C16.6 7.3 15 5 12 5Z"
+          fill="currentColor"
+          stroke="none"
+        />
+      </symbol>
+      <symbol id="icon-refresh" viewBox="0 0 24 24">
+        <path d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7" />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="min" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+    </defs>
+  </svg>
+  <div class="review">
+    <span>日志页面 · 设计预览</span>
+    <div class="states" role="group" aria-label="示例状态">
+      <button data-state="normal" aria-pressed="true">常规</button
+      ><button data-state="errors" aria-pressed="false">有异常</button
+      ><button data-state="offline" aria-pressed="false">未连接</button
+      ><button data-state="empty" aria-pressed="false">空记录</button>
+    </div>
+  </div>
+  <div class="window">
+    <header class="topbar">
+      <svg class="brand"><use href="#brand" /></svg>
+      <h1>FaceLogin <span>Console</span></h1>
+      <div class="top-meta">
+        <span class="connected"
+          ><i class="dot" id="global-dot"></i
+          ><span id="global-service">服务已连接</span></span
+        ><span>3.0.0-dev</span>
+      </div>
+      <div class="window-controls" aria-hidden="true">
+        <span
+          ><svg><use href="#min" /></svg></span
+        ><span
+          ><svg><use href="#close" /></svg
+        ></span>
+      </div>
+    </header>
+    <nav class="nav" aria-label="导航外观示意">
+      <span>录入</span><span>人脸</span><span>设置</span
+      ><span class="active">日志</span>
+    </nav>
+    <main class="page">
+      <div class="heading">
+        <h2>日志</h2>
+        <div class="heading-actions">
+          <button class="text-button" id="export">
+            <svg><use href="#download" /></svg>导出日志</button
+          ><button
+            class="icon-button"
+            id="refresh"
+            aria-label="刷新"
+            title="刷新"
+          >
+            <svg><use href="#icon-refresh" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="context" id="context">
+        <div class="context-left">
+          <span class="context-item"
+            ><i class="dot"></i>服务 <strong id="service">已连接</strong></span
+          ><span class="context-item"
+            >进程 <strong id="worker">常驻就绪</strong></span
+          >
+        </div>
+        <div class="context-right">
+          <span>标准模型</span><span>档案 2 / 2</span>
+        </div>
+      </div>
+      <div class="log-toolbar">
+        <div class="filter" role="group" aria-label="日志筛选">
+          <button data-filter="all" aria-pressed="true">全部事件</button
+          ><button data-filter="error" aria-pressed="false">仅错误</button>
+        </div>
+        <span class="updated" id="updated" role="status"
+          >自动更新 · 20:41:08</span
+        >
+      </div>
+      <div
+        class="log-scroll"
+        id="logs"
+        role="region"
+        aria-label="日志列表"
+      ></div>
+      <footer class="maintenance">
+        <div class="login-state">
+          <strong>人脸登录</strong><span id="login-status">已启用</span>
+        </div>
+        <div class="maintenance-actions">
+          <button class="text-button" id="repair">检查并修复</button
+          ><button class="secondary" id="recover">恢复系统登录</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+  <p class="note">
+    设计预览：顶部可切换示例状态，筛选与操作可交互。内容为演示数据；不读取真实日志，也不执行部署或恢复。导航与窗口按钮仅展示外观。
+  </p>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <button class="icon-button dismiss-icon dismiss" aria-label="关闭">
+      <svg><use href="#close" /></svg>
+    </button>
+    <h2 id="dialog-title"></h2>
+    <p id="dialog-message"></p>
+    <div class="dialog-actions">
+      <button class="secondary dismiss">取消</button
+      ><button class="primary" id="confirm"></button>
+    </div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let scenario = "normal",
+      filter = "all",
+      toastTimer,
+      refreshTimer,
+      lastFocus;
+    const normal = [
+      ["今天", "20:41:08", "Windows 验证通过"],
+      ["今天", "20:41:07", "人脸验证通过"],
+      ["今天", "20:41:06", "开始人脸识别"],
+      ["今天", "19:32:14", "已保存人脸档案"],
+      ["今天", "19:28:02", "识别进程已就绪"],
+      ["昨天", "21:16:32", "Windows 验证通过"],
+      ["昨天", "21:16:30", "开始人脸识别"],
+    ];
+    const abnormal = [
+      ["今天", "20:41:08", "Windows 验证通过"],
+      ["今天", "20:40:12", "识别超时", "error", "请重新触发识别。"],
+      [
+        "今天",
+        "20:38:56",
+        "档案需要重新录入",
+        "warning",
+        "当前模型与部分档案不兼容。",
+      ],
+      [
+        "今天",
+        "20:36:41",
+        "摄像头暂不可用",
+        "error",
+        "请检查设备连接或是否被其他应用占用。",
+      ],
+      ["今天", "20:36:30", "开始人脸识别"],
+      ["昨天", "21:16:32", "Windows 验证通过"],
+    ];
+    function render() {
+      const list = $("logs");
+      list.replaceChildren();
+      const offline = scenario === "offline";
+      $("context").dataset.offline = String(offline);
+      $("service").textContent = offline ? "未连接" : "已连接";
+      $("worker").textContent = offline ? "状态未知" : "常驻就绪";
+      $("global-service").textContent = offline ? "服务未连接" : "服务已连接";
+      $("global-dot").style.background = offline ? "#b79961" : "";
+      $("updated").classList.toggle("stale", offline);
+      $("updated").textContent = offline
+        ? "更新失败 · 保留上次记录"
+        : "自动更新 · 20:41:08";
+      $("login-status").textContent = offline ? "状态未知" : "已启用";
+      $("export").disabled = scenario === "empty";
+      const source =
+        scenario === "empty" ? [] : scenario === "normal" ? normal : abnormal;
+      const rows = source.filter((r) => filter === "all" || r[3] === "error");
+      let group = null,
+        day = "";
+      if (!rows.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent =
+          filter === "error" && source.length ? "暂无错误记录" : "暂无日志记录";
+        list.append(empty);
+        return;
+      }
+      for (const [date, time, title, severity = "info", reason] of rows) {
+        if (day !== date) {
+          day = date;
+          group = document.createElement("section");
+          group.className = "log-day";
+          const heading = document.createElement("h3");
+          heading.textContent = date;
+          group.append(heading);
+          list.append(group);
+        }
+        const event = document.createElement("article");
+        event.className = "event " + severity;
+        const clock = document.createElement("time");
+        clock.textContent = time;
+        clock.title =
+          (date === "今天" ? "2026-11-22 " : "2026-11-21 ") +
+          time +
+          "（本地时间）";
+        const content = document.createElement("div"),
+          name = document.createElement("h4");
+        name.textContent = title;
+        content.append(name);
+        if (reason) {
+          const detail = document.createElement("p");
+          detail.textContent = reason;
+          content.append(detail);
+        }
+        event.append(clock, content);
+        group.append(event);
+      }
+    }
+    function notify(text) {
+      clearTimeout(toastTimer);
+      $("toast").textContent = text;
+      $("toast").hidden = false;
+      toastTimer = setTimeout(() => ($("toast").hidden = true), 2400);
+    }
+    document.querySelectorAll("[data-state]").forEach(
+      (button) =>
+        (button.onclick = () => {
+          scenario = button.dataset.state;
+          document
+            .querySelectorAll("[data-state]")
+            .forEach((b) =>
+              b.setAttribute("aria-pressed", String(b === button)),
+            );
+          render();
+        }),
+    );
+    document.querySelectorAll("[data-filter]").forEach(
+      (button) =>
+        (button.onclick = () => {
+          filter = button.dataset.filter;
+          document
+            .querySelectorAll("[data-filter]")
+            .forEach((b) =>
+              b.setAttribute("aria-pressed", String(b === button)),
+            );
+          render();
+        }),
+    );
+    $("refresh").onclick = () => {
+      clearTimeout(refreshTimer);
+      $("refresh").disabled = true;
+      $("refresh").querySelector("svg").classList.add("spinning");
+      refreshTimer = setTimeout(() => {
+        $("refresh").disabled = false;
+        $("refresh").querySelector("svg").classList.remove("spinning");
+        notify(
+          scenario === "offline"
+            ? "设计预览：服务暂未连接，保留已有记录"
+            : "设计预览：日志已更新",
+        );
+      }, 650);
+    };
+    $("export").onclick = () => notify("设计预览：正式版导出脱敏诊断文件");
+    function open(kind) {
+      lastFocus = document.activeElement;
+      const recover = kind === "recover";
+      $("dialog-title").textContent = recover ? "恢复系统登录" : "检查并修复";
+      $("dialog-message").textContent = recover
+        ? "停用 FaceLogin 人脸登录，保留 Windows 密码和 PIN 登录。"
+        : "检查并修复 FaceLogin 登录组件。操作可能需要管理员授权。";
+      $("confirm").textContent = recover ? "恢复系统登录" : "检查并修复";
+      $("dialog").showModal();
+      $("confirm").onclick = () => {
+        $("dialog").close();
+        notify("设计预览：未执行系统操作");
+      };
+    }
+    $("repair").onclick = () => open("repair");
+    $("recover").onclick = () => open("recover");
+    document
+      .querySelectorAll(".dismiss")
+      .forEach((b) => (b.onclick = () => $("dialog").close()));
+    $("dialog").addEventListener("close", () => lastFocus?.focus());
+    render();
+  </script>
+</html>
