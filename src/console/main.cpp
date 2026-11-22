@@ -58,9 +58,14 @@ bool FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr, UINT flags = 0
 }
 void UpdateWindowMaterial()
 {
+    if (!window)
+        return;
     const DWORD policy = DWMNCRP_ENABLED;
     DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
-    const MARGINS margins{};
+    // Keep a minimal DWM frame for the system shadow. These are physical
+    // pixels, not a shadow radius; the WebView retains its full client bounds.
+    const int edge = customTitleBar ? 1 : 0;
+    const MARGINS margins{edge, edge, edge, edge};
     DwmExtendFrameIntoClientArea(window, &margins);
     const DWORD corner = customTitleBar ? DWMWCP_ROUNDSMALL : DWMWCP_DEFAULT;
     const DWORD border = customTitleBar ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
@@ -524,6 +529,12 @@ void HandleMessage(const fl::Json &request)
 }
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
+    if (msg == WM_ACTIVATE || msg == WM_THEMECHANGED)
+    {
+        const auto result = DefWindowProcW(h, msg, w, l);
+        UpdateWindowMaterial();
+        return result;
+    }
     if (msg == WM_DWMCOMPOSITIONCHANGED)
     {
         UpdateWindowMaterial();
@@ -543,6 +554,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
             fitOnRestore = true;
         else
             FitWindow(h, LOWORD(w), rect);
+        UpdateWindowMaterial();
         return 0;
     }
     if (msg == WM_DISPLAYCHANGE || (msg == WM_SETTINGCHANGE && w == SPI_SETWORKAREA))
@@ -561,6 +573,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     {
         if (w == SIZE_RESTORED && std::exchange(fitOnRestore, false))
             FitWindow(h, GetDpiForWindow(h));
+        if (w == SIZE_RESTORED)
+            UpdateWindowMaterial();
         SyncWebView(h);
     }
     if (msg == WM_APP + 3)
