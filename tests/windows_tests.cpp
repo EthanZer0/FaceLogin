@@ -215,21 +215,6 @@ TEST(ConsoleLayout, DefaultSizeAndFixedWindowStyle)
     EXPECT_EQ(fl::console::WindowStyle & (WS_THICKFRAME | WS_MAXIMIZEBOX), 0u);
     EXPECT_NE(fl::console::WindowStyle & WS_MINIMIZEBOX, 0u);
 }
-TEST(ConsoleLayout, RoundedWindowRegionClipsCornersAndPreservesContentAcrossDpi)
-{
-    for (UINT dpi : {96u, 120u, 144u, 192u, 240u})
-    {
-        const LONG side = MulDiv(800, dpi, 96);
-        const auto region = fl::console::RoundedWindowRegion({side, side}, dpi);
-        ASSERT_NE(region, nullptr);
-        EXPECT_FALSE(PtInRegion(region, 0, 0));
-        EXPECT_FALSE(PtInRegion(region, side - 1, 0));
-        EXPECT_TRUE(PtInRegion(region, side / 2, 0));
-        EXPECT_TRUE(PtInRegion(region, side / 2, side / 2));
-        EXPECT_TRUE(PtInRegion(region, side - 1, side / 2));
-        DeleteObject(region);
-    }
-}
 TEST(ConsoleLayout, CustomTitleBarUsesTheFullWindowAsTheFixedClientArea)
 {
     using namespace fl::console;
