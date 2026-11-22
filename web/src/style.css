@@ -3344,6 +3344,10 @@ body {
   border-radius: 5px;
   color: #b18a32;
 }
+.face-name .help-warning > svg {
+  /* Align the triangle optically with the name glyphs, not just the line box. */
+  transform: translateY(1px);
+}
 .face-name .help-warning:hover,
 .face-name .help-warning:focus-visible {
   color: #967023;
