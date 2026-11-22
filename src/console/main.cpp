@@ -80,13 +80,31 @@ bool SetCustomTitleBar(bool enabled)
     DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
     return true;
 }
+void SyncWebView(HWND h)
+{
+    if (!controller)
+        return;
+    RECT bounds{};
+    if (GetClientRect(h, &bounds))
+        controller->put_Bounds(bounds);
+    const bool visible = IsWindowVisible(h) && !IsIconic(h);
+    controller->put_IsVisible(visible ? TRUE : FALSE);
+    if (view && startupShown)
+        view->PostWebMessageAsJson(visible
+            ? L"{\"event\":\"consoleVisibility\",\"visible\":true}"
+            : L"{\"event\":\"consoleVisibility\",\"visible\":false}");
+}
 void ShowStartupWindow()
 {
     if (startupShown || closing)
         return;
     startupShown = true;
     KillTimer(window, StartupTimer);
+    // A controller created under a hidden HWND stays hidden until told to render.
+    if (controller && startupShow == SW_SHOWNORMAL)
+        controller->put_IsVisible(TRUE);
     ShowWindow(window, startupShow);
+    SyncWebView(window);
 }
 std::vector<BYTE> CredentialPrefill(ULONG &package)
 {
@@ -531,13 +549,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     {
         if (w == SIZE_RESTORED && std::exchange(fitOnRestore, false))
             FitWindow(h, GetDpiForWindow(h));
-        RECT bounds;
-        GetClientRect(h, &bounds);
-        controller->put_Bounds(bounds);
-        if (view)
-            view->PostWebMessageAsJson(w == SIZE_MINIMIZED
-                ? L"{\"event\":\"consoleVisibility\",\"visible\":false}"
-                : L"{\"event\":\"consoleVisibility\",\"visible\":true}");
+        SyncWebView(h);
     }
     if (msg == WM_APP + 3)
     {
@@ -794,9 +806,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                     }
                     controller = c;
                     c->get_CoreWebView2(&view);
-                    RECT bounds;
-                    GetClientRect(window, &bounds);
-                    controller->put_Bounds(bounds);
+                    SyncWebView(window);
                     ComPtr<ICoreWebView2Controller2> controller2;
                     if (SUCCEEDED(controller.As(&controller2)))
                         controller2->put_DefaultBackgroundColor(StartupBackground);
