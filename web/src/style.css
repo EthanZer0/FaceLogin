@@ -1911,21 +1911,25 @@ i.on {
 /* Threshold slider. */
 .ui-slider {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  column-gap: 12px;
   min-width: 0;
 }
 .slider-value {
+  position: fixed;
+  z-index: 110;
   display: grid;
   place-items: center;
-  min-height: 28px;
-  border: 1px solid #dae7e1;
-  border-radius: 8px;
-  background: #edf5f1;
-  color: #17654e;
-  font-size: 13px;
-  font-weight: 600;
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  background: #293e34;
+  color: #fff;
+  box-shadow: 0 3px 12px #20372a20;
+  pointer-events: none;
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .ui-slider input[type="range"] {
