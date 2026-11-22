@@ -977,13 +977,11 @@ function exportDiagnostics() {
 onMounted(() =>
   run(async () => {
     info.value = await call("info");
-    if (info.value.customTitleBar) {
-      customTitleBar.value = true;
-      await nextTick();
-      void call<{ enabled: boolean }>("windowChromeReady")
-        .then(({ enabled }) => { customTitleBar.value = enabled; })
-        .catch(() => { customTitleBar.value = false; });
-    }
+    customTitleBar.value = !!info.value.customTitleBar;
+    await nextTick();
+    void call<{ enabled: boolean }>("windowChromeReady")
+      .then(({ enabled }) => { customTitleBar.value = enabled; })
+      .catch(() => { customTitleBar.value = false; });
     try {
       await readDeploymentStatus();
     } catch {}

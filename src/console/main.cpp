@@ -32,6 +32,11 @@ bool setupMode = false;
 bool customTitleBarAvailable = false;
 bool customTitleBar = false;
 bool fitOnRestore = false;
+bool startupShown = false;
+int startupShow = SW_SHOWNORMAL;
+constexpr UINT_PTR StartupTimer = 1;
+constexpr UINT StartupTimeoutMs = 5000;
+constexpr COREWEBVIEW2_COLOR StartupBackground{255, 244, 247, 246};
 std::string previewToken;
 fl::Handle maintenanceProcess;
 std::string maintenanceAction;
@@ -46,7 +51,8 @@ bool FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr, UINT flags = 0
     RECT current{};
     GetWindowRect(h, &current);
     const RECT &anchor = suggested ? *suggested : current;
-    RECT bounds = ConsoleBounds(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), dpi, POINT{anchor.left, anchor.top});
+    const auto origin = startupShown || suggested ? std::optional{POINT{anchor.left, anchor.top}} : std::nullopt;
+    RECT bounds = ConsoleBounds(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), dpi, origin);
     return SetWindowPos(h, nullptr, bounds.left, bounds.top, bounds.right-bounds.left, bounds.bottom-bounds.top,
                         SWP_NOZORDER | SWP_NOACTIVATE | flags) != FALSE;
 }
@@ -73,6 +79,14 @@ bool SetCustomTitleBar(bool enabled)
     DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
     DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
     return true;
+}
+void ShowStartupWindow()
+{
+    if (startupShown || closing)
+        return;
+    startupShown = true;
+    KillTimer(window, StartupTimer);
+    ShowWindow(window, startupShow);
 }
 std::vector<BYTE> CredentialPrefill(ULONG &package)
 {
@@ -219,10 +233,14 @@ void HandleMessage(const fl::Json &request)
     const auto action = request.value("action", "");
     if (action == "windowChromeReady")
     {
-        const bool enabled = customTitleBarAvailable && SetCustomTitleBar(true);
+        // Choose the frame before the first show. A late response after the
+        // startup timeout keeps the visible window in its fallback frame.
+        if (!startupShown && customTitleBarAvailable)
+            SetCustomTitleBar(true);
         const auto reply = fl::Json{{"id", request.value("id", 0)}, {"ok", true},
-                                    {"data", {{"enabled", enabled}}}};
+                                    {"data", {{"enabled", customTitleBar}}}};
         view->PostWebMessageAsJson(fl::Wide(reply.dump()).c_str());
+        ShowStartupWindow();
         return;
     }
     if (action == "windowMinimize" || action == "windowClose")
@@ -269,7 +287,7 @@ void HandleMessage(const fl::Json &request)
             }
             Respond(new fl::Json{{"id", request.value("id", 0)}, {"ok", true},
                                   {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0},
-                                            {"customTitleBar", customTitleBarAvailable}}}});
+                                            {"customTitleBar", startupShown ? customTitleBar : customTitleBarAvailable}}}});
             return;
         }
         if (action == "openProject")
@@ -481,6 +499,11 @@ void HandleMessage(const fl::Json &request)
 }
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
+    if (msg == WM_TIMER && w == StartupTimer)
+    {
+        ShowStartupWindow();
+        return 0;
+    }
     if (msg == WM_NCCALCSIZE && customTitleBar)
         return 0;
     if (msg == WM_DPICHANGED)
@@ -570,6 +593,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     }
     if (msg == WM_DESTROY)
     {
+        closing = true;
+        KillTimer(h, StartupTimer);
         WTSUnRegisterSessionNotification(h);
         PostQuitMessage(0);
         return 0;
@@ -693,7 +718,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     wc.lpszClassName = L"FaceLogin3.Console";
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
-    RegisterClassW(&wc);
+    wc.hbrBackground = CreateSolidBrush(RGB(StartupBackground.R, StartupBackground.G, StartupBackground.B));
+    if (!RegisterClassW(&wc))
+    {
+        DeleteObject(wc.hbrBackground);
+        CoUninitialize();
+        return 1;
+    }
     POINT cursor{};
     GetCursorPos(&cursor);
     HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
@@ -712,12 +743,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     window = CreateWindowExW(0, wc.lpszClassName, L"FaceLogin 3", fl::console::WindowStyle, initial.left,
                              initial.top, initial.right-initial.left, initial.bottom-initial.top,
                              nullptr, nullptr, instance, nullptr);
+    if (!window)
+    {
+        UnregisterClassW(wc.lpszClassName, instance);
+        CoUninitialize();
+        return 1;
+    }
     WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
-    ShowWindow(window, show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL);
-    if (IsIconic(window))
-        fitOnRestore = true;
-    else
-        FitWindow(window, GetDpiForWindow(window));
+    startupShow = show == SW_SHOWMINIMIZED || show == SW_SHOWMINNOACTIVE ? show : SW_SHOWNORMAL;
+    FitWindow(window, GetDpiForWindow(window));
     std::filesystem::path data;
     try
     {
@@ -729,11 +763,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
         DestroyWindow(window);
         return 1;
     }
+    if (!SetTimer(window, StartupTimer, StartupTimeoutMs, nullptr))
+        ShowStartupWindow();
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, data.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([](HRESULT result,
                                                                                 ICoreWebView2Environment *env)
                                                                                  -> HRESULT {
+            if (closing)
+                return S_OK;
             if (FAILED(result) || !env)
             {
                 MessageBoxW(window, L"WebView2 Runtime is required.", L"FaceLogin", MB_ICONERROR);
@@ -745,8 +783,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                 Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([](HRESULT result,
                                                                                        ICoreWebView2Controller
                                                                                            *c) -> HRESULT {
+                    if (closing)
+                        return S_OK;
                     if (FAILED(result) || !c)
                     {
+                        MessageBoxW(window, L"Unable to open the FaceLogin Console interface.",
+                                    L"FaceLogin", MB_ICONERROR);
                         DestroyWindow(window);
                         return S_OK;
                     }
@@ -755,6 +797,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                     RECT bounds;
                     GetClientRect(window, &bounds);
                     controller->put_Bounds(bounds);
+                    ComPtr<ICoreWebView2Controller2> controller2;
+                    if (SUCCEEDED(controller.As(&controller2)))
+                        controller2->put_DefaultBackgroundColor(StartupBackground);
                     ComPtr<ICoreWebView2Settings> settings;
                     view->get_Settings(&settings);
                     settings->put_AreDevToolsEnabled(FALSE);
@@ -787,8 +832,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                                 CoTaskMemFree(uri);
                                 if (!allowed)
                                     args->put_Cancel(TRUE);
-                                 else
-                                     SetCustomTitleBar(false);
+                                return S_OK;
+                            })
+                            .Get(),
+                        &token);
+                    view->add_NavigationCompleted(
+                        Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                            [](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
+                                BOOL loaded = FALSE;
+                                COREWEBVIEW2_WEB_ERROR_STATUS error{};
+                                if (!closing && SUCCEEDED(args->get_IsSuccess(&loaded)) && !loaded &&
+                                    SUCCEEDED(args->get_WebErrorStatus(&error)) &&
+                                    error != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED)
+                                {
+                                    SetCustomTitleBar(false);
+                                    ShowStartupWindow();
+                                }
                                 return S_OK;
                             })
                             .Get(),
@@ -797,10 +856,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                         Callback<ICoreWebView2ProcessFailedEventHandler>(
                             [](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *args) -> HRESULT {
                                 COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
-                                if (SUCCEEDED(args->get_ProcessFailedKind(&kind)) &&
+                                if (!closing && SUCCEEDED(args->get_ProcessFailedKind(&kind)) &&
                                     (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED ||
                                      kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED))
+                                {
                                     SetCustomTitleBar(false);
+                                    ShowStartupWindow();
+                                }
                                 return S_OK;
                             })
                             .Get(),
@@ -838,9 +900,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
                             })
                             .Get(),
                         &token);
-                    view->Navigate(settingsOnly ? L"https://facelogin.local/index.html?mode=admin"
-                                               : setupMode ? L"https://facelogin.local/index.html?mode=setup"
-                                                           : L"https://facelogin.local/index.html");
+                    if (FAILED(view->Navigate(settingsOnly ? L"https://facelogin.local/index.html?mode=admin"
+                                                          : setupMode ? L"https://facelogin.local/index.html?mode=setup"
+                                                                      : L"https://facelogin.local/index.html")))
+                        ShowStartupWindow();
                     return S_OK;
                 }).Get());
         }).Get());
@@ -861,6 +924,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
         snapshotWork.join();
     view.Reset();
     controller.Reset();
+    UnregisterClassW(wc.lpszClassName, instance);
     CoUninitialize();
     return 0;
 }
