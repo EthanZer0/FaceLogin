@@ -58,6 +58,48 @@ bool FitWindow(HWND h, UINT dpi, const RECT *suggested = nullptr, UINT flags = 0
     return SetWindowPos(h, nullptr, bounds.left, bounds.top, bounds.right-bounds.left, bounds.bottom-bounds.top,
                         SWP_NOZORDER | SWP_NOACTIVATE | flags) != FALSE;
 }
+void UpdateWindowClip(HWND h)
+{
+    static SIZE previous{};
+    static UINT previousDpi = 0;
+    static bool clipped = false;
+    static bool updating = false;
+    if (updating || IsIconic(h))
+        return;
+    if (!customTitleBar)
+    {
+        if (clipped)
+        {
+            updating = true;
+            if (SetWindowRgn(h, nullptr, TRUE))
+                clipped = false;
+            updating = false;
+        }
+        return;
+    }
+    RECT bounds{};
+    if (!GetWindowRect(h, &bounds))
+        return;
+    const SIZE size{bounds.right - bounds.left, bounds.bottom - bounds.top};
+    const UINT dpi = GetDpiForWindow(h);
+    if (clipped && size.cx == previous.cx && size.cy == previous.cy && dpi == previousDpi)
+        return;
+    const auto region = fl::console::RoundedWindowRegion(size, dpi);
+    if (!region)
+        return;
+    updating = true;
+    const bool applied = SetWindowRgn(h, region, TRUE) != 0;
+    updating = false;
+    if (!applied)
+    {
+        DeleteObject(region);
+        return;
+    }
+    // Windows owns the region after SetWindowRgn succeeds.
+    previous = size;
+    previousDpi = dpi;
+    clipped = true;
+}
 void UpdateWindowMaterial()
 {
     const DWORD policy = DWMNCRP_ENABLED;
@@ -68,6 +110,7 @@ void UpdateWindowMaterial()
     const DWORD border = customTitleBar ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
     DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
     DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
+    UpdateWindowClip(window);
     windowShadow.Sync(window, customTitleBar);
 }
 bool SetCustomTitleBar(bool enabled)
@@ -530,6 +573,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     if (msg == WM_WINDOWPOSCHANGED || msg == WM_ACTIVATE)
     {
         const auto result = DefWindowProcW(h, msg, w, l);
+        if (msg == WM_WINDOWPOSCHANGED)
+            UpdateWindowClip(h);
         windowShadow.Sync(h, customTitleBar);
         return result;
     }

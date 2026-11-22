@@ -6,6 +6,11 @@
 namespace fl::console
 {
 inline constexpr DWORD WindowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+inline HRGN RoundedWindowRegion(SIZE size, UINT dpi)
+{
+    const int diameter = MulDiv(8, dpi ? dpi : 96, 96);
+    return CreateRoundRectRgn(0, 0, size.cx + 1, size.cy + 1, diameter, diameter);
+}
 inline SIZE WindowFrame(UINT dpi, bool customTitleBar)
 {
     RECT frame{};
