@@ -212,7 +212,8 @@ TEST(ConsoleLayout, DefaultSizeAndFixedWindowStyle)
     EXPECT_EQ(r.right - r.left, 816);
     EXPECT_EQ(r.bottom - r.top, 840);
     EXPECT_EQ(r.left, (1920 - 816) / 2);
-    EXPECT_EQ(fl::console::WindowStyle & (WS_THICKFRAME | WS_MAXIMIZEBOX), 0u);
+    EXPECT_NE(fl::console::WindowStyle & WS_THICKFRAME, 0u);
+    EXPECT_EQ(fl::console::WindowStyle & WS_MAXIMIZEBOX, 0u);
     EXPECT_NE(fl::console::WindowStyle & WS_MINIMIZEBOX, 0u);
 }
 TEST(ConsoleLayout, CustomTitleBarUsesTheFullWindowAsTheFixedClientArea)

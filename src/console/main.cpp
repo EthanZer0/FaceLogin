@@ -547,6 +547,21 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     }
     if (msg == WM_NCCALCSIZE && customTitleBar)
         return 0;
+    if (msg == WM_NCHITTEST)
+    {
+        const auto hit = DefWindowProcW(h, msg, w, l);
+        // Keep native caption/button hits in the fallback title bar, but never
+        // expose sizing cursors or start edge resizing from WS_THICKFRAME.
+        switch (hit)
+        {
+        case HTLEFT: case HTRIGHT: case HTTOP: case HTBOTTOM:
+        case HTTOPLEFT: case HTTOPRIGHT: case HTBOTTOMLEFT: case HTBOTTOMRIGHT:
+        case HTGROWBOX:
+            return HTCLIENT;
+        default:
+            return hit;
+        }
+    }
     if (msg == WM_DPICHANGED)
     {
         auto rect = reinterpret_cast<RECT *>(l);

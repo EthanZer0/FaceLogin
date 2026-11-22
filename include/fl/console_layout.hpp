@@ -5,7 +5,9 @@
 
 namespace fl::console
 {
-inline constexpr DWORD WindowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+// Retain the native frame for DWM. The host blocks sizing commands and resize
+// hit tests independently, so the Console still has a fixed client size.
+inline constexpr DWORD WindowStyle = WS_OVERLAPPED | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX;
 inline SIZE WindowFrame(UINT dpi, bool customTitleBar)
 {
     RECT frame{};
