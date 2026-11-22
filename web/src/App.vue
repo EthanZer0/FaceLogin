@@ -93,6 +93,9 @@ const info = ref<any>({ version: "3.0.0-dev", admin: false }),
   faces = ref<any[]>([]),
   cameras = ref<any[]>([]);
 const customTitleBar = ref(false);
+const serviceStatus = computed(() =>
+  t(busy.value ? "status.working" : health.value ? "ui.connected" : "ui.offline"),
+);
 const settings = ref<any>({
   model: "buffalo_l",
   camera: "",
@@ -1027,14 +1030,13 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div class="top-status">
-        <span class="service-indicator" role="status"
-          ><UiIcon v-if="busy" name="spinner" :size="14" /><i
-            v-else
-            :class="{ on: health }"
-          /><span>{{
-            t(busy ? "status.working" : health ? "ui.connected" : "ui.offline")
-          }}</span></span
-        >
+        <span class="service-indicator" role="status">
+          <span class="service-mark" aria-hidden="true">
+            <UiIcon v-if="busy" name="spinner" :size="14" />
+            <i v-else :class="{ on: health }" />
+          </span>
+          <span class="service-label">{{ serviceStatus }}</span>
+        </span>
         <UiButton
           variant="ghost"
           class="version"
@@ -1045,22 +1047,22 @@ onBeforeUnmount(() => {
           ><span class="version-number">{{ info.version }}</span
           ><UiIcon name="info" :size="14"
         /></UiButton>
-        <div v-if="customTitleBar" class="window-controls" role="group" :aria-label="t('ui.windowControls')">
-          <UiButton
-            variant="ghost"
-            class="window-control"
-            :aria-label="t('ui.windowMinimize')"
-            :title="t('ui.windowMinimize')"
-            @click="windowCommand('windowMinimize')"
-          ><UiIcon name="minimize" :size="16" /></UiButton>
-          <UiButton
-            variant="ghost"
-            class="window-control window-close"
-            :aria-label="t('ui.windowClose')"
-            :title="t('ui.windowClose')"
-            @click="windowCommand('windowClose')"
-          ><UiIcon name="close" :size="16" /></UiButton>
-        </div>
+      </div>
+      <div v-if="customTitleBar" class="window-controls" role="group" :aria-label="t('ui.windowControls')">
+        <UiButton
+          variant="ghost"
+          class="window-control"
+          :aria-label="t('ui.windowMinimize')"
+          :title="t('ui.windowMinimize')"
+          @click="windowCommand('windowMinimize')"
+        ><UiIcon name="minimize" :size="16" /></UiButton>
+        <UiButton
+          variant="ghost"
+          class="window-control window-close"
+          :aria-label="t('ui.windowClose')"
+          :title="t('ui.windowClose')"
+          @click="windowCommand('windowClose')"
+        ><UiIcon name="close" :size="16" /></UiButton>
       </div>
     </header>
     <Transition name="notice"

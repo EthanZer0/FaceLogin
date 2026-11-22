@@ -319,11 +319,17 @@ small {
   transform: translateX(14px);
 }
 .instrument {
+  --dense-line: #e8edef;
+  --dense-soft: #f2f6f6;
+  --titlebar-height: 44px;
+  --page-gutter: 20px;
+  --page-top: 8px;
+  --page-bottom: 12px;
+  --window-control-inset: 6px;
   height: 100dvh;
   width: 100%;
-  padding: 0 28px;
   display: grid;
-  grid-template-rows: 56px 44px minmax(0, 1fr);
+  grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
   position: relative;
 }
 .nameplate {
@@ -395,17 +401,18 @@ small {
   color: var(--green);
 }
 .service-indicator {
-  margin-left: auto;
-  align-self: center;
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
   color: var(--muted);
   min-width: 0;
-  max-width: 185px;
 }
-.service-indicator > span {
+.service-mark {
+  display: grid;
+  flex: 0 0 14px;
+  place-items: center;
+}
+.service-label {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -426,7 +433,7 @@ i.on {
 .page-host {
   min-height: 0;
   min-width: 0;
-  padding: 18px 0 12px;
+  padding: var(--page-top) var(--page-gutter) var(--page-bottom);
   position: relative;
 }
 .page {
@@ -975,9 +982,9 @@ i.on {
 }
 .notification {
   position: absolute;
-  top: 108px;
-  right: 28px;
-  max-width: min(560px, calc(100% - 56px));
+  inset-block-start: calc(var(--titlebar-height) + 8px);
+  inset-inline-end: var(--page-gutter);
+  max-width: min(560px, calc(100% - var(--page-gutter) - var(--page-gutter)));
   z-index: 20;
   display: flex;
   align-items: center;
@@ -1331,14 +1338,8 @@ i.on {
   translate: 0 -3px;
 }
 @media (max-width: 720px) {
-  .instrument {
-    padding: 0 20px;
-  }
   .tabs {
     gap: 12px;
-  }
-  .service-indicator {
-    max-width: 130px;
   }
   .setting-row {
     gap: 12px;
@@ -1383,21 +1384,10 @@ i.on {
     padding: 8px 10px;
     font-size: 13px;
   }
-  .notification {
-    right: 20px;
-    max-width: calc(100% - 40px);
-  }
 }
 @media (max-height: 720px) {
   :root {
     --control-height: 36px;
-  }
-  .instrument {
-    grid-template-rows: 44px 40px minmax(0, 1fr);
-  }
-  .page-host {
-    padding-top: 10px;
-    padding-bottom: 10px;
   }
   .page-enroll {
     gap: 6px;
@@ -1414,9 +1404,6 @@ i.on {
   .capture-status {
     height: 24px;
     min-height: 24px;
-  }
-  .notification {
-    top: 90px;
   }
   .settings-group {
     margin-bottom: 12px;
@@ -1478,18 +1465,16 @@ i.on {
 }
 
 /* Compact console shell and high-density work surfaces. */
-.instrument {
-  --dense-line: #e8edef;
-  --dense-soft: #f2f6f6;
-  grid-template-rows: 44px minmax(0, 1fr);
-  padding: 0 20px;
-}
 .topbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
+  padding-inline: var(--page-gutter);
   border-bottom: 1px solid var(--line);
+}
+.custom-titlebar .topbar {
+  padding-inline-end: var(--window-control-inset);
 }
 .brand {
   display: flex;
@@ -1537,7 +1522,7 @@ i.on {
   font: inherit;
 }
 .top-status .service-indicator {
-  max-width: 130px;
+  width: 120px;
 }
 .top-status .version {
   padding: 0 6px;
@@ -1559,7 +1544,6 @@ i.on {
   flex: none;
   align-items: center;
   gap: 2px;
-  margin-left: 4px;
 }
 .window-controls .window-control {
   width: 38px;
@@ -1589,13 +1573,6 @@ i.on {
 .window-controls .window-close:active {
   background: #f5d6d9;
   color: #8c2330;
-}
-.notification {
-  top: 52px;
-  right: 20px;
-}
-.page-host {
-  padding: 8px 0 10px;
 }
 .page {
   gap: 8px;
@@ -2309,7 +2286,7 @@ i.on {
 
 @media (max-width: 780px) {
   .instrument {
-    padding: 0 14px;
+    --page-gutter: 14px;
   }
   .topbar {
     gap: 10px;
@@ -2317,8 +2294,14 @@ i.on {
   .topbar .tabs {
     gap: 10px;
   }
-  .top-status .service-indicator span {
-    display: none;
+  .top-status .service-indicator {
+    width: 14px;
+  }
+  .service-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   .enroll-grid {
     grid-template-columns: 1fr;
@@ -2362,14 +2345,9 @@ i.on {
 
 @media (max-height: 620px) {
   .instrument {
-    grid-template-rows: 40px minmax(0, 1fr);
-  }
-  .notification {
-    top: 46px;
-  }
-  .page-host {
-    padding-top: 5px;
-    padding-bottom: 5px;
+    --titlebar-height: 40px;
+    --page-top: 5px;
+    --page-bottom: 10px;
   }
   .page-toolbar {
     min-height: 27px;
@@ -2397,7 +2375,7 @@ i.on {
 
 @media (max-width: 640px) {
   .instrument {
-    padding: 0 10px;
+    --page-gutter: 12px;
   }
   .brand h1 {
     font-size: 15px;
