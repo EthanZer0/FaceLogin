@@ -1558,31 +1558,36 @@ onBeforeUnmount(() => {
             </div>
           </template>
           <template v-else>
-            <div class="page-toolbar">
+            <div class="page-toolbar logs-heading">
               <div class="page-heading">
                 <h2 id="diagnostics-title">{{ t("ui.nav.diagnostics") }}</h2>
               </div>
               <div class="toolbar-actions">
                 <UiButton
-                  icon="refresh"
-                  :loading="diagnosticsLoading"
-                  @click="diagnosticPoll.refresh"
-                  >{{ t("ui.refresh") }}</UiButton
-                >
-                <UiButton
+                  variant="ghost"
                   icon="download"
                   :disabled="!diagnostic"
+                  :title="t('action.export')"
                   @click="exportDiagnostics"
-                  >{{ t("action.export") }}</UiButton
+                  >{{ t("diag.exportLogs") }}</UiButton
                 >
+                <UiButton
+                  variant="ghost"
+                  icon="refresh"
+                  class="logs-refresh"
+                  :loading="diagnosticsLoading"
+                  :aria-label="t('ui.refresh')"
+                  :title="t('ui.refresh')"
+                  @click="diagnosticPoll.refresh"
+                />
               </div>
             </div>
             <div class="diag-status-line">
-              <dl class="diag-status-bubbles">
+              <dl class="diag-status-items">
                 <div
                   v-for="status in diagnosticOverview.statuses"
                   :key="status.label"
-                  class="diag-status-bubble"
+                  class="diag-status-item"
                   :data-tone="status.tone"
                 >
                   <dt>
@@ -1598,156 +1603,137 @@ onBeforeUnmount(() => {
                   <dd>
                     <strong>{{ diagnosticOverview.model }}</strong>
                     <small
-                      v-if="diagnosticOverview.modelDetail"
-                      :class="{ 'state-warning': diagnosticOverview.modelWarning }"
+                      v-if="
+                        diagnosticOverview.modelWarning &&
+                        diagnosticOverview.modelDetail
+                      "
+                      :class="{
+                        'state-warning': diagnosticOverview.modelWarning,
+                      }"
                       >{{ diagnosticOverview.modelDetail }}</small
                     >
                   </dd>
                 </div>
                 <div>
                   <dt>{{ t("diag.faces") }}</dt>
-                  <dd><strong>{{ diagnosticOverview.faces }}</strong></dd>
+                  <dd>
+                    <strong>{{ diagnosticOverview.faces }}</strong>
+                  </dd>
                 </div>
               </dl>
             </div>
-            <div class="diag-content">
-              <section class="log-panel">
-                <div class="panel-head">
-                  <div class="log-panel-heading">
-                    <h3>{{ t("ui.events") }}</h3>
-                    <small
-                      v-if="diagnosticsFailed || updatedTime"
-                      :class="{ 'state-warning': diagnosticsFailed }"
-                      :role="diagnosticsFailed ? 'status' : undefined"
-                    >
-                      {{
-                        t(
-                          diagnosticsFailed
-                            ? updatedTime
-                              ? "diag.stale"
-                              : "diag.refreshFailed"
-                            : "diag.updated",
-                        )
-                      }}<span v-if="updatedTime"> · {{ updatedTime }}</span>
-                    </small>
-                  </div>
-                  <UiSegmented
-                    v-model="logFilter"
-                    :options="logFilterOptions"
-                    :label="t('ui.logFilter')"
-                  />
-                </div>
+
+            <div class="log-toolbar">
+              <UiSegmented
+                v-model="logFilter"
+                :options="logFilterOptions"
+                :label="t('ui.logFilter')"
+              />
+              <span
+                class="log-updated"
+                :class="{ 'state-warning': diagnosticsFailed }"
+                :role="diagnosticsFailed ? 'status' : undefined"
+              >
+                {{
+                  t(
+                    diagnosticsFailed
+                      ? updatedTime
+                        ? "diag.stale"
+                        : "diag.refreshFailed"
+                      : "diag.autoUpdating",
+                  )
+                }}<span v-if="updatedTime"> · {{ updatedTime }}</span>
+              </span>
+            </div>
+            <div
+              class="log-viewer"
+              :class="{ 'is-empty': !logGroups.length }"
+              role="region"
+              :aria-label="t('ui.events')"
+              :aria-busy="diagnosticsLoading && !diagnostic"
+            >
+              <p v-if="!logGroups.length" class="log-empty">
+                {{
+                  t(
+                    diagnostic
+                      ? "ui.noEvents"
+                      : diagnosticsFailed
+                        ? "diag.loadFailed"
+                        : "diag.loadingEvents",
+                  )
+                }}
+              </p>
+              <section
+                v-for="group in logGroups"
+                :key="group.key"
+                class="log-day"
+                :aria-label="group.label"
+              >
+                <h4>{{ group.label }}</h4>
                 <div
-                  class="log-viewer"
-                  :class="{ 'is-empty': !logGroups.length }"
-                  role="region"
-                  :aria-label="t('ui.events')"
-                  :aria-busy="diagnosticsLoading && !diagnostic"
+                  v-for="entry in group.rows"
+                  :key="entry.key"
+                  class="log-entry"
+                  :class="{
+                    failure: entry.severity === 'error',
+                    warning: entry.severity === 'warning',
+                  }"
                 >
-                  <p v-if="!logGroups.length" class="log-empty">
-                    {{
-                      t(
-                        diagnostic
-                          ? "ui.noEvents"
-                          : diagnosticsFailed
-                            ? "diag.loadFailed"
-                            : "diag.loadingEvents",
-                      )
-                    }}
-                  </p>
-                  <section
-                    v-for="group in logGroups"
-                    :key="group.key"
-                    class="log-day"
-                    :aria-label="group.label"
-                  >
-                    <h4>{{ group.label }}</h4>
-                    <div
-                      v-for="entry in group.rows"
-                      :key="entry.key"
-                      class="log-entry"
-                      :class="{
-                        failure: entry.severity === 'error',
-                        warning: entry.severity === 'warning',
-                      }"
-                    >
-                      <time
-                        :datetime="entry.timestamp"
-                        :title="entry.fullTime"
-                        >{{ entry.time }}</time
-                      >
-                      <div>
-                        <strong>{{ entry.title }}</strong>
-                        <p v-if="entry.reason">{{ entry.reason }}</p>
-                      </div>
-                    </div>
-                  </section>
+                  <time :datetime="entry.timestamp" :title="entry.fullTime">{{
+                    entry.time
+                  }}</time>
+                  <div>
+                    <strong>{{ entry.title }}</strong>
+                    <p v-if="entry.reason">{{ entry.reason }}</p>
+                  </div>
                 </div>
               </section>
-              <div class="maintenance">
-                <section class="maintenance-row">
-                  <div class="maintenance-label">
-                    <h3>{{ t("deployment.title") }}</h3>
-                    <UiHelp
-                      :text="
-                        t(
-                          deploymentState?.trustedInstall === false
-                            ? 'deployment.installRequired'
-                            : 'deployment.description',
-                        )
-                      "
-                      :label="t('ui.help')"
-                    />
-                  </div>
-                  <span class="deployment-status" role="status">{{
-                    t(deploymentStatusText)
-                  }}</span>
-                  <UiButton
-                    variant="primary"
-                    icon="power"
-                    :disabled="
-                      busy ||
-                      recoveryPending ||
-                      deploymentPending ||
-                      deploymentState?.trustedInstall === false
-                    "
-                    @click="openModal('deploy')"
-                    >{{
-                      t(
-                        deploymentState?.enabled &&
-                          deploymentState?.service === "running"
-                          ? "deployment.repair"
-                          : "deployment.action",
-                      )
-                    }}</UiButton
-                  >
-                </section>
-                <section class="maintenance-row">
-                  <div class="maintenance-label">
-                    <h3>{{ t("recovery.title") }}</h3>
-                    <UiHelp
-                      :text="t('recovery.description')"
-                      :label="t('ui.help')"
-                    />
-                  </div>
-                  <UiButton
-                    icon="shield"
-                    :disabled="
-                      busy ||
-                      recoveryDone ||
-                      recoveryPending ||
-                      deploymentPending
-                    "
-                    @click="openModal('recover')"
-                    >{{
-                      t(
-                        recoveryDone ? "recovery.completed" : "recovery.action",
-                      )
-                    }}</UiButton
-                  >
-                </section>
-              </div>
             </div>
+            <footer class="maintenance-bar">
+              <div class="maintenance-state">
+                <strong>{{ t("diag.loginTitle") }}</strong
+                ><span
+                  class="deployment-status"
+                  role="status"
+                  :title="t(deploymentStatusText)"
+                  >{{ t(deploymentStatusText) }}</span
+                >
+              </div>
+              <div class="maintenance-actions">
+                <UiButton
+                  variant="ghost"
+                  :disabled="
+                    busy ||
+                    recoveryPending ||
+                    deploymentPending ||
+                    deploymentState?.trustedInstall === false
+                  "
+                  :title="
+                    deploymentState?.trustedInstall === false
+                      ? t('deployment.installRequired')
+                      : undefined
+                  "
+                  @click="openModal('deploy')"
+                  >{{
+                    t(
+                      deploymentState?.enabled &&
+                        deploymentState?.service === "running"
+                        ? "deployment.repair"
+                        : "deployment.action",
+                    )
+                  }}</UiButton
+                >
+                <UiButton
+                  :disabled="
+                    busy || recoveryDone || recoveryPending || deploymentPending
+                  "
+                  @click="openModal('recover')"
+                  >{{
+                    t(recoveryDone ? "recovery.completed" : "recovery.action")
+                  }}</UiButton
+                >
+              </div>
+            </footer>
           </template>
         </section>
       </Transition>

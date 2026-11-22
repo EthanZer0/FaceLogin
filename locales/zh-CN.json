@@ -361,5 +361,8 @@
   "model.notInstalled": "目标模型尚未安装，请先在设置中导入。",
   "model.needsRepair": "目标模型校验失败，请重新导入。",
   "face.warningLabel": "档案警告",
-  "face.incompatibleHelp": "此档案与当前识别模型不兼容，需要重新录入。"
+  "face.incompatibleHelp": "此档案与当前识别模型不兼容，需要重新录入。",
+  "diag.autoUpdating": "自动更新",
+  "diag.exportLogs": "导出日志",
+  "diag.loginTitle": "人脸登录"
 }

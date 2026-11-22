@@ -361,5 +361,8 @@
   "model.notInstalled": "전환하기 전에 설정에서 대상 모델을 설치하세요.",
   "model.needsRepair": "대상 모델 검증에 실패했습니다. 다시 가져오세요.",
   "face.warningLabel": "프로필 경고",
-  "face.incompatibleHelp": "이 프로필은 현재 인식 모델과 호환되지 않습니다. 다시 등록하세요."
+  "face.incompatibleHelp": "이 프로필은 현재 인식 모델과 호환되지 않습니다. 다시 등록하세요.",
+  "diag.autoUpdating": "자동 업데이트",
+  "diag.exportLogs": "로그 내보내기",
+  "diag.loginTitle": "얼굴 로그인"
 }

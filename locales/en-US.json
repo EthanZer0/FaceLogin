@@ -361,5 +361,8 @@
   "model.notInstalled": "Install the target model in Settings before switching.",
   "model.needsRepair": "The target model failed validation. Import it again.",
   "face.warningLabel": "Profile warning",
-  "face.incompatibleHelp": "This profile is incompatible with the current recognition model. Enroll it again."
+  "face.incompatibleHelp": "This profile is incompatible with the current recognition model. Enroll it again.",
+  "diag.autoUpdating": "Auto-updating",
+  "diag.exportLogs": "Export logs",
+  "diag.loginTitle": "Face sign-in"
 }
