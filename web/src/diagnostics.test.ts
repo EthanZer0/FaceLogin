@@ -1,8 +1,41 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { diagnosticRefresh, groupEvents } from "./diagnostics";
+import { diagnosticRefresh, groupEvents, describeEvent } from "./diagnostics";
 import { languages, translate } from "./i18n";
 
 afterEach(() => vi.useRealTimers());
+
+describe("session timing diagnostics", () => {
+  it("localizes each invalidation cause without exposing raw reason codes", () => {
+    for (const reason of [
+      "invalidSession",
+      "activeConsoleChanged",
+      "epochChanged",
+      "ownerQueryFailed",
+      "ownerChanged",
+      "candidateOwnerMismatch",
+    ]) {
+      const event = describeEvent({ event: "auth.contextInvalidated", reason });
+      expect(event.severity).toBe("error");
+      expect(event.reason).toBe("diag.context." + reason);
+      for (const locale of Object.keys(languages)) {
+        expect(translate(locale, event.reason!)).not.toBe(event.reason);
+        expect(translate(locale, event.title)).not.toBe(event.title);
+      }
+    }
+  });
+  it("gives informational lifecycle events localized titles", () => {
+    for (const name of [
+      "session.notification",
+      "auth.contextStarted",
+      "auth.contextBound",
+    ]) {
+      const event = describeEvent({ event: name });
+      expect(event.severity).toBe("info");
+      for (const locale of Object.keys(languages))
+        expect(translate(locale, event.title)).not.toBe(event.title);
+    }
+  });
+});
 
 describe("diagnostic snapshots", () => {
   it("loads immediately, refreshes independently and stops polling while hidden", async () => {

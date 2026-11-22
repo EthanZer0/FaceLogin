@@ -24,9 +24,10 @@ DWORD WINAPI Control(DWORD control, DWORD event, LPVOID data, LPVOID)
 {
     if (control == SERVICE_CONTROL_SESSIONCHANGE && data)
     {
+        const auto receivedTick = GetTickCount64();
         std::lock_guard lock(brokerMutex);
         if (activeBroker)
-            activeBroker->SessionChanged(event, static_cast<WTSSESSION_NOTIFICATION *>(data)->dwSessionId);
+            activeBroker->SessionChanged(event, static_cast<WTSSESSION_NOTIFICATION *>(data)->dwSessionId, receivedTick);
     }
     if (control == SERVICE_CONTROL_POWEREVENT &&
         (event == PBT_APMRESUMEAUTOMATIC || event == PBT_APMRESUMESUSPEND))

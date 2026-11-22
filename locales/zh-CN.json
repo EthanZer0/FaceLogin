@@ -364,5 +364,15 @@
   "face.incompatibleHelp": "此档案与当前识别模型不兼容，需要重新录入。",
   "diag.autoUpdating": "自动更新",
   "diag.exportLogs": "导出日志",
-  "diag.loginTitle": "人脸登录"
+  "diag.loginTitle": "人脸登录",
+  "diag.event.sessionNotification": "Windows 会话状态通知",
+  "diag.event.contextStarted": "开始建立登录上下文",
+  "diag.event.contextBound": "登录上下文已绑定",
+  "diag.event.contextInvalidated": "登录上下文失效",
+  "diag.context.invalidSession": "会话编号无效。",
+  "diag.context.activeConsoleChanged": "活动控制台会话已变化。",
+  "diag.context.epochChanged": "会话版本已变化。",
+  "diag.context.ownerQueryFailed": "无法确认会话所属账户。",
+  "diag.context.ownerChanged": "会话所属账户已变化。",
+  "diag.context.candidateOwnerMismatch": "识别账户与会话账户不一致。"
 }

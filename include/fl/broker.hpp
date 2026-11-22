@@ -119,6 +119,6 @@ class Broker
     void InitializeLoginEntry();
     void PowerResume();
     void Run();
-    void SessionChanged(DWORD event, DWORD session);
+    void SessionChanged(DWORD event, DWORD session, ULONGLONG receivedTick = 0);
 };
 } // namespace fl

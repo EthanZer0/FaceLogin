@@ -1,11 +1,38 @@
 #include "fl/auth_terminal.hpp"
 #include "fl/auth_session.hpp"
+#include "fl/auth_diagnostics.hpp"
 #include "fl/protocol.hpp"
 #include <gtest/gtest.h>
 #include <atomic>
 #include <exception>
 #include <thread>
 using namespace fl;
+TEST(AuthSessionDiagnostics, KeepsCorrelationEpochsAndElapsedTime)
+{
+    const auth::SessionTraceContext context{21, 7, 3, 4, CPUS_UNLOCK_WORKSTATION, 100};
+    const auto trace = auth::SessionTrace(context, "afterFrame", "epochChanged", 5, 3, 142);
+    EXPECT_EQ(trace.at("request"), 21);
+    EXPECT_EQ(trace.at("attempt"), 7);
+    EXPECT_EQ(trace.at("session"), 3);
+    EXPECT_EQ(trace.at("expectedEpoch"), 4);
+    EXPECT_EQ(trace.at("observedEpoch"), 5);
+    EXPECT_EQ(trace.at("elapsedMs"), 42);
+    EXPECT_EQ(trace.at("reason"), "epochChanged");
+    EXPECT_EQ(trace.at("stage"), "afterFrame");
+}
+TEST(AuthSessionDiagnostics, ContainsOnlyExplicitDiagnosticFields)
+{
+    const auto trace = auth::SessionTrace({1, 2, 3, 4, CPUS_LOGON, 100}, "bind", "begin", 4, 3, 100);
+    std::vector<std::string> keys;
+    for (auto it = trace.begin(); it != trace.end(); ++it) keys.push_back(it.key());
+    EXPECT_EQ(keys, (std::vector<std::string>{"activeSession", "attempt", "elapsedMs", "expectedEpoch",
+        "observedEpoch", "pid", "reason", "request", "scenario", "session", "stage", "startedTick"}));
+}
+TEST(AuthSessionDiagnostics, DoesNotUnderflowElapsedTime)
+{
+    const auto trace = auth::SessionTrace({1, 2, 3, 4, CPUS_LOGON, 100}, "bind", "begin", 4, 3, 99);
+    EXPECT_EQ(trace.at("elapsedMs"), 0);
+}
 namespace
 {
 std::wstring PipeName()

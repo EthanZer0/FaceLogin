@@ -364,5 +364,15 @@
   "face.incompatibleHelp": "This profile is incompatible with the current recognition model. Enroll it again.",
   "diag.autoUpdating": "Auto-updating",
   "diag.exportLogs": "Export logs",
-  "diag.loginTitle": "Face sign-in"
+  "diag.loginTitle": "Face sign-in",
+  "diag.event.sessionNotification": "Windows session notification",
+  "diag.event.contextStarted": "Establishing sign-in context",
+  "diag.event.contextBound": "Sign-in context bound",
+  "diag.event.contextInvalidated": "Sign-in context invalidated",
+  "diag.context.invalidSession": "Invalid session identifier.",
+  "diag.context.activeConsoleChanged": "The active console session changed.",
+  "diag.context.epochChanged": "The session version changed.",
+  "diag.context.ownerQueryFailed": "Unable to resolve the session owner.",
+  "diag.context.ownerChanged": "The session owner changed.",
+  "diag.context.candidateOwnerMismatch": "The matched account differs from the session owner."
 }

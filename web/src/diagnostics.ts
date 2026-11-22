@@ -8,9 +8,15 @@ export type DiagnosticEvent = {
   status?: number;
   ok?: boolean;
   acknowledged?: boolean;
+  notification?: number;
+  reason?: string;
 };
 
 const titles: Record<string, string> = {
+  "session.notification": "diag.event.sessionNotification",
+  "auth.contextStarted": "diag.event.contextStarted",
+  "auth.contextBound": "diag.event.contextBound",
+  "auth.contextInvalidated": "diag.event.contextInvalidated",
   "service.started": "ui.event.service.started",
   "service.stopped": "ui.event.service.stopped",
   "resident.started": "diag.event.residentReady",
@@ -31,6 +37,7 @@ const titles: Record<string, string> = {
   "enrollment.performance": "ui.event.enrollment.performance",
 };
 const errors = new Set([
+  "auth.contextInvalidated",
   "request.failed",
   "resident.startFailed",
   "resident.sessionFailed",
@@ -61,6 +68,14 @@ export function describeEvent(entry: DiagnosticEvent) {
       ? "diag.event.windowsRejected"
       : "diag.event.windowsAccepted";
   if (cancelled) title = "diag.event.cancelled";
+  const contextReasons: Record<string, string> = {
+    invalidSession: "diag.context.invalidSession",
+    activeConsoleChanged: "diag.context.activeConsoleChanged",
+    epochChanged: "diag.context.epochChanged",
+    ownerQueryFailed: "diag.context.ownerQueryFailed",
+    ownerChanged: "diag.context.ownerChanged",
+    candidateOwnerMismatch: "diag.context.candidateOwnerMismatch",
+  };
   return {
     title,
     severity: cancelled
@@ -70,7 +85,14 @@ export function describeEvent(entry: DiagnosticEvent) {
         : caution
           ? "warning"
           : "info",
-    reason: timeout ? "diag.event.retry" : cancelled ? undefined : entry.code,
+    reason:
+      event === "auth.contextInvalidated"
+        ? contextReasons[entry.reason ?? ""]
+        : timeout
+          ? "diag.event.retry"
+          : cancelled
+            ? undefined
+            : entry.code,
   } as const;
 }
 
