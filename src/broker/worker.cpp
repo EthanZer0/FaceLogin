@@ -85,6 +85,7 @@ Worker::Worker(const Json &config, bool captureOnly, ULONGLONG deadline, std::at
         inherited.push_back(frame_.get());
         startupBody = {{"camera", config.value("camera", "")},
                        {"continuous", config.value("asyncPreview", false)},
+                       {"measureAuth", config.value("measureAuth", false)},
                        {"frameHandle", reinterpret_cast<uintptr_t>(frame_.get())}};
     }
     if (capture_)
