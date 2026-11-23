@@ -25,7 +25,9 @@
 登录通知本身也不作为破坏性边界，账户归属改变仍由既有 SID 校验拒绝。
 每个 Windows 会话单独保存两个版本，其他会话的通知不会直接改变本会话版本。
 
-Provider 的 UnAdvise 立即取消尚未提交的认证并清除已缓存的提交信息；
+Provider 的 UnAdvise 仅撤销界面事件绑定，不将事件重绑定等同于取消认证；
+Ready 结果继续受原有 5 秒有效期约束，未绑定事件期间不得序列化。
+主动取消、取消选中磁贴和 Shutdown 负责结束认证及清理结果；
 序列化开始前及序列化完成后均要求仍处于选中且已绑定事件的同一 activation。
 原有取消、磁贴切换、结果超时、请求关联和敏感数据擦除继续生效。
 已交给 Windows 的提交无法通过 Cancel 撤回，继续由 Windows 完成最终验证。
@@ -37,14 +39,31 @@ Provider 的 UnAdvise 立即取消尚未提交的认证并清除已缓存的提�
 
 新增测试覆盖锁定发生在认证期间、重复锁定、解锁后再次锁定、注销/断连、
 登录/连接通知、会话隔离、后台工作期间锁定可正常交付、解锁重锁拒绝旧结果、
-Ready 结果取消后不可消费，以及实际 Provider DLL 在 UnAdvise 后不提交凭据。
+Ready 结果取消后不可消费，以及实际 Provider DLL 在 UnAdvise 后不提交凭据、连续事件重绑定不改变认证状态。
 既有测试继续覆盖晚到成功、重复消费、结果过期、SID 归属和协议关联。
 这些测试不能替代 Windows 实际登录验收。
 
-本轮结果：原生 Release 构建及 149 项 CTest 全部通过；前端 70 项 Vitest、
+初版结果：原生 Release 构建及 149 项 CTest 全部通过；前端 70 项 Vitest、
 TypeScript 检查及 Vite 生产构建通过。原生构建日志未发现 C/C++ 编译警告或错误。
 构建记录位于 `out/session-lifecycle-build.log`、`out/native-tests.xml`、
 `out/session-lifecycle-web-test.log` 和 `out/session-lifecycle-web-build.log`。
+
+## 事件重绑定回归修正
+
+用户更新后的 12:28:33、12:28:37、12:28:40 三次尝试均绑定认证上下文，
+随后分别在 12:28:34、12:28:38、12:28:42 出现 auth.submissionUnreported，
+没有 auth.contextInvalidated。这表明本次应调查结果交付，而非继续修改锁定版本规则。
+该日志表示 Broker 未取得 SubmissionResult，单独不能证明 Windows 拒绝密码，
+也不能精确还原 LogonUI 的全部 COM 回调顺序。
+
+检查发现初版新增的 UnAdvise 取消行为同样会被 Advise 内部调用：
+当 Windows 在成功通知后重新绑定界面事件时，这条路径会清除 Ready 结果；
+再次 SetSelected 又会把 Cancelled 重置为 Waiting，与用户看到的回到初始状态一致。
+修正为仅解除回调绑定，不取消认证、不清除等待 ReportResult 的提交信息。
+未绑定期间的序列化禁令、激活代次校验及切换磁贴/Shutdown 的清理继续保留。
+
+新增实际 DLL 的连续 Advise / UnAdvise 状态保持测试，避免依赖 SetSelected 的重置来掩盖取消。
+后续原生完整检查为 150 项，日志为 `out/provider-rebind-build.log`；Windows 实际成功登录仍待用户复测。
 
 ## 用户实机复测
 

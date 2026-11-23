@@ -493,8 +493,9 @@ class Credential : public ICredentialProviderCredential
             advised_ = false;
             inputAvailable_ = inputActive_ = false;
             ++activation_;
-            runner_.Cancel();
-            submitted_.reset();
+            // LogonUI may detach/rebind callbacks while re-enumerating after
+            // CredentialsChanged. This is not a deselection or cancellation:
+            // preserve Ready (bounded by its TTL) and pending ReportResult data.
         }
         input_.Stop();
         StopDispatch();

@@ -801,6 +801,26 @@ TEST_F(ProviderUiTest, SelectedCredentialCannotSerializeAfterUnadvise)
     EXPECT_EQ(serialization.rgbSerialization, nullptr);
     CoTaskMemFree(message);
 }
+TEST_F(ProviderUiTest, EventRebindingDoesNotReplaceAuthenticationStateWithCancellation)
+{
+    auto status = [&] {
+        PWSTR text = nullptr;
+        EXPECT_EQ(credential->GetStringValue(1, &text), S_OK);
+        std::wstring result = text ? text : L"";
+        CoTaskMemFree(text);
+        return result;
+    };
+    const auto original = status();
+    ASSERT_FALSE(original.empty());
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    EXPECT_EQ(status(), original);
+    ASSERT_EQ(credential->UnAdvise(), S_OK);
+    EXPECT_EQ(status(), original);
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    EXPECT_EQ(status(), original);
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    EXPECT_EQ(status(), original);
+}
 TEST_F(ProviderUiTest, WindowsRejectionStaysVisibleWithoutAutomaticResubmission)
 {
     ASSERT_EQ(credential->Advise(events), S_OK);
