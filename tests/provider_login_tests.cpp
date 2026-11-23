@@ -1,4 +1,5 @@
 #include "fl/provider_diagnostics.hpp"
+#include "fl/provider_presentation.hpp"
 #include <gtest/gtest.h>
 using namespace fl;
 using namespace fl::provider;
@@ -194,7 +195,54 @@ TEST(ProviderLoginDiagnostics, ExplicitWhitelistContainsNoCredentialOrIdentityFi
     std::vector<std::string> keys;
     for (const auto &[key, value] : trace.items()) keys.push_back(key);
     EXPECT_EQ(keys, (std::vector<std::string>{"activation", "advised", "armed", "attempt", "automaticAttempt",
-        "credential", "entry", "entrySession", "event", "generation", "phase", "pid", "reason", "scenario", "selected", "session", "time"}));
+        "credential", "entry", "entrySession", "event", "generation", "phase", "pid", "reason", "scenario", "selected", "session", "surfaceActive", "time"}));
     EXPECT_EQ(trace.at("generation"), 10);
     EXPECT_EQ(trace.at("phase"), static_cast<int>(Phase::Ready));
+}
+TEST(ProviderLogin, AuthorizedAutomaticEntryOwnsSurfaceAndSubmissionWithoutSetSelected)
+{
+    LoginActivation login;
+    login.Observe(Entry(), 6, CPUS_LOGON);
+    EXPECT_FALSE(login.UseSurface(false));
+    login.Claimed(true);
+    EXPECT_FALSE(login.UseSurface(false));
+    login.Started();
+    EXPECT_EQ(login.selection, TileSelection::Unknown);
+    EXPECT_TRUE(login.UseSurface(false));
+    EXPECT_TRUE(login.CanSubmit(false, true));
+    EXPECT_FALSE(login.CanSubmit(false, false));
+    // Windows may skip SetSelected when immediately serializing an automatic credential.
+    EXPECT_TRUE(IsVisible(DisplayState::Recognizing, login.UseSurface(false), true, true));
+    EXPECT_TRUE(IsVisible(DisplayState::Failed, login.UseSurface(false), true, false));
+}
+TEST(ProviderLogin, AutomaticFailureKeepsFeedbackAndManualRetrySurfaceWithoutAutoRetry)
+{
+    LoginActivation login;
+    login.Observe(Entry(), 6, CPUS_LOGON);
+    login.Claimed(true);
+    login.Started();
+    EXPECT_FALSE(login.AutoFlow(Phase::Failed));
+    EXPECT_TRUE(login.UseSurface(false));
+    login.automaticAttempt = false; // Explicit manual retry, as in Credential::StartTask.
+    EXPECT_TRUE(login.UseSurface(false));
+    EXPECT_FALSE(login.AutoFlow(Phase::Recognizing));
+    login.Deselect();
+    EXPECT_FALSE(login.UseSurface(false));
+    EXPECT_FALSE(login.CanSubmit(false, true));
+}
+TEST(ProviderLogin, EntryCompletionAndRebindingCannotGrantUnselectedSubmission)
+{
+    LoginActivation login;
+    auto state = Entry();
+    login.Observe(state, 6, CPUS_LOGON);
+    EXPECT_FALSE(login.CanSubmit(false, true));
+    login.Claimed(true);
+    login.Started();
+    state.autoAttemptGeneration = state.generation;
+    login.Observe(state, 6, CPUS_LOGON);
+    EXPECT_TRUE(login.CanSubmit(false, true));
+    state.active = false;
+    login.Observe(state, 6, CPUS_LOGON);
+    EXPECT_FALSE(login.CanSubmit(false, true));
+    EXPECT_TRUE(login.CanSubmit(true, true)); // Ordinary genuinely selected tile.
 }

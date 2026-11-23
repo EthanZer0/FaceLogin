@@ -14,6 +14,7 @@ inline Json LifecycleTrace(const LoginActivation &login, const AttemptSnapshot &
             {"entry", login.entry}, {"armed", login.armed}, {"automaticAttempt", login.automaticAttempt},
             {"attempt", attempt.id}, {"phase", static_cast<int>(attempt.phase)},
             {"activation", activation}, {"selected", selected}, {"advised", advised},
+            {"surfaceActive", login.UseSurface(selected)},
             {"scenario", scenario}, {"time", GetTickCount64()}};
 }
 void WriteLifecycleTrace(Json record) noexcept;

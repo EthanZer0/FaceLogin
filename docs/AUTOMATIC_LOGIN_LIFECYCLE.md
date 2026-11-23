@@ -24,7 +24,8 @@ LoginActivation 分开维护登录入口分类、一次性资格、已授权待�
 普通按键/手动路径仍要求选中；明确取消选中后重新选中同一入口不再自动开始。
 
 GetSerialization 不再通过自行调用 SetSelected 来假定磁贴已选中。
-打包前后仍检查真实的 selected/advised/activation；本轮未放宽凭据释放边界。
+后续空白界面修正：打包前后检查事件绑定、激活代次，以及真实选中或有效的开机入口交互资格。
+自动登录不再强制要求 Windows 先调用 SetSelected；未授权和明确取消选中的路径仍被拒绝。
 提前完成识别时可以通知 Windows 选择磁贴；首次实际选中后重新安排成功反馈结束的提交通知。
 成功反馈有效期规则保持原样，不会在尚未选中时提前消耗成功动画的等待状态。
 
@@ -75,3 +76,29 @@ Provider 本地 attempt 与 Broker request/attempt 不保证数字相同；结�
 记录位于 `out/automatic-entry-build.log`、`out/native-tests.xml`、
 `out/automatic-entry-web-tests.log` 和 `out/automatic-entry-web-build.log`。
 开发安装包为未签名产物，不代表签名发布或真实 Windows 认证验收已经完成。
+
+## 2026-11-23 14:50 启动空白回归
+
+日志原始时间为 UTC 06:50，本地时间为 14:50。BootType=1，为快速启动路径。
+14:50:37 Broker 允许领取入口 35，Provider PID 44252 启动自动尝试，
+随后 Windows 直接调用 GetSerialization，记录 notSelected；此时没有 SetSelected。
+直到 14:50:57 超时，selected 一直为 false。第一次 SetSelected 出现在 14:51:03。
+因此初版在允许提前启动的同时，仍将显示、输入和提交全部绑定到 selected 的假设不成立。
+微软 GetCredentialCount 文档说明自动登录会立即调用默认磁贴的 GetSerialization：
+https://learn.microsoft.com/en-us/windows/win32/api/credentialprovider/nf-credentialprovider-icredentialprovider-getcredentialcount
+
+引入 entrySurface：仅在服务成功授权且该次自动尝试实际启动后建立，入口完成/更新或明确取消选中即清除。
+由真实选中或该交互资格统一控制动画、原生回退、输入、成功反馈、Ready 通知和序列化。
+未领取、领取被拒、仅有入口标记、未知/无效场景均不能获得该资格。
+人工重试不恢复自动启动资格，但在未切走的同一有效开机入口中保留失败反馈与输入能力。
+GetSerialization 不自行调用 SetSelected；打包前后仍校验资格、绑定和 activation，Broker 的 SID/会话验证不变。
+诊断新增 surfaceActive，可与 selected 对照。
+
+另有独立的 Worker 超时：14:50:57 记录 ipc.timeout;worker.exit=259、sessionStopFailed 和 vision.timeout；
+14:50:58 常驻模型重建。现有数据不能证明是没有检测到人脸、模型慢或恢复后的设备/进程阻塞。
+未调整时间预算或盲目重试；auth.workerFailed 新增 stage、resident、framesReceived、elapsedMs、
+request/attempt/session，以区分后续首次帧和中途阻塞。此超时根因尚未确认，不能宣告修复。
+
+新增三项开机无 SetSelected 的交互/提交、失败重试、入口失效测试，并更新诊断字段白名单。
+本次原生 Release 构建及 165 项 CTest 全部通过；记录 out/boot-blank-build.log。
+实机图案显示、成功提交与快速启动 Worker 恢复仍需用户更新后复测。
