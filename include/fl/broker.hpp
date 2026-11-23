@@ -8,6 +8,7 @@
 #include <thread>
 #include <set>
 #include <condition_variable>
+#include <functional>
 #include <map>
 namespace fl
 {
@@ -77,6 +78,12 @@ class Broker
     };
     std::shared_ptr<const ResidentModel> resident_;
     std::optional<Json> residentPreparingSettings_;
+    struct PreparingVision
+    {
+        std::wstring sid;
+        std::string compatibility;
+    };
+    std::optional<PreparingVision> residentPreparingVision_;
     bool residentPreparing_ = false;
     bool residentRefreshPending_ = true;
     uint64_t residentSessionSequence_ = 0;
@@ -128,7 +135,8 @@ class Broker
     void RunResidentMaintenance();
     static std::optional<ModelFileStamps> ReadModelFileStamps(const std::filesystem::path &, const Json &) noexcept;
     static bool ResidentFilesMatch(const ResidentModel &) noexcept;
-    std::shared_ptr<const ResidentModel> WaitForResident(const Json &settings, DWORD waitMs);
+    std::shared_ptr<const ResidentModel> WaitForResident(const Json &settings, ULONGLONG deadline,
+        const std::function<void(const PreparingVision &)> &onPreparing);
     std::shared_ptr<Worker> FindVerifiedResident(const Json &settings, const ModelManifest &);
     std::string ResidentStatus(bool configured, const std::optional<Json> &expected);
 

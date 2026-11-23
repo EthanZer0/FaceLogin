@@ -421,9 +421,10 @@ bool Broker::ResidentFilesMatch(const ResidentModel &resident) noexcept
     }
     catch (...) { return false; }
 }
-std::shared_ptr<const Broker::ResidentModel> Broker::WaitForResident(const Json &settings, DWORD waitMs)
+std::shared_ptr<const Broker::ResidentModel> Broker::WaitForResident(const Json &settings, ULONGLONG deadline,
+    const std::function<void(const PreparingVision &)> &onPreparing)
 {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
+    bool notifiedPreparing = false;
     std::unique_lock lock(residentMutex_);
     for (;;)
     {
@@ -433,8 +434,19 @@ std::shared_ptr<const Broker::ResidentModel> Broker::WaitForResident(const Json 
             return resident_ && resident_->settings == settings && resident_->worker->Alive() ? resident_ : nullptr;
         if (!residentRefreshPending_ && residentPreparingSettings_ && *residentPreparingSettings_ != settings)
             return {};
-        if (residentChanged_.wait_until(lock, deadline) == std::cv_status::timeout)
+        const auto remaining = auth::Remaining(deadline, GetTickCount64());
+        if (!remaining)
             return {};
+        if (!residentRefreshPending_ && !notifiedPreparing && residentPreparingVision_)
+        {
+            const auto preparing = *residentPreparingVision_;
+            notifiedPreparing = true;
+            lock.unlock();
+            onPreparing(preparing);
+            lock.lock();
+            continue;
+        }
+        residentChanged_.wait_for(lock, std::chrono::milliseconds(remaining));
     }
 }
 std::shared_ptr<Worker> Broker::FindVerifiedResident(const Json &settings, const ModelManifest &manifest)
@@ -473,6 +485,7 @@ void Broker::RunResidentMaintenance()
             residentRefreshPending_ = false;
             residentPreparing_ = true;
             residentPreparingSettings_.reset();
+            residentPreparingVision_.reset();
         }
         std::shared_ptr<const ResidentModel> replacement, retired;
         ULONGLONG prepareStarted = 0, verifiedAt = 0;
@@ -501,6 +514,12 @@ void Broker::RunResidentMaintenance()
                 verifiedAt = GetTickCount64();
                 const auto deadline = GetTickCount64() + auth::WorkerTimeoutMs;
                 auto worker = std::make_shared<Worker>(config, false, deadline, &stop_);
+                {
+                    std::lock_guard lock(residentMutex_);
+                    if (!residentRefreshPending_ && !stop_)
+                        residentPreparingVision_ = PreparingVision{worker->Sid(), manifest.compatibility};
+                }
+                residentChanged_.notify_all();
                 worker->WaitReady(auth::TimeLeft(deadline), &stop_);
                 auto after = ReadModelFileStamps(directory, manifest.document);
                 if (before && after && before != after)
@@ -518,6 +537,7 @@ void Broker::RunResidentMaintenance()
             std::lock_guard lock(residentMutex_);
             residentPreparing_ = false;
             residentPreparingSettings_.reset();
+            residentPreparingVision_.reset();
             if (!residentRefreshPending_ && !stop_)
             {
                 retired = std::exchange(resident_, std::move(replacement));
@@ -1287,6 +1307,17 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     const bool useResident = config.value("resident", false);
     std::shared_ptr<const ResidentModel> verifiedModel;
     std::shared_ptr<Worker> resident;
+    AuthWorkers workers(end);
+    std::wstring earlyCaptureSid;
+    auto readFaces = [&]() {
+        std::lock_guard lock(storeMutex_);
+        return store_.ReadFaceRows();
+    };
+    auto startCapture = [&](const std::wstring &sid, ULONGLONG deadline) {
+        auto captureConfig = config;
+        captureConfig["frameAclSid"] = Utf8(sid);
+        return std::make_unique<Worker>(captureConfig, true, deadline, &stop_);
+    };
     if (useResident)
     {
         // The sign-in thread is already running in Broker. If prewarm is
@@ -1294,8 +1325,37 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
         constexpr DWORD ResidentWaitMs = 1200;
         timing.stage = "waitResident";
         const auto waitStarted = GetTickCount64();
-        auto candidate = WaitForResident(ResidentSettings(config), auth::TimeLeft(end, ResidentWaitMs));
+        const ULONGLONG waitDeadline = std::min(end, waitStarted + ResidentWaitMs);
+        auto candidate = WaitForResident(ResidentSettings(config), waitDeadline, [&](const PreparingVision &preparing) {
+            const auto rowsStarted = GetTickCount64();
+            const auto rows = readFaces();
+            timing.Record("earlyCaptureFaceRowsMs", rowsStarted);
+            if (stop_ || !rows.CanMatch(preparing.compatibility, owner) ||
+                std::none_of(rows.usable.begin(), rows.usable.end(), [&](const FaceTemplate &face) {
+                    return face.compatibility == preparing.compatibility && (owner.empty() || face.sid == owner);
+                }) || !auth::Remaining(waitDeadline, GetTickCount64()))
+                return;
+            if (readOwner("beforeEarlyCapture") != owner)
+                rejectSession("beforeEarlyCapture", "ownerChanged", SessionEpoch(p.session, SessionScope::Authentication),
+                              WTSGetActiveConsoleSessionId());
+            const auto captureStarted = GetTickCount64();
+            try
+            {
+                earlyCaptureSid = preparing.sid;
+                workers.capture = startCapture(earlyCaptureSid, waitDeadline);
+                timing.Record("earlyCaptureLaunchedFromBeginMs", started);
+            }
+            catch (const std::exception &error)
+            {
+                earlyCaptureSid.clear();
+                try { Log("auth.earlyCaptureFailed", {{"attempt", request.attempt}, {"error", error.what()}}); }
+                catch (...) {}
+            }
+            timing.Record("earlyCaptureLaunchMs", captureStarted);
+        });
         timing.Record("residentWaitMs", waitStarted);
+        if (candidate)
+            timing.Record("residentReadyObservedFromBeginMs", started);
         if (stop_)
             throw std::runtime_error("service.stopping");
         if (candidate && candidate->files)
@@ -1311,6 +1371,12 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
                 ScheduleResidentRefresh();
             timing.Record("modelIdentityCheckMs", checkStarted);
         }
+    }
+    if (workers.capture && (!resident || resident->Sid() != earlyCaptureSid))
+    {
+        workers.capture->Invalidate();
+        workers.capture.reset();
+        timing.Record("earlyCaptureDiscardedFromBeginMs", started);
     }
     const auto liveness = config.value("liveness", std::string("none"));
     ModelManifest manifest;
@@ -1332,11 +1398,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     try { timing.durations["modelVerification"] = verifiedModel ? "residentVerified" : "full"; } catch (...) {}
     timing.stage = "readFaceRows";
     const auto facesStarted = GetTickCount64();
-    FaceRows rows;
-    {
-        std::lock_guard lock(storeMutex_);
-        rows = store_.ReadFaceRows();
-    }
+    const auto rows = readFaces();
     timing.Record("readFaceRowsMs", facesStarted);
     if (!rows.damaged.empty())
         Log("store.facesDamaged", {{"count", rows.damaged.size()}});
@@ -1349,17 +1411,18 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     timing.stage = "startWorker";
     const auto workerStarted = GetTickCount64();
     timing.workerMode = resident ? "resident" : useResident ? "coldNoResident" : "cold";
-    AuthWorkers workers(end);
     if (resident)
     {
         try
         {
-            auto captureConfig = config;
-            captureConfig["frameAclSid"] = Utf8(resident->Sid());
-            workers.capture = std::make_unique<Worker>(captureConfig, true, end, &stop_);
+            const bool early = static_cast<bool>(workers.capture);
+            if (!early)
+                workers.capture = startCapture(resident->Sid(), end);
             resident->StartSession(*workers.capture, ++residentSessionSequence_, config.value("rotation", 0),
                                    auth::TimeLeft(end, 2000), &stop_);
             workers.active = resident.get();
+            if (early)
+                timing.Record("earlyCaptureAttachedFromBeginMs", started);
         }
         catch (const std::exception &error)
         {

@@ -33,3 +33,9 @@ Broker 在已受保护的本机 NTFS 模型目录内，保存通过 SHA-256 校�
 - `mfEnumerateMs` 和 `mfSelectMs` 分别是枚举设备和选定设备。随后是 `mfActivateMs` 的源激活、`mfReaderMs` 的读取器创建及 `mfFormatMs` 的媒体类型协商与结果读取。
 - `mfAttemptMs` 包含整个 Media Foundation 尝试，包括已记录的子阶段。回退到 DirectShow 时另外记录 `mfCleanupMs` 及 `directShowOpenMs`，未进入的阶段省略。
 - `firstReadMs` 仍从 Capture 开始读取首帧计时。不要把 `cameraOpenMs`、Media Foundation 子阶段及 Vision 取帧等待直接相加，它们包含重叠区间。
+
+## 相机打开与常驻预热重叠
+
+Broker 已授权当前登录会话并取得摄像头租约后，若同一设置的常驻 Vision 已启动且仍在加载，可以用该实例的 SID 启动本次 Capture。此时只打开设备。Vision 完成预热、模型文件核验和档案检查后，才向同一 Capture 请求第一帧。等待沿用原 1,200 ms 上限。如果预热失败、超时或实例变化，先释放提前启动的 Capture，再走原有路径。
+
+`earlyCaptureLaunchMs` 记录提前启动 Capture 进程的调用耗时，`earlyCaptureLaunchedFromBeginMs` 和 `residentReadyObservedFromBeginMs` 是 Broker 观察到的里程碑。出现 `earlyCaptureAttachedFromBeginMs` 才表示认证确实复用了提前启动的 Capture。比较时以 `firstAnalysisFromBeginMs`、`taskToReadyMs` 为主，`visionFirstFetchMs` 可能随相机打开移到更早的阶段而缩短。常驻已就绪的样本可用作对照。
