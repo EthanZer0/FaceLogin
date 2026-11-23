@@ -1,12 +1,67 @@
 #include "fl/auth_terminal.hpp"
 #include "fl/auth_session.hpp"
 #include "fl/auth_diagnostics.hpp"
+#include "fl/session_epochs.hpp"
 #include "fl/protocol.hpp"
 #include <gtest/gtest.h>
 #include <atomic>
 #include <exception>
 #include <thread>
 using namespace fl;
+TEST(SessionEpochs, LockDuringEarlyAuthenticationOnlyEndsEnrollment)
+{
+    SessionEpochs epochs;
+    epochs.Observe(WTS_SESSION_LOGON);
+    const auto authentication = epochs.For(SessionScope::Authentication);
+    const auto enrollment = epochs.For(SessionScope::Enrollment);
+    epochs.Observe(WTS_SESSION_LOCK);
+    EXPECT_EQ(epochs.For(SessionScope::Authentication), authentication);
+    EXPECT_NE(epochs.For(SessionScope::Enrollment), enrollment);
+    epochs.Observe(WTS_SESSION_LOCK);
+    EXPECT_EQ(epochs.For(SessionScope::Authentication), authentication);
+}
+TEST(SessionEpochs, UnlockRelockInvalidatesOldAttemptInSameWindowsSession)
+{
+    SessionEpochs epochs;
+    epochs.Observe(WTS_SESSION_LOCK);
+    const auto oldAttempt = epochs.authentication;
+    epochs.Observe(WTS_SESSION_UNLOCK);
+    EXPECT_NE(epochs.authentication, oldAttempt);
+    const auto newAttempt = epochs.authentication;
+    epochs.Observe(WTS_SESSION_LOCK);
+    EXPECT_EQ(epochs.authentication, newAttempt);
+    EXPECT_NE(epochs.authentication, oldAttempt);
+}
+TEST(SessionEpochs, LogoutAndDisconnectEndBothScopes)
+{
+    for (DWORD event : {WTS_SESSION_LOGOFF, WTS_CONSOLE_DISCONNECT, WTS_REMOTE_DISCONNECT})
+    {
+        SessionEpochs epochs;
+        const auto previous = epochs;
+        epochs.Observe(event);
+        EXPECT_NE(epochs.enrollment, previous.enrollment) << event;
+        EXPECT_NE(epochs.authentication, previous.authentication) << event;
+        EXPECT_TRUE(SessionEpochs::EndsEnrollment(event));
+    }
+}
+TEST(SessionEpochs, ArrivalAndReadinessNotificationsDoNotInvalidateAuthentication)
+{
+    SessionEpochs epochs;
+    epochs.Observe(WTS_SESSION_LOCK);
+    const auto previous = epochs;
+    for (DWORD event : {WTS_SESSION_LOGON, WTS_CONSOLE_CONNECT, WTS_REMOTE_CONNECT, WTS_SESSION_REMOTE_CONTROL})
+        epochs.Observe(event);
+    EXPECT_EQ(epochs.authentication, previous.authentication);
+    EXPECT_EQ(epochs.enrollment, previous.enrollment);
+}
+TEST(SessionEpochs, OtherSessionCannotInvalidateBoundSession)
+{
+    std::map<DWORD, SessionEpochs> sessions;
+    const auto bound = sessions[6];
+    sessions[7].Observe(WTS_SESSION_LOGOFF);
+    EXPECT_EQ(sessions[6].authentication, bound.authentication);
+    EXPECT_EQ(sessions[6].enrollment, bound.enrollment);
+}
 TEST(AuthSessionDiagnostics, KeepsCorrelationEpochsAndElapsedTime)
 {
     const auth::SessionTraceContext context{21, 7, 3, 4, CPUS_UNLOCK_WORKSTATION, 100};
@@ -25,7 +80,7 @@ TEST(AuthSessionDiagnostics, ContainsOnlyExplicitDiagnosticFields)
     const auto trace = auth::SessionTrace({1, 2, 3, 4, CPUS_LOGON, 100}, "bind", "begin", 4, 3, 100);
     std::vector<std::string> keys;
     for (auto it = trace.begin(); it != trace.end(); ++it) keys.push_back(it.key());
-    EXPECT_EQ(keys, (std::vector<std::string>{"activeSession", "attempt", "elapsedMs", "expectedEpoch",
+    EXPECT_EQ(keys, (std::vector<std::string>{"activeSession", "attempt", "elapsedMs", "epochScope", "expectedEpoch",
         "observedEpoch", "pid", "reason", "request", "scenario", "session", "stage", "startedTick"}));
 }
 TEST(AuthSessionDiagnostics, DoesNotUnderflowElapsedTime)

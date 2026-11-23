@@ -493,6 +493,8 @@ class Credential : public ICredentialProviderCredential
             advised_ = false;
             inputAvailable_ = inputActive_ = false;
             ++activation_;
+            runner_.Cancel();
+            submitted_.reset();
         }
         input_.Stop();
         StopDispatch();
@@ -630,7 +632,7 @@ class Credential : public ICredentialProviderCredential
             uint64_t generation;
             {
                 std::lock_guard lock(control_);
-                if (!selected_)
+                if (!selected_ || !advised_)
                     return S_OK;
                 HWND owner = surface_.Owner();
                 if (keyboardAttempt_ && owner && !fl::provider::CheckInputContext(owner).active)
@@ -653,7 +655,7 @@ class Credential : public ICredentialProviderCredential
             auto packed = fl::Serialize(data->identity, data->password, scenario_, apis);
             data->password = fl::Secret{};
             std::lock_guard lock(control_);
-            if (!selected_ || generation != activation_)
+            if (!selected_ || !advised_ || generation != activation_)
             {
                 runner_.Complete(false);
                 return S_OK;

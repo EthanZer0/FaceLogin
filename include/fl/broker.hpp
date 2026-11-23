@@ -1,4 +1,5 @@
 #pragma once
+#include "session_epochs.hpp"
 #include "storage.hpp"
 #include "protocol.hpp"
 #include "model.hpp"
@@ -64,8 +65,8 @@ class Broker
     uint64_t residentSessionSequence_ = 0;
     std::atomic_bool &stop_;
     std::mutex sessionEpochMutex_, bootEvidenceMutex_;
-    std::map<DWORD, uint64_t> sessionEpochs_;
-    uint64_t SessionEpoch(DWORD session);
+    std::map<DWORD, SessionEpochs> sessionEpochs_;
+    uint64_t SessionEpoch(DWORD session, SessionScope scope = SessionScope::Enrollment);
     struct Pending
     {
         std::string sid, nonce, compatibility;

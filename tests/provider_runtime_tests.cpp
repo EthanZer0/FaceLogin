@@ -2,6 +2,7 @@
 #include "fl/provider_input.hpp"
 #include "fl/provider_presentation.hpp"
 #include "fl/verified_feedback.hpp"
+#include "fl/session_epochs.hpp"
 #include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
@@ -162,6 +163,56 @@ TEST(ProviderAttempt, ReadyExpiresWithoutUiCallbackAndCannotBeConsumed)
     ASSERT_TRUE(runner.WaitIdle(2000));
     EXPECT_EQ(runner.Snapshot().phase, Phase::Failed);
     EXPECT_EQ(runner.Snapshot().status, "provider.expired");
+    EXPECT_FALSE(runner.Consume());
+}
+TEST(ProviderAttempt, CancellationClearsReadyCredentialBeforeSerialization)
+{
+    AttemptRunner runner([] {});
+    ASSERT_TRUE(runner.Start([](auto &, const auto &) { return TestCredential(); }, {}));
+    ASSERT_TRUE(WaitFor([&] { return runner.Snapshot().phase == Phase::Ready; }));
+    runner.Cancel();
+    ASSERT_TRUE(runner.WaitIdle(2000));
+    EXPECT_EQ(runner.Snapshot().phase, Phase::Cancelled);
+    EXPECT_FALSE(runner.Consume());
+}
+TEST(ProviderAttempt, LockNotificationDuringBackendWorkDoesNotDiscardValidResult)
+{
+    fl::SessionEpochs epochs;
+    const auto bound = epochs.authentication;
+    AttemptRunner runner([] {});
+    std::atomic_bool entered = false, release = false;
+    ASSERT_TRUE(runner.Start([&](auto &cancel, const auto &) {
+        entered = true;
+        while (!release && !cancel) Sleep(1);
+        if (epochs.authentication != bound) throw std::runtime_error("auth.sessionChanged");
+        return TestCredential();
+    }, {}));
+    ASSERT_TRUE(WaitFor([&] { return entered.load(); }));
+    epochs.Observe(WTS_SESSION_LOCK);
+    release = true;
+    ASSERT_TRUE(WaitFor([&] { return runner.Snapshot().phase == Phase::Ready; }));
+    EXPECT_TRUE(runner.Consume());
+    runner.Complete(true);
+    ASSERT_TRUE(runner.WaitIdle(2000));
+}
+TEST(ProviderAttempt, UnlockRelockDuringBackendWorkRejectsOldResult)
+{
+    fl::SessionEpochs epochs;
+    const auto bound = epochs.authentication;
+    AttemptRunner runner([] {});
+    std::atomic_bool entered = false, release = false;
+    ASSERT_TRUE(runner.Start([&](auto &cancel, const auto &) {
+        entered = true;
+        while (!release && !cancel) Sleep(1);
+        if (epochs.authentication != bound) throw std::runtime_error("auth.sessionChanged");
+        return TestCredential();
+    }, {}));
+    ASSERT_TRUE(WaitFor([&] { return entered.load(); }));
+    epochs.Observe(WTS_SESSION_UNLOCK);
+    epochs.Observe(WTS_SESSION_LOCK);
+    release = true;
+    ASSERT_TRUE(runner.WaitIdle(2000));
+    EXPECT_EQ(runner.Snapshot().status, "auth.sessionChanged");
     EXPECT_FALSE(runner.Consume());
 }
 TEST(ProviderAttempt, ClosedAuthPipeIsReportedAsCommunicationFailure)

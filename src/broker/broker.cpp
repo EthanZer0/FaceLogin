@@ -18,26 +18,28 @@ namespace
 {
 void Log(const char *event, Json details);
 }
-uint64_t Broker::SessionEpoch(DWORD session)
+uint64_t Broker::SessionEpoch(DWORD session, SessionScope scope)
 {
     std::lock_guard lock(sessionEpochMutex_);
     auto found = sessionEpochs_.find(session);
-    return found == sessionEpochs_.end() ? 0 : found->second;
+    return found == sessionEpochs_.end() ? 0 : found->second.For(scope);
 }
 void Broker::SessionChanged(DWORD event, DWORD session, ULONGLONG receivedTick)
 {
     if (!receivedTick) receivedTick = GetTickCount64();
     ULONGLONG epochChangedTick = 0;
-    uint64_t before = SessionEpoch(session), after = before;
-    if (event == WTS_SESSION_LOGOFF || event == WTS_SESSION_LOCK || event == WTS_REMOTE_DISCONNECT ||
-        event == WTS_CONSOLE_DISCONNECT)
+    SessionEpochs before, after;
     {
-        {
-            std::lock_guard lock(sessionEpochMutex_);
-            before = sessionEpochs_[session];
-            after = ++sessionEpochs_[session];
+        std::lock_guard lock(sessionEpochMutex_);
+        auto &versions = sessionEpochs_[session];
+        before = versions;
+        versions.Observe(event);
+        after = versions;
+        if (before.enrollment != after.enrollment || before.authentication != after.authentication)
             epochChangedTick = GetTickCount64();
-        }
+    }
+    if (SessionEpochs::EndsEnrollment(event))
+    {
         std::lock_guard lock(enrollmentMutex_);
         if (enrollment_ && enrollment_->session == session)
             enrollment_->cancel = true;
@@ -45,7 +47,8 @@ void Broker::SessionChanged(DWORD event, DWORD session, ULONGLONG receivedTick)
     try {
         Log("session.notification", {{"notification", event}, {"session", session}, {"pid", GetCurrentProcessId()},
             {"receivedTick", receivedTick}, {"epochChangedTick", epochChangedTick},
-            {"previousEpoch", before}, {"observedEpoch", after},
+            {"previousEpoch", before.enrollment}, {"observedEpoch", after.enrollment},
+            {"previousAuthEpoch", before.authentication}, {"observedAuthEpoch", after.authentication},
             {"activeSession", WTSGetActiveConsoleSessionId()}});
     } catch (...) { /* Diagnostics must not change session handling. */ }
     const bool activeConsole = session != MAXDWORD && session == WTSGetActiveConsoleSessionId();
@@ -1028,7 +1031,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
 {
     const ULONGLONG started = GetTickCount64();
     const ULONGLONG end = started + auth::TotalMs;
-    auto epoch = SessionEpoch(p.session);
+    auto epoch = SessionEpoch(p.session, SessionScope::Authentication);
     if (request.type != Message::BeginAuthentication)
         throw std::runtime_error("auth.notStarted");
     if (!request.attempt)
@@ -1048,7 +1051,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     };
     auto readOwner = [&](const char *stage) {
         const auto activeSession = WTSGetActiveConsoleSessionId();
-        const auto observedEpoch = SessionEpoch(p.session);
+        const auto observedEpoch = SessionEpoch(p.session, SessionScope::Authentication);
         if (p.session == MAXDWORD)
             rejectSession(stage, "invalidSession", observedEpoch, activeSession);
         if (p.session != activeSession)
@@ -1146,7 +1149,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     while (GetTickCount64() < end && !stop_)
     {
         if (readOwner("beforeFrame") != owner)
-            rejectSession("beforeFrame", "ownerChanged", SessionEpoch(p.session), WTSGetActiveConsoleSessionId());
+            rejectSession("beforeFrame", "ownerChanged", SessionEpoch(p.session, SessionScope::Authentication), WTSGetActiveConsoleSessionId());
         auto remaining = end > GetTickCount64() ? end - GetTickCount64() : 0;
         if (!remaining)
             break;
@@ -1171,7 +1174,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             }
             throw;
         }
-        const auto frameEpoch = SessionEpoch(p.session);
+        const auto frameEpoch = SessionEpoch(p.session, SessionScope::Authentication);
         if (frameEpoch != epoch)
             rejectSession("afterFrame", "epochChanged", frameEpoch, WTSGetActiveConsoleSessionId());
         if (frame.contains("livenessScore") && frame["livenessScore"].is_number())
@@ -1212,9 +1215,9 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             Identity identity;
             Secret password;
             if (readOwner("beforeCredentialRead") != owner)
-                rejectSession("beforeCredentialRead", "ownerChanged", SessionEpoch(p.session), WTSGetActiveConsoleSessionId());
+                rejectSession("beforeCredentialRead", "ownerChanged", SessionEpoch(p.session, SessionScope::Authentication), WTSGetActiveConsoleSessionId());
             if (!owner.empty() && candidate != owner)
-                rejectSession("beforeCredentialRead", "candidateOwnerMismatch", SessionEpoch(p.session), WTSGetActiveConsoleSessionId());
+                rejectSession("beforeCredentialRead", "candidateOwnerMismatch", SessionEpoch(p.session, SessionScope::Authentication), WTSGetActiveConsoleSessionId());
             auth::TimeLeft(end);
             {
                 std::lock_guard lock(storeMutex_);
@@ -1223,7 +1226,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
                 password = store_.Password(candidate);
             }
             if (readOwner("afterCredentialRead") != owner)
-                rejectSession("afterCredentialRead", "ownerChanged", SessionEpoch(p.session), WTSGetActiveConsoleSessionId());
+                rejectSession("afterCredentialRead", "ownerChanged", SessionEpoch(p.session, SessionScope::Authentication), WTSGetActiveConsoleSessionId());
             attempt.Transition(request.attempt, p.session, AuthState::ReadyToSubmit);
             auto encrypted = ProtectBytes({reinterpret_cast<const BYTE *>(password.c_str()),
                                            (password.view().size() + 1) * sizeof(wchar_t)});
@@ -1231,7 +1234,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             result.type = Message::AuthenticationResult;
             SetBody(result, {{"ok", true}, {"identity", identity}, {"credential", encrypted}});
             if (readOwner("beforeCredentialDelivery") != owner)
-                rejectSession("beforeCredentialDelivery", "ownerChanged", SessionEpoch(p.session), WTSGetActiveConsoleSessionId());
+                rejectSession("beforeCredentialDelivery", "ownerChanged", SessionEpoch(p.session, SessionScope::Authentication), WTSGetActiveConsoleSessionId());
             const auto deliveryTimeout = auth::TimeLeft(end, auth::TerminalAckMs);
             terminalStarted = true;
             WriteEnvelope(pipe, result, &stop_, deliveryTimeout);

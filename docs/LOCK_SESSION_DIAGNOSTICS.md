@@ -1,7 +1,8 @@
 # 锁屏立即触发失败的诊断取证
 
-本轮补充诊断，不改变锁屏事件的版本递增、账户归属验证、凭据释放条件或按键触发规则。
-故障尚未宣告修复。真实复现在另一台低性能设备；开发电脑的历史日志不算此次故障证据。
+本文件最初对应诊断提交 `292cb0e`。后续已在开发电脑捕获到锁定通知使认证版本失效的真实记录，
+并拆分录入与认证版本；修复内容和待实机验收项目见 [生命周期修复记录](LOCK_SESSION_LIFECYCLE.md)。
+以下取证方法仍适用，但不能再把修复构建中的锁定通知等同于认证版本递增。
 
 ## 在复现设备上操作
 
@@ -32,6 +33,9 @@ UI 提示是否仍出现不是本轮诊断交付的通过标准；本轮目的�
 关联字段包含 `pid`、`session`、`request`、`attempt`、`scenario`、`expectedEpoch`、`observedEpoch`、`elapsedMs`。
 `request`、`attempt` 不保证跨进程或重启唯一，必须结合 Broker PID、会话和时间段分析。
 通知还记录 `notification` 数字、`previousEpoch` 和 `activeSession`。
+修复构建中，`previousEpoch` / `observedEpoch` 表示录入版本，新增
+`previousAuthEpoch` / `observedAuthEpoch` 表示认证版本。认证上下文日志显式标记
+`epochScope: authentication`；分析时必须比较同一作用域的版本。
 常用 WTS 通知：5 登录、6 注销、7 锁定、8 解锁、15（0xF）桌面就绪，1/2 控制台连接/断开，3/4 远程连接/断开。
 
 ## 失效原因与阶段

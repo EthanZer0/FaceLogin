@@ -785,6 +785,22 @@ TEST_F(ProviderUiTest, UnadviseRevokesCallbacksAndReselectionDoesNotAutostart)
     EXPECT_FALSE(automatic);
     EXPECT_EQ(credential->CommandLinkClicked(3), S_OK);
 }
+TEST_F(ProviderUiTest, SelectedCredentialCannotSerializeAfterUnadvise)
+{
+    ASSERT_EQ(credential->Advise(events), S_OK);
+    BOOL automatic = FALSE;
+    ASSERT_EQ(credential->SetSelected(&automatic), S_OK);
+    ASSERT_EQ(credential->UnAdvise(), S_OK);
+    CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE response;
+    CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION serialization{};
+    PWSTR message = nullptr;
+    CREDENTIAL_PROVIDER_STATUS_ICON icon;
+    ASSERT_EQ(credential->GetSerialization(&response, &serialization, &message, &icon), S_OK);
+    EXPECT_EQ(response, CPGSR_NO_CREDENTIAL_NOT_FINISHED);
+    EXPECT_EQ(serialization.cbSerialization, 0u);
+    EXPECT_EQ(serialization.rgbSerialization, nullptr);
+    CoTaskMemFree(message);
+}
 TEST_F(ProviderUiTest, WindowsRejectionStaysVisibleWithoutAutomaticResubmission)
 {
     ASSERT_EQ(credential->Advise(events), S_OK);
