@@ -65,6 +65,7 @@
   "service.unavailable": "无法连接 FaceLogin 服务，请检查安装和服务状态。",
   "model.missing": "模型文件不存在",
   "model.hash": "模型校验失败，请重新导入模型包。",
+  "model.changed": "识别模型已变化，请重新尝试。",
   "model.incomplete": "模型包不完整",
   "model.useActivation": "请使用启用模型按钮切换模型",
   "ipc.adminRequired": "此操作需要管理员权限",

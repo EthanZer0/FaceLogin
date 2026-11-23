@@ -3,6 +3,7 @@
 #include "storage.hpp"
 #include "protocol.hpp"
 #include "model.hpp"
+#include <array>
 #include <mutex>
 #include <thread>
 #include <set>
@@ -58,10 +59,26 @@ class Broker
     std::mutex storeMutex_, cameraMutex_;
     std::mutex residentMutex_;
     std::condition_variable residentChanged_;
-    std::shared_ptr<Worker> resident_;
-    Json residentConfig_;
+    struct ModelFileStamp
+    {
+        std::wstring name;
+        ULONGLONG volume;
+        std::array<BYTE, 16> id;
+        LONGLONG size, written, changed;
+        bool operator==(const ModelFileStamp &) const = default;
+    };
+    using ModelFileStamps = std::vector<ModelFileStamp>;
+    struct ResidentModel
+    {
+        std::shared_ptr<Worker> worker;
+        Json settings;
+        ModelManifest manifest;
+        std::optional<ModelFileStamps> files;
+    };
+    std::shared_ptr<const ResidentModel> resident_;
+    std::optional<Json> residentPreparingSettings_;
+    bool residentPreparing_ = false;
     bool residentRefreshPending_ = true;
-    std::string residentStatus_ = "off";
     uint64_t residentSessionSequence_ = 0;
     std::atomic_bool &stop_;
     std::mutex sessionEpochMutex_, bootEvidenceMutex_;
@@ -109,7 +126,10 @@ class Broker
     void RefreshBootEvidence(const char *reason, DWORD session);
     void ScheduleResidentRefresh();
     void RunResidentMaintenance();
-    std::shared_ptr<Worker> FindResident(const Json &config);
+    static std::optional<ModelFileStamps> ReadModelFileStamps(const std::filesystem::path &, const Json &) noexcept;
+    static bool ResidentFilesMatch(const ResidentModel &) noexcept;
+    std::shared_ptr<const ResidentModel> WaitForResident(const Json &settings, DWORD waitMs);
+    std::shared_ptr<Worker> FindVerifiedResident(const Json &settings, const ModelManifest &);
     std::string ResidentStatus(bool configured, const std::optional<Json> &expected);
 
   public:

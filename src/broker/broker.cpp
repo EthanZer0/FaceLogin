@@ -6,6 +6,7 @@
 #include "fl/auth_terminal.hpp"
 #include "fl/broker.hpp"
 #include "fl/boot_evidence.hpp"
+#include "fl/installation.hpp"
 #include "fl/login_entry.hpp"
 #include "fl/preview.hpp"
 #include "fl/status_gate.hpp"
@@ -145,10 +146,10 @@ void CheckFrameLiveness(const Json &frame, const std::string &mode)
     if (frame.value("livenessMode", std::string{}) != mode)
         throw std::runtime_error("liveness.mode");
 }
-Json ResidentConfiguration(const Json &config, const ModelManifest &manifest)
+Json ResidentSettings(const Json &config)
 {
     return {{"model", config.at("model")}, {"modelDirectory", config.at("modelDirectory")},
-            {"manifest", manifest.document}, {"liveness", config.at("liveness")},
+            {"liveness", config.at("liveness")},
             {"antispoofThreshold", config.at("antispoofThreshold")},
             {"livenessThreshold", config.at("livenessThreshold")}};
 }
@@ -354,13 +355,87 @@ void Broker::ScheduleResidentRefresh()
         std::lock_guard lock(residentMutex_);
         residentRefreshPending_ = true;
     }
-    residentChanged_.notify_one();
+    residentChanged_.notify_all();
 }
-std::shared_ptr<Worker> Broker::FindResident(const Json &config)
+std::optional<Broker::ModelFileStamps> Broker::ReadModelFileStamps(const std::filesystem::path &directory,
+                                                                 const Json &manifest) noexcept
+{
+    try
+    {
+        const DWORD directoryAttributes = GetFileAttributesW(directory.c_str());
+        if (directoryAttributes == INVALID_FILE_ATTRIBUTES || !(directoryAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+            (directoryAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+            return {};
+        ModelFileStamps stamps;
+        auto append = [&](std::wstring name) {
+            // Ask for read access and refuse open writers/mappings while taking
+            // the stamp. Permit the installer's directory replacement.
+            Handle handle(CreateFileW((directory / name).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+            FILE_ID_INFO id{};
+            FILE_BASIC_INFO basic{};
+            FILE_STANDARD_INFO standard{};
+            if (!handle || GetFileType(handle.get()) != FILE_TYPE_DISK ||
+                !GetFileInformationByHandleEx(handle.get(), FileIdInfo, &id, sizeof(id)) ||
+                !GetFileInformationByHandleEx(handle.get(), FileBasicInfo, &basic, sizeof(basic)) ||
+                !GetFileInformationByHandleEx(handle.get(), FileStandardInfo, &standard, sizeof(standard)) ||
+                standard.Directory || standard.DeletePending ||
+                (basic.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+                !basic.LastWriteTime.QuadPart || !basic.ChangeTime.QuadPart)
+                return false;
+            ModelFileStamp stamp{std::move(name), id.VolumeSerialNumber, {}, standard.EndOfFile.QuadPart,
+                                 basic.LastWriteTime.QuadPart, basic.ChangeTime.QuadPart};
+            std::copy_n(id.FileId.Identifier, stamp.id.size(), stamp.id.begin());
+            stamps.push_back(std::move(stamp));
+            return true;
+        };
+        if (!append(L"manifest.json"))
+            return {};
+        for (const auto &item : manifest.at("files"))
+        {
+            auto name = item.at("name").get<std::string>();
+            if (name.empty() || name == "." || name == ".." || name.find('\0') != std::string::npos ||
+                name.find_first_of("/\\:") != std::string::npos || !append(Wide(name)))
+                return {};
+        }
+        return stamps;
+    }
+    catch (...) { return {}; }
+}
+bool Broker::ResidentFilesMatch(const ResidentModel &resident) noexcept
+{
+    if (!resident.files)
+        return false;
+    try
+    {
+        const std::filesystem::path directory = Wide(resident.settings.at("modelDirectory").get<std::string>());
+        return ModelDirectory(resident.manifest.id) == directory &&
+               ReadModelFileStamps(directory, resident.manifest.document) == resident.files;
+    }
+    catch (...) { return false; }
+}
+std::shared_ptr<const Broker::ResidentModel> Broker::WaitForResident(const Json &settings, DWORD waitMs)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
+    std::unique_lock lock(residentMutex_);
+    for (;;)
+    {
+        if (stop_)
+            return {};
+        if (!residentRefreshPending_ && !residentPreparing_)
+            return resident_ && resident_->settings == settings && resident_->worker->Alive() ? resident_ : nullptr;
+        if (!residentRefreshPending_ && residentPreparingSettings_ && *residentPreparingSettings_ != settings)
+            return {};
+        if (residentChanged_.wait_until(lock, deadline) == std::cv_status::timeout)
+            return {};
+    }
+}
+std::shared_ptr<Worker> Broker::FindVerifiedResident(const Json &settings, const ModelManifest &manifest)
 {
     std::lock_guard lock(residentMutex_);
-    if (resident_ && resident_->Alive() && residentConfig_ == config)
-        return resident_;
+    if (!residentRefreshPending_ && !residentPreparing_ && resident_ && resident_->worker->Alive() &&
+        resident_->settings == settings && resident_->manifest.document == manifest.document)
+        return resident_->worker;
     return {};
 }
 std::string Broker::ResidentStatus(bool configured, const std::optional<Json> &expected)
@@ -370,9 +445,10 @@ std::string Broker::ResidentStatus(bool configured, const std::optional<Json> &e
     std::lock_guard lock(residentMutex_);
     if (!expected)
         return "degraded";
-    if (resident_ && resident_->Alive() && residentConfig_ == *expected)
-        return resident_->Active() ? "active" : "ready";
-    return residentRefreshPending_ || residentStatus_ == "warming" ? "warming" : "degraded";
+    if (!residentRefreshPending_ && !residentPreparing_ && resident_ && resident_->worker->Alive() &&
+        resident_->settings == expected->at("settings") && resident_->manifest.document == expected->at("manifest"))
+        return resident_->worker->Active() ? "active" : "ready";
+    return residentRefreshPending_ || residentPreparing_ ? "warming" : "degraded";
 }
 void Broker::RunResidentMaintenance()
 {
@@ -385,52 +461,64 @@ void Broker::RunResidentMaintenance()
             });
             if (stop_)
                 return;
-            if (!residentRefreshPending_ && (!resident_ || resident_->Alive()))
+            if (!residentRefreshPending_ && (!resident_ || resident_->worker->Alive()))
                 continue;
             residentRefreshPending_ = false;
+            residentPreparing_ = true;
+            residentPreparingSettings_.reset();
         }
-        std::shared_ptr<Worker> replacement;
-        std::shared_ptr<Worker> retired;
-        Json desired;
-        std::string status = "off";
+        std::shared_ptr<const ResidentModel> replacement, retired;
         ULONGLONG prepareStarted = 0, verifiedAt = 0;
         try
         {
             auto config = Configuration();
             if (config.value("resident", false))
             {
-                prepareStarted = GetTickCount64();
-                const auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
-                RequireLiveness(manifest, config.at("liveness").get<std::string>());
-                verifiedAt = GetTickCount64();
-                desired = ResidentConfiguration(config, manifest);
-                if (FindResident(desired))
-                    continue;
+                auto desired = ResidentSettings(config);
                 {
                     std::lock_guard lock(residentMutex_);
-                    residentStatus_ = "warming";
+                    residentPreparingSettings_ = desired;
                 }
+                residentChanged_.notify_all();
+                prepareStarted = GetTickCount64();
+                const std::filesystem::path directory = Wide(config.at("modelDirectory").get<std::string>());
+                std::optional<ModelFileStamps> before;
+                try
+                {
+                    installation::CheckInstalledFiles(directory);
+                    before = ReadModelFileStamps(directory, ReadJson(directory / "manifest.json"));
+                }
+                catch (...) { /* Use the original full verification path if metadata cannot be reused. */ }
+                auto manifest = ModelManifest::Load(directory);
+                RequireLiveness(manifest, config.at("liveness").get<std::string>());
+                verifiedAt = GetTickCount64();
                 const auto deadline = GetTickCount64() + auth::WorkerTimeoutMs;
-                replacement = std::make_shared<Worker>(config, false, deadline, &stop_);
-                replacement->WaitReady(auth::TimeLeft(deadline), &stop_);
-                status = "ready";
+                auto worker = std::make_shared<Worker>(config, false, deadline, &stop_);
+                worker->WaitReady(auth::TimeLeft(deadline), &stop_);
+                auto after = ReadModelFileStamps(directory, manifest.document);
+                if (before && after && before != after)
+                    throw std::runtime_error("model.changed");
+                replacement = std::make_shared<ResidentModel>(ResidentModel{
+                    std::move(worker), std::move(desired), std::move(manifest), before ? std::move(after) : std::nullopt});
             }
         }
         catch (const std::exception &error)
         {
-            replacement.reset();
-            status = "degraded";
             Log("resident.startFailed", {{"error", error.what()}});
         }
+        bool published = false;
         {
             std::lock_guard lock(residentMutex_);
-            if (residentRefreshPending_ || stop_)
-                continue;
-            retired = std::exchange(resident_, std::move(replacement));
-            residentConfig_ = std::move(desired);
-            residentStatus_ = status;
+            residentPreparing_ = false;
+            residentPreparingSettings_.reset();
+            if (!residentRefreshPending_ && !stop_)
+            {
+                retired = std::exchange(resident_, std::move(replacement));
+                published = static_cast<bool>(resident_);
+            }
         }
-        if (status == "ready")
+        residentChanged_.notify_all();
+        if (published)
             Log("resident.started", {{"modelVerifyMs", auth::Elapsed(prepareStarted, verifiedAt)},
                                      {"launchToReadyMs", auth::Elapsed(verifiedAt)}});
     }
@@ -832,7 +920,7 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
             status["compatibility"] = m.compatibility;
             status["availableLiveness"] = AvailableLiveness(m);
             status["livenessReady"] = LivenessAvailable(m, mode);
-            expectedResident = ResidentConfiguration(settings, m);
+            expectedResident = Json{{"settings", ResidentSettings(settings)}, {"manifest", m.document}};
         }
         catch (const std::exception &e)
         {
@@ -1189,12 +1277,52 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     config["timeoutMs"] = auth::WorkerTimeoutMs;
     config["measureAuth"] = true;
     timing.Record("prepareMs", prepareStarted);
-    timing.stage = "verifyModel";
-    const auto verifyStarted = GetTickCount64();
-    auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
-    auto liveness = config.value("liveness", std::string("none"));
-    RequireLiveness(manifest, liveness);
-    timing.Record("modelVerifyMs", verifyStarted);
+    const bool useResident = config.value("resident", false);
+    std::shared_ptr<const ResidentModel> verifiedModel;
+    std::shared_ptr<Worker> resident;
+    if (useResident)
+    {
+        // The sign-in thread is already running in Broker. If prewarm is
+        // close to finishing, let it publish before starting a second model.
+        constexpr DWORD ResidentWaitMs = 1200;
+        timing.stage = "waitResident";
+        const auto waitStarted = GetTickCount64();
+        auto candidate = WaitForResident(ResidentSettings(config), auth::TimeLeft(end, ResidentWaitMs));
+        timing.Record("residentWaitMs", waitStarted);
+        if (stop_)
+            throw std::runtime_error("service.stopping");
+        if (candidate && candidate->files)
+        {
+            timing.stage = "checkModelFiles";
+            const auto checkStarted = GetTickCount64();
+            if (ResidentFilesMatch(*candidate))
+            {
+                resident = candidate->worker;
+                verifiedModel = std::move(candidate);
+            }
+            else
+                ScheduleResidentRefresh();
+            timing.Record("modelIdentityCheckMs", checkStarted);
+        }
+    }
+    const auto liveness = config.value("liveness", std::string("none"));
+    ModelManifest manifest;
+    auto verifyModel = [&] {
+        timing.stage = "verifyModel";
+        const auto verifyStarted = GetTickCount64();
+        manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
+        RequireLiveness(manifest, liveness);
+        timing.Record("modelVerifyMs", verifyStarted);
+    };
+    if (verifiedModel)
+        manifest = verifiedModel->manifest;
+    else
+    {
+        verifyModel();
+        if (useResident)
+            resident = FindVerifiedResident(ResidentSettings(config), manifest);
+    }
+    try { timing.durations["modelVerification"] = verifiedModel ? "residentVerified" : "full"; } catch (...) {}
     timing.stage = "readFaceRows";
     const auto facesStarted = GetTickCount64();
     FaceRows rows;
@@ -1211,10 +1339,9 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     Attempt attempt;
     attempt.Begin(request.attempt, p.session);
     attempt.Transition(request.attempt, p.session, AuthState::Capturing);
-    auto resident = config.value("resident", false) ? FindResident(ResidentConfiguration(config, manifest)) : nullptr;
     timing.stage = "startWorker";
     const auto workerStarted = GetTickCount64();
-    timing.workerMode = resident ? "resident" : config.value("resident", false) ? "coldNoResident" : "cold";
+    timing.workerMode = resident ? "resident" : useResident ? "coldNoResident" : "cold";
     AuthWorkers workers(end);
     if (resident)
     {
@@ -1241,6 +1368,18 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     }
     if (!workers.active)
     {
+        if (verifiedModel)
+        {
+            // The cached manifest belongs to the resident that failed.
+            // Validate the on-disk model again before using a fresh worker.
+            const auto previous = manifest.document;
+            verifyModel();
+            if (manifest.document != previous)
+                throw std::runtime_error("model.changed");
+            verifiedModel.reset();
+            try { timing.durations["modelVerification"] = "fullAfterResidentFailure"; } catch (...) {}
+            timing.stage = "startWorker";
+        }
         auto fallback = config;
         fallback["resident"] = false;
         workers.attempt = std::make_unique<Worker>(fallback, false, end, &stop_);
@@ -1326,6 +1465,19 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             timing.stage = "sendCredential";
             const auto credentialStarted = GetTickCount64();
             attempt.Transition(request.attempt, p.session, AuthState::Verifying);
+            if (verifiedModel)
+            {
+                timing.stage = "recheckModelFiles";
+                const auto recheckStarted = GetTickCount64();
+                const bool unchanged = ResidentFilesMatch(*verifiedModel);
+                timing.Record("modelIdentityRecheckMs", recheckStarted);
+                if (!unchanged)
+                {
+                    ScheduleResidentRefresh();
+                    throw std::runtime_error("model.changed");
+                }
+            }
+            timing.stage = "sendCredential";
             Identity identity;
             Secret password;
             if (readOwner("beforeCredentialRead") != owner)
@@ -1543,10 +1695,10 @@ void Broker::Run()
     catch (...)
     {
         stop_ = true;
-        residentChanged_.notify_one();
+        residentChanged_.notify_all();
         throw;
     }
-    residentChanged_.notify_one();
+    residentChanged_.notify_all();
     management.clear();
     resident.join();
     StopEnrollment();

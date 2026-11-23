@@ -16,3 +16,11 @@
 同一条记录中的部分区间会重叠，例如相机打开与模型加载、首帧读取与 Vision 的取帧等待。累计值 `firstAnalysisFromBeginMs`、`matchFromBeginMs`、`handoffFromBeginMs` 是从 Broker 开始认证算起的里程碑，不能相加。另可用 `resident.started` 中的 `modelVerifyMs` 和 `launchToReadyMs` 判断后台预热何时完成。
 
 性能采样按完整启动、快速启动和普通锁屏分别记录，记录模型、活体模式与常驻设置。以 `workerMode` 分组比较，优先看 `taskToReadyMs`、模型准备和首帧。单次成功样本可以定位时间落点，P95 需要多次样本。
+
+## 常驻模型复用
+
+Broker 在已受保护的本机 NTFS 模型目录内，保存通过 SHA-256 校验并完成加载的常驻模型清单。保存前后对照文件身份，包括清单和每个权重文件。认证复用常驻模型时，先核对当前配置、模型路径、卷标识、文件 ID、大小、写入和变更时间，交付凭据前再核对一次。快照只保存在当前 Broker 进程内。文件发生变化或无法验证时走完整校验，已经开始的认证发现模型变动时结束该次尝试。
+
+同一模型仍在预热时，Broker 可在本次认证预算内最多等待 1,200 ms。实例仍不可用时回到完整校验，并在启动按次 Worker 前再次查找已就绪的常驻实例。常驻会话启动失败时，按次 Worker 使用重新验证的模型。模型加载和等待都发生在 Broker 与 Vision，磁贴触发条件沿用回退版。
+
+在 `auth.performance.broker` 中查看 `residentWaitMs`、`modelIdentityCheckMs`、`modelIdentityRecheckMs` 和 `modelVerification`。当 `modelVerification=residentVerified` 时，完整 SHA-256 计时 `modelVerifyMs` 缺省。完整校验或常驻失败后回退则记录 `full` 或 `fullAfterResidentFailure`。完整启动可能把一部分原先的校验时间换成等待常驻模型，比较新旧版本时同时看 `taskToReadyMs` 与 `workerMode`。

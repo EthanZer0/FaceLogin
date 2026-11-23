@@ -65,6 +65,7 @@
   "service.unavailable": "Cannot reach FaceLogin service. Check installation and service status.",
   "model.missing": "Model file is missing",
   "model.hash": "Model integrity check failed. Reimport the model pack.",
+  "model.changed": "The recognition model changed. Try again.",
   "model.incomplete": "Model pack is incomplete",
   "model.useActivation": "Use Activate model to switch models",
   "ipc.adminRequired": "This operation requires administrator privileges",

@@ -65,6 +65,7 @@
   "service.unavailable": "FaceLogin 서비스에 연결할 수 없습니다. 설치 및 서비스 상태를 확인하세요.",
   "model.missing": "모델 파일 없음",
   "model.hash": "모델 무결성 확인 실패. 모델 팩을 다시 가져오세요.",
+  "model.changed": "인식 모델이 변경되었습니다. 다시 시도하세요.",
   "model.incomplete": "모델 팩 불완전",
   "model.useActivation": "모델 활성화 버튼을 사용하세요",
   "ipc.adminRequired": "이 작업에는 관리자 권한이 필요합니다",
