@@ -798,20 +798,6 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                     lines.pop_front();
             }
             status["events"] = lines;
-            if (privileged)
-            {
-                // Separate from user-facing events; included in native diagnostic export.
-                std::ifstream provider(DataDir() / "logs" / "provider.jsonl");
-                std::deque<Json> lifecycle;
-                while (std::getline(provider, line))
-                {
-                    auto parsed = Json::parse(line, nullptr, false);
-                    if (!parsed.is_object()) continue;
-                    lifecycle.push_back(std::move(parsed));
-                    if (lifecycle.size() > 100) lifecycle.pop_front();
-                }
-                status["providerEvents"] = lifecycle;
-            }
             {
                 std::lock_guard lock(enrollmentMutex_);
                 status["previewPerformance"] = previewPerformance_;
@@ -1160,7 +1146,6 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     std::string candidate;
     ProgressStatusGate progressGate;
     double lastLivenessScore = 0, lastAntiSpoofScore = 0;
-    uint64_t framesReceived = 0;
     while (GetTickCount64() < end && !stop_)
     {
         if (readOwner("beforeFrame") != owner)
@@ -1179,10 +1164,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             if (message.starts_with("ipc.timeout") || message.starts_with("ipc.transfer") ||
                 message.starts_with("ipc.disconnected") || message.starts_with("ipc.result"))
             {
-                Log("auth.workerFailed", {{"error", message}, {"stage", "nextFrame"},
-                    {"resident", resident != nullptr}, {"framesReceived", framesReceived},
-                    {"elapsedMs", GetTickCount64() - started}, {"attempt", request.attempt},
-                    {"request", request.request}, {"session", p.session}});
+                Log("auth.workerFailed", {{"error", message}});
                 // If the attempt deadline itself expired, report the real
                 // recognition timeout. A worker failure before that deadline is
                 // a transport/service failure and must stay distinct.
@@ -1193,7 +1175,6 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             throw;
         }
         const auto frameEpoch = SessionEpoch(p.session, SessionScope::Authentication);
-        ++framesReceived;
         if (frameEpoch != epoch)
             rejectSession("afterFrame", "epochChanged", frameEpoch, WTSGetActiveConsoleSessionId());
         if (frame.contains("livenessScore") && frame["livenessScore"].is_number())
