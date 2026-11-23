@@ -18,6 +18,7 @@ class CapturedFrames
     const BYTE *pixels_ = nullptr;
     uint64_t id_ = 0, captured_ = 0;
     Json metrics_ = Json::object();
+    Json authCapture_;
 
   public:
     explicit CapturedFrames(const Json &config)
@@ -55,6 +56,7 @@ class CapturedFrames
     {
         return metrics_;
     }
+    const Json &AuthCapture() const { return authCapture_; }
     cv::Mat Next(std::atomic_bool *stop = nullptr)
     {
         Envelope request;
@@ -66,6 +68,8 @@ class CapturedFrames
         id_ = reply.value("frameId", id_ + 1);
         captured_ = reply.value("capturedAt", GetTickCount64());
         metrics_ = reply.value("performance", Json::object());
+        if (auto timing = reply.find("authCapture"); timing != reply.end())
+            authCapture_ = std::move(*timing);
         int width = reply.at("width"), height = reply.at("height");
         return CopyCapturedPixels(pixels_, width, height);
     }

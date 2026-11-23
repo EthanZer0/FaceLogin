@@ -48,6 +48,7 @@ int RunResidentVision(HANDLE pipe, const Json &config)
                 throw std::runtime_error("vision.sessionProtocol");
             auto generation = command.at("residentSession").get<uint64_t>();
             auto rotation = command.at("rotation").get<int>();
+            const bool measureAuth = command.value("measureAuth", false);
             if (!generation || (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270))
                 throw std::runtime_error("vision.sessionProtocol");
             pipeline.ResetAttempt();
@@ -57,7 +58,9 @@ int RunResidentVision(HANDLE pipe, const Json &config)
             frames = std::make_unique<CapturedFrames>(session);
             for (;;)
             {
+                const auto fetchStarted = measureAuth && !frames->FrameId() ? GetTickCount64() : 0;
                 auto frame = frames->Next();
+                const auto fetched = fetchStarted ? GetTickCount64() : 0;
                 if (frame.empty())
                     continue;
                 if (rotation)
@@ -65,7 +68,13 @@ int RunResidentVision(HANDLE pipe, const Json &config)
                                rotation == 90    ? cv::ROTATE_90_CLOCKWISE
                                : rotation == 180 ? cv::ROTATE_180
                                                  : cv::ROTATE_90_COUNTERCLOCKWISE);
-                auto analysis = pipeline.Analyze(frame, liveness);
+                auto analysis = pipeline.Analyze(frame, liveness, true, measureAuth);
+                if (fetchStarted)
+                {
+                    auto capture = frames->AuthCapture().is_object() ? frames->AuthCapture() : Json::object();
+                    capture["visionFirstFetchMs"] = fetched - fetchStarted;
+                    analysis["authCapture"] = std::move(capture);
+                }
                 Send(pipe, analysis);
                 auto next = Body(ReadEnvelope(pipe, nullptr, 30000));
                 if (next.value("stop", false))

@@ -1,3 +1,4 @@
+#include "fl/auth_performance.hpp"
 #include "fl/credentials.hpp"
 #include "fl/login_entry.hpp"
 #include "fl/protocol.hpp"
@@ -88,6 +89,7 @@ class Credential : public ICredentialProviderCredential
     bool keyboardAttempt_ = false;
     uint64_t presentationSerial_ = 0;
     uint64_t activation_ = 0, notified_ = 0;
+    ULONGLONG selectedAt_ = 0, notifyAt_ = 0;
     std::atomic_bool automatic_ = false;
     bool loginEntry_ = false;
     bool loginClaimTried_ = false;
@@ -238,6 +240,7 @@ class Credential : public ICredentialProviderCredential
                                 else
                                 {
                                     notified_ = snapshot.id;
+                                    notifyAt_ = checkedAt;
                                     notify = true;
                                 }
                             }
@@ -263,14 +266,18 @@ class Credential : public ICredentialProviderCredential
         std::lock_guard lock(control_);
         if (!selected_ || !advised_ || (generation && *generation != activation_))
             return;
+        const fl::provider::AuthenticationStartTiming timing{selectedAt_, GetTickCount64(), !keyboard};
         bool started = runner_.Start(
-            [scenario = scenario_, users = users_](std::atomic_bool &cancel,
+            [scenario = scenario_, users = users_, timing](std::atomic_bool &cancel,
                                                    const fl::provider::ProgressCallback &progress) {
-                return fl::provider::AuthenticateWithBroker(scenario, users, cancel, progress);
+                return fl::provider::AuthenticateWithBroker(scenario, users, cancel, progress, timing);
             },
             Hold());
         if (started)
+        {
             keyboardAttempt_ = keyboard;
+            notifyAt_ = 0;
+        }
         QueueUi();
     }
     void StartInput()
@@ -506,6 +513,7 @@ class Credential : public ICredentialProviderCredential
     {
         if (!autologon)
             return E_POINTER;
+        const auto selectedAt = GetTickCount64();
         RefreshLoginEntry();
         EnsureAutomaticClaim();
         bool newlySelected;
@@ -513,6 +521,8 @@ class Credential : public ICredentialProviderCredential
             std::lock_guard lock(control_);
             newlySelected = !selected_;
             selected_ = true;
+            if (newlySelected)
+                selectedAt_ = selectedAt;
         }
         runner_.ResetCompleted();
         *autologon = automatic_ || ReadyForAuto();
@@ -528,6 +538,7 @@ class Credential : public ICredentialProviderCredential
         {
             std::lock_guard lock(control_);
             selected_ = false;
+            selectedAt_ = 0;
             inputAvailable_ = inputActive_ = false;
             ++activation_;
             automatic_ = false;
@@ -617,6 +628,7 @@ class Credential : public ICredentialProviderCredential
     {
         if (!response || !serialization || !text || !icon)
             return E_POINTER;
+        const auto serializeAt = GetTickCount64();
         *response = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
         *serialization = {};
         *text = nullptr;
@@ -646,6 +658,8 @@ class Credential : public ICredentialProviderCredential
                 if (snapshot.phase == fl::provider::Phase::Ready &&
                     !FeedbackWaitLocked(snapshot.id, GetTickCount64()))
                     data = runner_.Consume();
+                if (data)
+                    data->notifyAt = notifyAt_;
             }
             if (!data)
             {
@@ -676,6 +690,8 @@ class Credential : public ICredentialProviderCredential
             serialization->cbSerialization = static_cast<ULONG>(packed.bytes.size());
             serialization->ulAuthenticationPackage = packed.package;
             serialization->clsidCredentialProvider = fl::ProviderGuid;
+            submitted_->serializeAt = serializeAt;
+            submitted_->returnedAt = GetTickCount64();
             *response = CPGSR_RETURN_CREDENTIAL_FINISHED;
             QueueUi();
             return S_OK;
@@ -698,6 +714,7 @@ class Credential : public ICredentialProviderCredential
     {
         if (!text || !icon)
             return E_POINTER;
+        const auto reportAt = GetTickCount64();
         *text = nullptr;
         *icon = CPSI_NONE;
         std::optional<fl::provider::CredentialData> submitted;
@@ -712,9 +729,21 @@ class Credential : public ICredentialProviderCredential
             {
                 auto report = submitted->request;
                 report.type = fl::Message::SubmissionResult;
-                fl::SetBody(report, {{"accepted", result >= 0},
-                                     {"status", static_cast<uint32_t>(result)},
-                                     {"substatus", static_cast<uint32_t>(substatus)}});
+                fl::Json body{{"accepted", result >= 0}, {"status", static_cast<uint32_t>(result)},
+                              {"substatus", static_cast<uint32_t>(substatus)}};
+                try
+                {
+                    fl::Json performance{{"readyToSerializationMs", fl::auth::Elapsed(submitted->readyAt, submitted->serializeAt)},
+                                         {"serializeMs", fl::auth::Elapsed(submitted->serializeAt, submitted->returnedAt)},
+                                         {"returnToReportMs", fl::auth::Elapsed(submitted->returnedAt, reportAt)}};
+                    if (submitted->taskStartedAt)
+                        performance["taskToReadyMs"] = fl::auth::Elapsed(submitted->taskStartedAt, submitted->readyAt);
+                    if (submitted->notifyAt >= submitted->readyAt && submitted->notifyAt <= submitted->serializeAt)
+                        performance["readyToNotifyMs"] = fl::auth::Elapsed(submitted->readyAt, submitted->notifyAt);
+                    body["performance"] = std::move(performance);
+                }
+                catch (...) {}
+                fl::SetBody(report, body);
                 fl::WriteEnvelope(submitted->pipe.get(), report, nullptr, 2000);
             }
         }

@@ -58,12 +58,16 @@ int wmain(int argc, wchar_t **argv)
         if (!continuous)
         {
             fl::Camera camera;
+            const bool measureAuth = config.value("measureAuth", false);
+            const auto openStarted = measureAuth ? GetTickCount64() : 0;
             camera.Open(config.value("camera", ""));
+            const auto opened = measureAuth ? GetTickCount64() : 0;
             uint64_t id = 0;
             for (;;)
             {
                 if (fl::Body(fl::ReadEnvelope(pipe.get(), nullptr, 30000)).value("stop", false))
                     return 0;
+                const auto readStarted = measureAuth && !id ? GetTickCount64() : 0;
                 cv::Mat frame;
                 auto deadline = GetTickCount64() + 10000;
                 do
@@ -75,6 +79,7 @@ int wmain(int argc, wchar_t **argv)
                 } while (GetTickCount64() < deadline);
                 if (frame.empty())
                     throw std::runtime_error("camera.timeout");
+                const auto firstRead = readStarted ? GetTickCount64() : 0;
                 if (frame.cols > 1920 || frame.rows > 1080)
                 {
                     double scale = std::min(1920.0 / frame.cols, 1080.0 / frame.rows);
@@ -85,10 +90,13 @@ int wmain(int argc, wchar_t **argv)
                 for (int y = 0; y < frame.rows; ++y)
                     memcpy(pixels + size_t(y) * frame.cols * 3, frame.ptr(y), size_t(frame.cols) * 3);
                 fl::Envelope response;
-                fl::SetBody(response, {{"width", frame.cols},
-                                       {"height", frame.rows},
-                                       {"frameId", ++id},
-                                       {"capturedAt", GetTickCount64()}});
+                fl::Json body{{"width", frame.cols}, {"height", frame.rows}, {"frameId", ++id},
+                              {"capturedAt", GetTickCount64()}};
+                if (readStarted)
+                    body["authCapture"] = {{"cameraOpenMs", opened - openStarted},
+                                            {"firstReadMs", firstRead - readStarted},
+                                            {"openToFirstFrameMs", firstRead - openStarted}};
+                fl::SetBody(response, body);
                 fl::WriteEnvelope(pipe.get(), response, nullptr, 2000);
             }
         }

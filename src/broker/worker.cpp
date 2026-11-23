@@ -277,6 +277,7 @@ void Worker::StartSession(Worker &capture, uint64_t generation, int rotation, DW
     }
     Envelope begin;
     SetBody(begin, {{"beginSession", true}, {"residentSession", generation}, {"rotation", rotation},
+                    {"measureAuth", true},
                     {"capturePipe", reinterpret_cast<uintptr_t>(targetPipe)},
                     {"captureFrame", reinterpret_cast<uintptr_t>(targetFrame)}});
     WriteEnvelope(pipe_.get(), begin, stop, timeout);

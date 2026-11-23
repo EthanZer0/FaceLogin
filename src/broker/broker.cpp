@@ -1,6 +1,7 @@
 #include "fl/auth_budget.hpp"
 #include "fl/auth_diagnostics.hpp"
 #include "fl/auth_failure.hpp"
+#include "fl/auth_performance.hpp"
 #include "fl/auth_session.hpp"
 #include "fl/auth_terminal.hpp"
 #include "fl/broker.hpp"
@@ -212,6 +213,70 @@ void Log(const char *event, Json details = Json::object())
     details["event"] = event;
     out << details.dump() << '\n';
 }
+// Emit one record after an attempt. There is no logging I/O in the frame loop or
+// in LogonUI. Older Providers and Workers can omit all optional timing fields.
+struct AuthPerformance
+{
+    const Envelope &request;
+    const Peer &peer;
+    ULONGLONG started;
+    const char *stage = "bind";
+    const char *outcome = "interrupted";
+    const char *workerMode = "notStarted";
+    Json durations, capture, firstAnalysis, firstIdentityAnalysis, providerStart, providerSubmission;
+    uint64_t analysisCount = 0;
+    double analysisMs = 0;
+
+    void Record(const char *name, ULONGLONG since) noexcept
+    {
+        try { durations[name] = auth::Elapsed(since); } catch (...) {}
+    }
+    void ObserveWorker(const Json &frame) noexcept
+    {
+        try
+        {
+            if (auto timing = frame.find("modelInitMs"); timing != frame.end() &&
+                timing->is_number_unsigned() && timing->get<uint64_t>() <= 120000)
+                durations["workerModelInitMs"] = *timing;
+            if (auto timing = frame.find("authCapture"); timing != frame.end())
+                capture = auth::TimingFields(*timing, {"cameraOpenMs", "firstReadMs", "openToFirstFrameMs",
+                                                       "visionFirstFetchMs"});
+            if (auto timing = frame.find("analysisTimings"); timing != frame.end())
+            {
+                const auto total = timing->is_object() ? timing->find("total") : timing->end();
+                if (total == timing->end() || !total->is_number())
+                    return;
+                const double ms = total->get<double>();
+                if (!std::isfinite(ms) || ms < 0 || ms > 60000)
+                    return;
+                if (++analysisCount == 1)
+                {
+                    firstAnalysis = PublicAnalysisTimings(*timing);
+                    Record("firstAnalysisFromBeginMs", started);
+                }
+                if (firstIdentityAnalysis.is_null() && frame.contains("embedding"))
+                    firstIdentityAnalysis = PublicAnalysisTimings(*timing);
+                analysisMs += ms;
+            }
+        }
+        catch (...) {}
+    }
+    ~AuthPerformance()
+    {
+        try
+        {
+            Log("auth.performance", {{"session", peer.session}, {"providerPid", peer.pid},
+                {"request", request.request}, {"attempt", request.attempt}, {"startedTick", started},
+                {"outcome", outcome}, {"lastStage", stage}, {"elapsedMs", auth::Elapsed(started)},
+                {"workerMode", workerMode},
+                {"analyzedFrames", analysisCount}, {"visionAnalyzeTotalMs", analysisMs},
+                {"broker", durations}, {"capture", capture}, {"firstAnalysis", firstAnalysis},
+                {"firstIdentityAnalysis", firstIdentityAnalysis},
+                {"providerStart", providerStart}, {"providerSubmission", providerSubmission}});
+        }
+        catch (...) {}
+    }
+};
 } // namespace
 void Broker::RefreshBootEvidence(const char *reason, DWORD session)
 {
@@ -328,13 +393,16 @@ void Broker::RunResidentMaintenance()
         std::shared_ptr<Worker> retired;
         Json desired;
         std::string status = "off";
+        ULONGLONG prepareStarted = 0, verifiedAt = 0;
         try
         {
             auto config = Configuration();
             if (config.value("resident", false))
             {
+                prepareStarted = GetTickCount64();
                 const auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
                 RequireLiveness(manifest, config.at("liveness").get<std::string>());
+                verifiedAt = GetTickCount64();
                 desired = ResidentConfiguration(config, manifest);
                 if (FindResident(desired))
                     continue;
@@ -363,7 +431,8 @@ void Broker::RunResidentMaintenance()
             residentStatus_ = status;
         }
         if (status == "ready")
-            Log("resident.started", Json::object());
+            Log("resident.started", {{"modelVerifyMs", auth::Elapsed(prepareStarted, verifiedAt)},
+                                     {"launchToReadyMs", auth::Elapsed(verifiedAt)}});
     }
 }
 Json Broker::Configuration(bool preview)
@@ -785,6 +854,8 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                 auto parsed = Json::parse(line, nullptr, false);
                 if (!parsed.is_object())
                     continue;
+                if (snapshot && parsed.contains("event") && parsed["event"] == "auth.performance")
+                    continue;
                 if (privileged)
                     lines.push_back(std::move(parsed));
                 else if (parsed.contains("event") && parsed["event"].is_string() &&
@@ -1036,7 +1107,26 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
         throw std::runtime_error("auth.notStarted");
     if (!request.attempt)
         throw std::runtime_error("auth.attempt");
-    const auto scenario = auth::ValidateScenario(Body(request).at("scenario").get<int>());
+    const auto body = Body(request);
+    const auto scenario = auth::ValidateScenario(body.at("scenario").get<int>());
+    AuthPerformance timing{request, p, started};
+    try
+    {
+        if (auto metrics = body.find("performance"); metrics != body.end())
+        {
+            timing.providerStart = auth::TimingFields(*metrics, {"selectedToTaskMs", "taskToConnectMs", "connectMs"});
+            if (metrics->is_object())
+            {
+                if (auto automatic = metrics->find("automatic"); automatic != metrics->end() && automatic->is_boolean())
+                    timing.providerStart["automatic"] = *automatic;
+                for (auto key : {"selectedTick", "taskStartedTick"})
+                    if (auto tick = metrics->find(key); tick != metrics->end() &&
+                        tick->is_number_unsigned() && tick->get<uint64_t>() <= started)
+                        timing.providerStart[key] = *tick;
+            }
+        }
+    }
+    catch (...) {}
     const auth::SessionTraceContext context{request.request, request.attempt, p.session, epoch,
                                             static_cast<int>(scenario), started};
     auto trace = [&](const char *event, const char *stage, const char *reason,
@@ -1065,6 +1155,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
         }
     };
     auto owner = readOwner("bind");
+    timing.Record("bindMs", started);
     trace("auth.contextBound", "bind", owner.empty() ? "vacantOwner" : "ownerPresent", epoch, WTSGetActiveConsoleSessionId());
     std::unique_lock lease(cameraMutex_, std::try_to_lock);
     if (!lease.owns_lock())
@@ -1091,17 +1182,27 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             throw;
         }
     };
+    timing.stage = "preparing";
+    const auto prepareStarted = GetTickCount64();
     sendProgress("provider.preparing");
     auto config = Configuration();
     config["timeoutMs"] = auth::WorkerTimeoutMs;
+    config["measureAuth"] = true;
+    timing.Record("prepareMs", prepareStarted);
+    timing.stage = "verifyModel";
+    const auto verifyStarted = GetTickCount64();
     auto manifest = ModelManifest::Load(Wide(config.at("modelDirectory").get<std::string>()));
     auto liveness = config.value("liveness", std::string("none"));
     RequireLiveness(manifest, liveness);
+    timing.Record("modelVerifyMs", verifyStarted);
+    timing.stage = "readFaceRows";
+    const auto facesStarted = GetTickCount64();
     FaceRows rows;
     {
         std::lock_guard lock(storeMutex_);
         rows = store_.ReadFaceRows();
     }
+    timing.Record("readFaceRowsMs", facesStarted);
     if (!rows.damaged.empty())
         Log("store.facesDamaged", {{"count", rows.damaged.size()}});
     if (!rows.CanMatch(manifest.compatibility, owner))
@@ -1111,6 +1212,9 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
     attempt.Begin(request.attempt, p.session);
     attempt.Transition(request.attempt, p.session, AuthState::Capturing);
     auto resident = config.value("resident", false) ? FindResident(ResidentConfiguration(config, manifest)) : nullptr;
+    timing.stage = "startWorker";
+    const auto workerStarted = GetTickCount64();
+    timing.workerMode = resident ? "resident" : config.value("resident", false) ? "coldNoResident" : "cold";
     AuthWorkers workers(end);
     if (resident)
     {
@@ -1125,6 +1229,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
         }
         catch (const std::exception &error)
         {
+            timing.workerMode = "coldAfterResidentFailure";
             Log("resident.sessionFailed", {{"error", error.what()}});
             resident->Invalidate();
             if (workers.capture)
@@ -1142,10 +1247,12 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
         workers.active = workers.attempt.get();
     }
     Worker &worker = *workers.active;
+    timing.Record("workerSetupMs", workerStarted);
     int consecutive = 0;
     std::string candidate;
     ProgressStatusGate progressGate;
     double lastLivenessScore = 0, lastAntiSpoofScore = 0;
+    timing.stage = "frames";
     while (GetTickCount64() < end && !stop_)
     {
         if (readOwner("beforeFrame") != owner)
@@ -1175,6 +1282,7 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             throw;
         }
         const auto frameEpoch = SessionEpoch(p.session, SessionScope::Authentication);
+        timing.ObserveWorker(frame);
         if (frameEpoch != epoch)
             rejectSession("afterFrame", "epochChanged", frameEpoch, WTSGetActiveConsoleSessionId());
         if (frame.contains("livenessScore") && frame["livenessScore"].is_number())
@@ -1210,7 +1318,13 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             consecutive = 0;
         if (consecutive >= 2)
         {
+            timing.Record("matchFromBeginMs", started);
+            timing.stage = "stopCapture";
+            const auto stopStarted = GetTickCount64();
             workers.Stop();
+            timing.Record("stopCaptureMs", stopStarted);
+            timing.stage = "sendCredential";
+            const auto credentialStarted = GetTickCount64();
             attempt.Transition(request.attempt, p.session, AuthState::Verifying);
             Identity identity;
             Secret password;
@@ -1239,6 +1353,10 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             terminalStarted = true;
             WriteEnvelope(pipe, result, &stop_, deliveryTimeout);
             attempt.Transition(request.attempt, p.session, AuthState::Submitted);
+            timing.Record("credentialHandoffMs", credentialStarted);
+            timing.Record("handoffFromBeginMs", started);
+            timing.stage = "submission";
+            const auto submittedAt = GetTickCount64();
             try
             {
                 auto submitted = ReadEnvelope(pipe, &stop_, auth::SubmissionAckMs);
@@ -1249,6 +1367,15 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
                                    Body(submitted).value("accepted", false) ? AuthState::Completed
                                                                             : AuthState::Failed);
                 auto reported = Body(submitted);
+                timing.Record("submissionWaitMs", submittedAt);
+                timing.outcome = reported.value("accepted", false) ? "accepted" : "rejected";
+                try
+                {
+                    if (auto metrics = reported.find("performance"); metrics != reported.end())
+                        timing.providerSubmission = auth::TimingFields(*metrics, {"taskToReadyMs", "readyToNotifyMs",
+                            "readyToSerializationMs", "serializeMs", "returnToReportMs"});
+                }
+                catch (...) {}
                 Log("auth.submissionReported",
                     {{"status", reported.value("status", uint32_t(0))},
                      {"substatus", reported.value("substatus", uint32_t(0))},
@@ -1261,6 +1388,8 @@ void Broker::Authenticate(HANDLE pipe, const Peer &p, const Envelope &request, b
             }
             catch (...)
             {
+                timing.outcome = "submissionUnreported";
+                timing.Record("submissionWaitMs", submittedAt);
                 Log("auth.submissionUnreported",
                     {{"liveness", liveness},
                      {"livenessScore", lastLivenessScore},

@@ -170,25 +170,32 @@ int wmain(int argc, wchar_t **argv)
             fl::RunPreview(pipe.get(), config);
             return 0;
         }
-        auto stage = [&](const char *status) {
+        const bool measureAuth = config.value("measureAuth", false);
+        auto stage = [&](const char *status, ULONGLONG modelInitMs = 0) {
             fl::Envelope response;
-            response.payload = fl::Json::to_cbor(fl::Json{{"status", status}});
+            fl::Json body{{"status", status}};
+            if (measureAuth && std::string_view(status) == "camera.warming")
+                body["modelInitMs"] = modelInitMs;
+            response.payload = fl::Json::to_cbor(body);
             fl::WriteEnvelope(pipe.get(), response);
             return fl::Body(fl::ReadEnvelope(pipe.get())).value("stop", false);
         };
         if (stage("model.loading"))
             return 0;
         auto liveness = config.value("liveness", std::string("none"));
+        const auto modelStarted = measureAuth ? GetTickCount64() : 0;
         fl::Pipeline pipeline(fl::Wide(config.at("modelDirectory").get<std::string>()), 2, liveness,
                               config.value("antispoofThreshold", fl::DefaultAntiSpoofThreshold),
                               config.value("livenessThreshold", fl::DefaultLivenessProbability));
-        if (stage("camera.warming"))
+        if (stage("camera.warming", measureAuth ? GetTickCount64() - modelStarted : 0))
             return 0;
         fl::CapturedFrames frames(config);
         ULONGLONG end = GetTickCount64() + config.value("timeoutMs", 20000);
         while (GetTickCount64() < end)
         {
+            const auto fetchStarted = measureAuth && !frames.FrameId() ? GetTickCount64() : 0;
             auto frame = frames.Next();
+            const auto fetched = fetchStarted ? GetTickCount64() : 0;
             if (frame.empty())
                 continue;
             int rotation = config.value("rotation", 0);
@@ -197,7 +204,13 @@ int wmain(int argc, wchar_t **argv)
                            rotation == 90    ? cv::ROTATE_90_CLOCKWISE
                            : rotation == 180 ? cv::ROTATE_180
                                              : cv::ROTATE_90_COUNTERCLOCKWISE);
-            auto analysis = pipeline.Analyze(frame, liveness);
+            auto analysis = pipeline.Analyze(frame, liveness, true, measureAuth);
+            if (fetchStarted)
+            {
+                auto capture = frames.AuthCapture().is_object() ? frames.AuthCapture() : fl::Json::object();
+                capture["visionFirstFetchMs"] = fetched - fetchStarted;
+                analysis["authCapture"] = std::move(capture);
+            }
             if (config.value("preview", false))
             {
                 cv::Mat preview;

@@ -1,4 +1,5 @@
 #include "fl/auth_budget.hpp"
+#include "fl/auth_performance.hpp"
 #include "fl/provider_attempt.hpp"
 #include "fl/provider_thread.hpp"
 #include "fl/credentials.hpp"
@@ -98,6 +99,7 @@ bool AttemptRunner::Start(AuthenticationBackend backend, std::shared_ptr<void> l
                 std::lock_guard lock(state->mutex);
                 if (operation->cancelled || state->operation != operation)
                     throw std::runtime_error("auth.cancelled");
+                result.readyAt = GetTickCount64();
                 state->result.emplace(std::move(result));
                 state->snapshot.phase = Phase::Ready;
                 state->snapshot.status = "provider.ready";
@@ -243,15 +245,19 @@ bool AttemptRunner::WaitIdle(DWORD ms) const
                                       [&] { return !state_->snapshot.running; });
 }
 CredentialData AuthenticateWithBroker(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario, const UserMap &users,
-                                      std::atomic_bool &cancel, const ProgressCallback &progress)
+                                      std::atomic_bool &cancel, const ProgressCallback &progress,
+                                      AuthenticationStartTiming timing)
 {
     constexpr GUID localProvider{
         0xA198529B, 0x730F, 0x4089, {0xB6, 0x46, 0xA1, 0x25, 0x57, 0xF5, 0x66, 0x5E}};
     static std::atomic_uint64_t sequence = 0;
     CredentialData data;
+    data.taskStartedAt = timing.taskStartedAt;
     if (cancel)
         throw std::runtime_error("auth.cancelled");
+    const auto connectStarted = GetTickCount64();
     data.pipe = fl::Connect(fl::AuthPipe, fl::auth::ConnectMs);
+    const auto connectedAt = GetTickCount64();
     if (cancel)
         throw std::runtime_error("auth.cancelled");
     data.request.type = Message::BeginAuthentication;
@@ -259,7 +265,24 @@ CredentialData AuthenticateWithBroker(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenari
     DWORD session = 0;
     Check(ProcessIdToSessionId(GetCurrentProcessId(), &session), "ipc.session");
     data.request.session = session;
-    SetBody(data.request, {{"scenario", static_cast<int>(scenario)}});
+    Json begin{{"scenario", static_cast<int>(scenario)}};
+    try
+    {
+        if (timing.taskStartedAt)
+        {
+            Json performance{{"automatic", timing.automatic}, {"taskStartedTick", timing.taskStartedAt},
+                             {"taskToConnectMs", auth::Elapsed(timing.taskStartedAt, connectStarted)},
+                             {"connectMs", auth::Elapsed(connectStarted, connectedAt)}};
+            if (timing.selectedAt)
+            {
+                performance["selectedTick"] = timing.selectedAt;
+                performance["selectedToTaskMs"] = auth::Elapsed(timing.selectedAt, timing.taskStartedAt);
+            }
+            begin["performance"] = std::move(performance);
+        }
+    }
+    catch (...) {}
+    SetBody(data.request, begin);
     const auto deadline = GetTickCount64() + fl::auth::ProviderReadMs;
     WriteEnvelope(data.pipe.get(), data.request, &cancel, fl::auth::TimeLeft(deadline, fl::auth::ConnectMs));
     for (;;)
