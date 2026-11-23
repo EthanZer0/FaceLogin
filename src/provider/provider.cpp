@@ -7,6 +7,7 @@
 #include "fl/provider_attempt.hpp"
 #include "fl/provider_input.hpp"
 #include "fl/provider_thread.hpp"
+#include "fl/provider_diagnostics.hpp"
 #include <mutex>
 #include <shlwapi.h>
 #include <wtsapi32.h>
@@ -17,6 +18,7 @@
 namespace
 {
 std::atomic<long> objects = 0;
+std::atomic_uint64_t credentialSequence = 0;
 HMODULE module = nullptr;
 std::wstring LocalizedStatus(const std::string &key)
 {
@@ -82,17 +84,31 @@ const CREDENTIAL_PROVIDER_FIELD_TYPE fields[] = {CPFT_LARGE_TEXT, CPFT_SMALL_TEX
 class Credential : public ICredentialProviderCredential
 {
     std::atomic<ULONG> refs_{1};
+    const uint64_t credentialId_ = ++credentialSequence;
     CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario_;
     mutable std::mutex control_;
     bool selected_ = false, advised_ = false, inputAvailable_ = false, inputActive_ = false;
     bool keyboardAttempt_ = false;
     uint64_t presentationSerial_ = 0;
     uint64_t activation_ = 0, notified_ = 0;
-    std::atomic_bool automatic_ = false;
-    bool loginEntry_ = false;
-    bool loginClaimTried_ = false;
-    uint64_t loginGeneration_ = 0;
-    DWORD loginSession_ = 0xFFFFFFFF;
+    uint64_t tracedNotify_ = 0, tracedNotifyBinding_ = UINT64_MAX;
+    fl::provider::LoginActivation login_; // Guarded by control_.
+    uint64_t tracedAttempt_ = UINT64_MAX;
+    fl::provider::Phase tracedPhase_ = fl::provider::Phase::Waiting;
+    std::string serializationReason_;
+    void TraceLocked(const char *event, const char *reason = "callback") noexcept
+    {
+        try { fl::provider::WriteLifecycleTrace(fl::provider::LifecycleTrace(login_, runner_.Snapshot(),
+            activation_, selected_, advised_, scenario_, event, reason, credentialId_)); } catch (...) {}
+    }
+    void SerializationTraceLocked(const char *reason)
+    {
+        if (serializationReason_ != reason)
+        {
+            serializationReason_ = reason;
+            TraceLocked("provider.serialization", reason);
+        }
+    }
     fl::provider::UserMap users_;
     std::function<void()> switchToPassword_;
     std::shared_ptr<fl::provider::ProviderEventsBinding> providerEvents_;
@@ -144,6 +160,12 @@ class Credential : public ICredentialProviderCredential
             {
                 std::lock_guard lock(control_);
                 snapshot = runner_.Snapshot();
+                if (tracedAttempt_ != snapshot.id || tracedPhase_ != snapshot.phase)
+                {
+                    tracedAttempt_ = snapshot.id;
+                    tracedPhase_ = snapshot.phase;
+                    TraceLocked("provider.phase", "changed");
+                }
                 value.serial = ++presentationSerial_;
                 value.overlayAllowed = inputAvailable_ && inputActive_;
                 value.visible = fl::provider::IsVisible(static_cast<fl::provider::DisplayState>(snapshot.phase),
@@ -228,17 +250,23 @@ class Credential : public ICredentialProviderCredential
                             std::lock_guard lock(control_);
                             generation = activation_;
                             auto snapshot = runner_.Snapshot();
-                            if (selected_ && advised_ && snapshot.phase == fl::provider::Phase::Ready &&
+                            if ((selected_ || login_.automaticAttempt) && advised_ && snapshot.phase == fl::provider::Phase::Ready &&
                                 notified_ != snapshot.id)
                             {
                                 const auto checkedAt = GetTickCount64();
-                                const auto remaining = FeedbackWaitLocked(snapshot.id, checkedAt);
+                                const auto remaining = selected_ ? FeedbackWaitLocked(snapshot.id, checkedAt) : 0;
                                 if (remaining)
                                     notifyAfter = checkedAt + remaining;
                                 else
                                 {
                                     notified_ = snapshot.id;
                                     notify = true;
+                                    if (tracedNotify_ != snapshot.id || tracedNotifyBinding_ != activation_)
+                                    {
+                                        tracedNotify_ = snapshot.id;
+                                        tracedNotifyBinding_ = activation_;
+                                        TraceLocked("provider.notify", "ready");
+                                    }
                                 }
                             }
                         }
@@ -258,10 +286,11 @@ class Credential : public ICredentialProviderCredential
         if (WaitForSingleObject(state->initialized.get(), 500) != WAIT_OBJECT_0 || !state->healthy)
             StopDispatch();
     }
-    void StartTask(std::optional<uint64_t> generation = {}, bool keyboard = false)
+    void StartTask(std::optional<uint64_t> generation = {}, bool keyboard = false, bool automatic = false)
     {
         std::lock_guard lock(control_);
-        if (!selected_ || !advised_ || (generation && *generation != activation_))
+        if (!advised_ || (generation && *generation != activation_) ||
+            (automatic ? !login_.CanStart(advised_, runner_.Snapshot()) : !selected_))
             return;
         bool started = runner_.Start(
             [scenario = scenario_, users = users_](std::atomic_bool &cancel,
@@ -270,7 +299,17 @@ class Credential : public ICredentialProviderCredential
             },
             Hold());
         if (started)
+        {
             keyboardAttempt_ = keyboard;
+            serializationReason_.clear();
+            if (automatic) login_.Started();
+            else
+            {
+                login_.armed = login_.automaticAttempt = false;
+                login_.claimTried = true;
+            }
+            TraceLocked("provider.started", automatic ? "automatic" : "manual");
+        }
         QueueUi();
     }
     void StartInput()
@@ -340,18 +379,18 @@ class Credential : public ICredentialProviderCredential
     void StartAutomatic()
     {
         uint64_t generation;
+        bool start;
         {
             std::lock_guard lock(control_);
-            if (!selected_ || !advised_)
-                return;
+            const auto snapshot = runner_.Snapshot();
+            if (!advised_ || !login_.AutoFlow(snapshot.phase)) return;
+            start = login_.CanStart(advised_, snapshot);
             generation = activation_;
         }
-        if (automatic_.exchange(false))
-        {
-            if (!dispatch_.load())
-                StartDispatch();
-            StartTask(generation);
-        }
+        // A rebind before SetSelected must restore presentation/Ready delivery
+        // even when the one-shot attempt is already running and cannot restart.
+        if (!dispatch_.load()) StartDispatch();
+        if (start) StartTask(generation, false, true);
     }
 
   public:
@@ -362,40 +401,66 @@ class Credential : public ICredentialProviderCredential
         return selected_ && snapshot.phase == fl::provider::Phase::Ready &&
                !FeedbackWaitLocked(snapshot.id, GetTickCount64());
     }
-    void EnableAutomatic()
-    {
-        automatic_ = true;
-    }
     bool Automatic() const
     {
-        return automatic_.load();
-    }
-    bool LoginEntry() const
-    {
-        return loginEntry_;
+        std::lock_guard lock(control_);
+        return login_.AutoFlow(runner_.Snapshot().phase);
     }
     void RefreshLoginEntry()
     {
-        const uint64_t generation = fl::login_entry::GetGeneration();
-        const DWORD session = WTSGetActiveConsoleSessionId();
-        if (generation != loginGeneration_)
-            loginClaimTried_ = false;
-        loginGeneration_ = generation;
-        loginSession_ = session;
-        const bool pending = fl::login_entry::IsPending(generation, session);
-        loginEntry_ = scenario_ == CPUS_LOGON && pending &&
-                      fl::login_entry::GetAutoAttemptGeneration() != generation;
+        const auto state = fl::login_entry::Read();
+        DWORD session = WTSGetActiveConsoleSessionId(), processSession = MAXDWORD;
+        if (!ProcessIdToSessionId(GetCurrentProcessId(), &processSession) || processSession != session)
+            session = MAXDWORD;
+        std::lock_guard lock(control_);
+        const bool previouslyBound = login_.generation != 0;
+        const bool previouslyActive = login_.entry;
+        if (login_.Observe(state, session, scenario_))
+        {
+            if (previouslyBound)
+            {
+                runner_.Cancel();
+                submitted_.reset();
+            }
+            TraceLocked("provider.entry", "changed");
+        }
+        else if (previouslyActive && !login_.entry)
+        {
+            runner_.Cancel();
+            TraceLocked("provider.entry", "completed");
+        }
     }
     void EnsureAutomaticClaim()
     {
-        if (!loginEntry_ || loginClaimTried_)
-            return;
-        loginClaimTried_ = true;
-        if (fl::login_entry::TryClaim(loginGeneration_, loginSession_))
+        uint64_t generation, revision, attempt;
+        DWORD session;
         {
-            automatic_ = true;
-            loginEntry_ = false;
+            std::lock_guard lock(control_);
+            if (!login_.CanClaim(runner_.Snapshot().phase)) return;
+            login_.claimTried = true; // Reserve locally before releasing control_ for IPC.
+            generation = login_.generation;
+            session = login_.session;
+            revision = login_.revocation;
+            attempt = runner_.Snapshot().id;
         }
+        bool allowed = false, available = true;
+        try
+        {
+            const auto result = fl::Body(fl::Call(fl::Message::ClaimAutomaticAttempt,
+                {{"generation", generation}, {"session", session}}, 0, 1500));
+            allowed = result.value("allowed", false);
+        }
+        catch (...) { available = false; }
+        std::lock_guard lock(control_);
+        const auto current = runner_.Snapshot();
+        if (!login_.AcceptsClaim(generation, session, revision) || current.id != attempt ||
+            current.phase != fl::provider::Phase::Waiting)
+        {
+            TraceLocked("provider.claim", "contextChanged");
+            return;
+        }
+        login_.Claimed(allowed);
+        TraceLocked("provider.claim", !available ? "unavailable" : allowed ? "allowed" : "denied");
     }
     void SetSwitch(std::function<void()> callback)
     {
@@ -426,8 +491,11 @@ class Credential : public ICredentialProviderCredential
     void Shutdown()
     {
         UnAdvise();
+        std::lock_guard lock(control_);
+        login_.Deselect();
         runner_.Cancel();
         submitted_.reset();
+        TraceLocked("provider.shutdown");
     }
     Credential(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario,
                std::shared_ptr<fl::provider::ProviderEventsBinding> events)
@@ -473,17 +541,12 @@ class Credential : public ICredentialProviderCredential
         {
             std::lock_guard lock(control_);
             advised_ = true;
+            TraceLocked("provider.advise");
         }
         surface_.Bind(events);
         StartInput();
         PublishUi();
-        bool selected;
-        {
-            std::lock_guard lock(control_);
-            selected = selected_;
-        }
-        if (selected)
-            StartAutomatic();
+        StartAutomatic();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE UnAdvise() override
@@ -491,6 +554,8 @@ class Credential : public ICredentialProviderCredential
         {
             std::lock_guard lock(control_);
             advised_ = false;
+            TraceLocked("provider.unadvise");
+            notified_ = 0;
             inputAvailable_ = inputActive_ = false;
             ++activation_;
             // LogonUI may detach/rebind callbacks while re-enumerating after
@@ -507,15 +572,20 @@ class Credential : public ICredentialProviderCredential
         if (!autologon)
             return E_POINTER;
         RefreshLoginEntry();
-        EnsureAutomaticClaim();
         bool newlySelected;
         {
             std::lock_guard lock(control_);
             newlySelected = !selected_;
             selected_ = true;
+            // A pre-selection Ready notification selects the tile. Allow a
+            // second notification after its verified feedback has been shown.
+            if (newlySelected) notified_ = 0;
+            login_.selection = fl::provider::TileSelection::Selected;
+            TraceLocked("provider.selected");
         }
         runner_.ResetCompleted();
-        *autologon = automatic_ || ReadyForAuto();
+        EnsureAutomaticClaim();
+        *autologon = Automatic() || ReadyForAuto();
         surface_.Select(true);
         if (newlySelected)
             StartInput();
@@ -530,7 +600,8 @@ class Credential : public ICredentialProviderCredential
             selected_ = false;
             inputAvailable_ = inputActive_ = false;
             ++activation_;
-            automatic_ = false;
+            login_.Deselect();
+            TraceLocked("provider.deselected");
             auto state = runner_.Snapshot();
             if (state.phase != fl::provider::Phase::Failed && state.phase != fl::provider::Phase::Completed)
                 runner_.Cancel();
@@ -621,12 +692,7 @@ class Credential : public ICredentialProviderCredential
         *serialization = {};
         *text = nullptr;
         *icon = CPSI_NONE;
-        if (automatic_)
-        {
-            BOOL automatic;
-            SetSelected(&automatic);
-            StartAutomatic();
-        }
+        StartAutomatic();
         try
         {
             std::optional<fl::provider::CredentialData> data;
@@ -634,11 +700,15 @@ class Credential : public ICredentialProviderCredential
             {
                 std::lock_guard lock(control_);
                 if (!selected_ || !advised_)
+                {
+                    SerializationTraceLocked(!advised_ ? "unadvised" : "notSelected");
                     return S_OK;
+                }
                 HWND owner = surface_.Owner();
                 if (keyboardAttempt_ && owner && !fl::provider::CheckInputContext(owner).active)
                 {
                     runner_.Cancel();
+                    SerializationTraceLocked("inputInactive");
                     return S_OK;
                 }
                 generation = activation_;
@@ -646,6 +716,7 @@ class Credential : public ICredentialProviderCredential
                 if (snapshot.phase == fl::provider::Phase::Ready &&
                     !FeedbackWaitLocked(snapshot.id, GetTickCount64()))
                     data = runner_.Consume();
+                if (!data) SerializationTraceLocked(snapshot.phase == fl::provider::Phase::Ready ? "feedbackPending" : "notReady");
             }
             if (!data)
             {
@@ -659,12 +730,14 @@ class Credential : public ICredentialProviderCredential
             if (!selected_ || !advised_ || generation != activation_)
             {
                 runner_.Complete(false);
+                SerializationTraceLocked("bindingChanged");
                 return S_OK;
             }
             HWND owner = surface_.Owner();
             if (keyboardAttempt_ && owner && !fl::provider::CheckInputContext(owner).active)
             {
                 runner_.Complete(false, "provider.cancelled");
+                SerializationTraceLocked("inputInactive");
                 return S_OK;
             }
             submitted_ = std::move(data);
@@ -677,6 +750,7 @@ class Credential : public ICredentialProviderCredential
             serialization->ulAuthenticationPackage = packed.package;
             serialization->clsidCredentialProvider = fl::ProviderGuid;
             *response = CPGSR_RETURN_CREDENTIAL_FINISHED;
+            SerializationTraceLocked("returned");
             QueueUi();
             return S_OK;
         }
@@ -685,6 +759,7 @@ class Credential : public ICredentialProviderCredential
             {
                 std::lock_guard lock(control_);
                 submitted_.reset();
+                SerializationTraceLocked("failed");
             }
             runner_.Complete(false, error.what());
             PublishUi();
@@ -703,6 +778,7 @@ class Credential : public ICredentialProviderCredential
         std::optional<fl::provider::CredentialData> submitted;
         {
             std::lock_guard lock(control_);
+            TraceLocked("provider.report", result >= 0 ? "accepted" : "rejected");
             submitted = std::move(submitted_);
             submitted_.reset();
         }
@@ -872,7 +948,7 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
         // service-generated login-entry generation.
         *selected = *n ? 0 : CREDENTIAL_PROVIDER_NO_DEFAULT;
         *autoLogon = credential_ && !hidden_ &&
-                             (credential_->Automatic() || credential_->LoginEntry())
+                             credential_->Automatic()
                          ? TRUE
                          : FALSE;
         if (credential_ && !hidden_ && credential_->ReadyForAuto())

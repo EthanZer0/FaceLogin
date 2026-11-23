@@ -798,6 +798,20 @@ Json Broker::Manage(const Peer &p, Message type, const Json &body)
                     lines.pop_front();
             }
             status["events"] = lines;
+            if (privileged)
+            {
+                // Separate from user-facing events; included in native diagnostic export.
+                std::ifstream provider(DataDir() / "logs" / "provider.jsonl");
+                std::deque<Json> lifecycle;
+                while (std::getline(provider, line))
+                {
+                    auto parsed = Json::parse(line, nullptr, false);
+                    if (!parsed.is_object()) continue;
+                    lifecycle.push_back(std::move(parsed));
+                    if (lifecycle.size() > 100) lifecycle.pop_front();
+                }
+                status["providerEvents"] = lifecycle;
+            }
             {
                 std::lock_guard lock(enrollmentMutex_);
                 status["previewPerformance"] = previewPerformance_;
