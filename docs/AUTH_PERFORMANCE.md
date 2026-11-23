@@ -24,3 +24,12 @@ Broker 在已受保护的本机 NTFS 模型目录内，保存通过 SHA-256 校�
 同一模型仍在预热时，Broker 可在本次认证预算内最多等待 1,200 ms。实例仍不可用时回到完整校验，并在启动按次 Worker 前再次查找已就绪的常驻实例。常驻会话启动失败时，按次 Worker 使用重新验证的模型。模型加载和等待都发生在 Broker 与 Vision，磁贴触发条件沿用回退版。
 
 在 `auth.performance.broker` 中查看 `residentWaitMs`、`modelIdentityCheckMs`、`modelIdentityRecheckMs` 和 `modelVerification`。当 `modelVerification=residentVerified` 时，完整 SHA-256 计时 `modelVerifyMs` 缺省。完整校验或常驻失败后回退则记录 `full` 或 `fullAfterResidentFailure`。完整启动可能把一部分原先的校验时间换成等待常驻模型，比较新旧版本时同时看 `taskToReadyMs` 与 `workerMode`。
+
+## 摄像头打开分段
+
+`auth.performance.capture.backend` 记录最终使用 Media Foundation 或 DirectShow。以首个有效帧为载体回传数据，因此在打开失败或始终无有效帧时，仍使用原有错误日志。
+
+- `cameraStartupMs` 是 Capture 内部的 COM 与 Media Foundation 初始化，在 `Camera::Open` 之外。
+- `mfEnumerateMs` 和 `mfSelectMs` 分别是枚举设备和选定设备。随后是 `mfActivateMs` 的源激活、`mfReaderMs` 的读取器创建及 `mfFormatMs` 的媒体类型协商与结果读取。
+- `mfAttemptMs` 包含整个 Media Foundation 尝试，包括已记录的子阶段。回退到 DirectShow 时另外记录 `mfCleanupMs` 及 `directShowOpenMs`，未进入的阶段省略。
+- `firstReadMs` 仍从 Capture 开始读取首帧计时。不要把 `cameraOpenMs`、Media Foundation 子阶段及 Vision 取帧等待直接相加，它们包含重叠区间。

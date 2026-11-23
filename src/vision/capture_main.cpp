@@ -57,10 +57,12 @@ int wmain(int argc, wchar_t **argv)
         bool continuous = config.value("continuous", false);
         if (!continuous)
         {
-            fl::Camera camera;
             const bool measureAuth = config.value("measureAuth", false);
+            const auto startupStarted = measureAuth ? GetTickCount64() : 0;
+            fl::Camera camera;
+            fl::CameraOpenTiming openTiming;
             const auto openStarted = measureAuth ? GetTickCount64() : 0;
-            camera.Open(config.value("camera", ""));
+            camera.Open(config.value("camera", ""), false, measureAuth ? &openTiming : nullptr);
             const auto opened = measureAuth ? GetTickCount64() : 0;
             uint64_t id = 0;
             for (;;)
@@ -93,9 +95,27 @@ int wmain(int argc, wchar_t **argv)
                 fl::Json body{{"width", frame.cols}, {"height", frame.rows}, {"frameId", ++id},
                               {"capturedAt", GetTickCount64()}};
                 if (readStarted)
-                    body["authCapture"] = {{"cameraOpenMs", opened - openStarted},
-                                            {"firstReadMs", firstRead - readStarted},
-                                            {"openToFirstFrameMs", firstRead - openStarted}};
+                {
+                    fl::Json capture{{"cameraStartupMs", openStarted - startupStarted},
+                                     {"cameraOpenMs", opened - openStarted},
+                                     {"firstReadMs", firstRead - readStarted},
+                                     {"openToFirstFrameMs", firstRead - openStarted},
+                                     {"backend", openTiming.backend == fl::CameraOpenTiming::DirectShow
+                                                     ? "directShow" : "mediaFoundation"}};
+                    auto add = [&](const char *name, const std::optional<double> &ms) {
+                        if (ms)
+                            capture[name] = *ms;
+                    };
+                    add("mfAttemptMs", openTiming.mfAttempt);
+                    add("mfEnumerateMs", openTiming.mfEnumerate);
+                    add("mfSelectMs", openTiming.mfSelect);
+                    add("mfActivateMs", openTiming.mfActivate);
+                    add("mfReaderMs", openTiming.mfReader);
+                    add("mfFormatMs", openTiming.mfFormat);
+                    add("mfCleanupMs", openTiming.mfCleanup);
+                    add("directShowOpenMs", openTiming.directShow);
+                    body["authCapture"] = std::move(capture);
+                }
                 fl::SetBody(response, body);
                 fl::WriteEnvelope(pipe.get(), response, nullptr, 2000);
             }

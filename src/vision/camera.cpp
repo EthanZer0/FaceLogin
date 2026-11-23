@@ -9,11 +9,33 @@
 #include <cstdio>
 #include <mutex>
 #include <atomic>
+#include <chrono>
 using Microsoft::WRL::ComPtr;
 namespace fl
 {
 namespace
 {
+// Scoped so a Media Foundation stage that throws still reports its elapsed time
+// if DirectShow can open the same device.
+class OpenTimer
+{
+    using Clock = std::chrono::steady_clock;
+    std::optional<double> *result_;
+    Clock::time_point start_;
+
+  public:
+    explicit OpenTimer(std::optional<double> *result) noexcept
+        : result_(result), start_(result ? Clock::now() : Clock::time_point{}) {}
+    ~OpenTimer() { Finish(); }
+    void Finish() noexcept
+    {
+        if (result_)
+        {
+            *result_ = std::chrono::duration<double, std::milli>(Clock::now() - start_).count();
+            result_ = nullptr;
+        }
+    }
+};
 void Hr(HRESULT h, const std::source_location &where = std::source_location::current())
 {
     if (FAILED(h))
@@ -252,12 +274,18 @@ uint64_t Camera::CapturedAt() const
 {
     return impl_->captured;
 }
-void Camera::Open(const std::string &id, bool previewProfile)
+void Camera::Open(const std::string &id, bool previewProfile, CameraOpenTiming *timing)
 {
+    if (timing)
+        *timing = {};
     impl_->previewProfile = previewProfile;
     try
     {
+        OpenTimer attempt(timing ? &timing->mfAttempt : nullptr);
+        OpenTimer enumerate(timing ? &timing->mfEnumerate : nullptr);
         ActivationList list;
+        enumerate.Finish();
+        OpenTimer select(timing ? &timing->mfSelect : nullptr);
         IMFActivate *selected = nullptr;
         for (UINT32 k = 0; k < list.count; k++)
         {
@@ -270,12 +298,20 @@ void Camera::Open(const std::string &id, bool previewProfile)
         }
         if (!selected)
             throw std::runtime_error("camera.notFound");
-        Hr(selected->ActivateObject(IID_PPV_ARGS(&impl_->source)));
-        ComPtr<IMFAttributes> a;
-        Hr(MFCreateAttributes(&a, 2));
-        Hr(a->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE));
-        Hr(a->SetUINT32(MF_READWRITE_DISABLE_CONVERTERS, FALSE));
-        Hr(MFCreateSourceReaderFromMediaSource(impl_->source.Get(), a.Get(), &impl_->reader));
+        select.Finish();
+        {
+            OpenTimer activate(timing ? &timing->mfActivate : nullptr);
+            Hr(selected->ActivateObject(IID_PPV_ARGS(&impl_->source)));
+        }
+        {
+            OpenTimer reader(timing ? &timing->mfReader : nullptr);
+            ComPtr<IMFAttributes> a;
+            Hr(MFCreateAttributes(&a, 2));
+            Hr(a->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE));
+            Hr(a->SetUINT32(MF_READWRITE_DISABLE_CONVERTERS, FALSE));
+            Hr(MFCreateSourceReaderFromMediaSource(impl_->source.Get(), a.Get(), &impl_->reader));
+        }
+        OpenTimer format(timing ? &timing->mfFormat : nullptr);
         // Prefer a supported 720p/30 mode for preview; retain the original mode as fallback.
         ComPtr<IMFMediaType> original, best;
         impl_->reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM),
@@ -333,13 +369,19 @@ void Camera::Open(const std::string &id, bool previewProfile)
     catch (const std::exception &mfError)
     {
         const std::string primary = mfError.what();
-        impl_->reader.Reset();
-        if (impl_->source)
-            impl_->source->Shutdown();
-        impl_->source.Reset();
+        {
+            OpenTimer cleanup(timing ? &timing->mfCleanup : nullptr);
+            impl_->reader.Reset();
+            if (impl_->source)
+                impl_->source->Shutdown();
+            impl_->source.Reset();
+        }
         try
         {
+            OpenTimer fallback(timing ? &timing->directShow : nullptr);
             impl_->DirectShow(id);
+            if (timing)
+                timing->backend = CameraOpenTiming::DirectShow;
         }
         catch (const std::exception &dsError)
         {

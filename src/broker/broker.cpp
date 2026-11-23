@@ -240,8 +240,15 @@ struct AuthPerformance
                 timing->is_number_unsigned() && timing->get<uint64_t>() <= 120000)
                 durations["workerModelInitMs"] = *timing;
             if (auto timing = frame.find("authCapture"); timing != frame.end())
-                capture = auth::TimingFields(*timing, {"cameraOpenMs", "firstReadMs", "openToFirstFrameMs",
-                                                       "visionFirstFetchMs"});
+            {
+                capture = auth::TimingFields(*timing, {"cameraStartupMs", "cameraOpenMs", "firstReadMs",
+                    "openToFirstFrameMs", "visionFirstFetchMs", "mfAttemptMs", "mfEnumerateMs", "mfSelectMs",
+                    "mfActivateMs", "mfReaderMs", "mfFormatMs", "mfCleanupMs", "directShowOpenMs"});
+                if (timing->is_object())
+                    if (auto backend = timing->find("backend"); backend != timing->end() &&
+                        (*backend == "mediaFoundation" || *backend == "directShow"))
+                        capture["backend"] = *backend;
+            }
             if (auto timing = frame.find("analysisTimings"); timing != frame.end())
             {
                 const auto total = timing->is_object() ? timing->find("total") : timing->end();
