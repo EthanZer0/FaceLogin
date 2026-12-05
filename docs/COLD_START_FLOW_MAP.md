@@ -7,7 +7,7 @@
 1. FaceLogin 不靠 Console 开机自启动来触发锁屏识别。系统服务 `FaceLoginBroker3` 自动启动，Credential Provider 被 LogonUI 加载，两者通过受限命名管道联动。
 2. Broker 通过 Kernel-Boot Event 27 的 `BootType`、启动记录去重和 Console session 是否可用，创建一次性 `login-entry generation`。这个 generation 是“本次开机/注销登录入口可自动尝试”的资格，不是认证过程中用来防止会话串线的 `SessionEpoch`。
 3. `coldBootAuto` 目前同时控制“开机入口”和“活动 Console session 注销后重新登录入口”。
-4. 微软明确规定：`GetCredentialCount` 返回 `pbAutoLogonWithDefault=TRUE` 时，LogonUI 会立即对默认磁贴调用 `GetSerialization`。代码不能假定先收到 `SetSelected`。当前修复通过授权后的 `entrySurface` 覆盖自动路径显示与提交资格；用户明确取消选择后仍会撤销。
+4. 微软明确规定：`GetCredentialCount` 返回 `pbAutoLogonWithDefault=TRUE` 时，LogonUI 会立即对默认磁贴调用 `GetSerialization`。代码不能假定先收到 `SetSelected`。当前源码仍是 `2d89095` 回退后的版本，**不包含**完整 `entrySurface` 方案；2026-12-05 的最小修复是在 `GetCredentialCount` 和 `GetSerialization` 两处先刷新并 claim login-entry，仍在等待真实冷启动验收。详见 [冷启动自动入口诊断](COLD_START_AUTO_ENTRY_DIAGNOSIS.md)。
 5. 识别成功不等于 Windows 登录成功：FaceLogin 只负责输出身份凭据序列化；Windows/LSA 仍做最终认证和策略检查。结果再由 `ReportResult` 回传给 Broker。
 6. 代码把 `BootType=0/1` 视为可创建自动登录入口、`2` 视为休眠恢复而不创建。微软公开资料能确认 Fast Startup 是混合休眠启动、Restart 是完整启动循环，但我们没有找到微软将 Kernel-Boot Event 27 数值 `0/1/2` 明确定义为这些枚举值的公开 API 契约。因此这些数字映射应视为当前产品实现依据，需继续用受支持 Windows 版本上的事件样本验证，不能把它描述成稳定的 Win32 保证。
 
@@ -212,7 +212,7 @@ flowchart TD
 
 此前实机的事件序列是：Provider 在没有 `SetSelected` 的情况下领取 generation 并开始自动识别，LogonUI 随后直接调用 `GetSerialization`。旧逻辑把 `selected_==false` 同时当作“不能画界面”和“不能交付 Ready 凭据”，所以 tile 原生字段与动画都被隐藏；这与识别是否已经运行是两回事。
 
-当前代码在 Broker 授权且 `StartTask` 成功后设置 `entrySurface=true`。`UseSurface(selected)` 在 selection 仍为 Unknown 时允许自动入口显示，并让 `CanSubmit` 使用同一权限；`SetDeselected()` 会立即撤销这项资格。因而自动路径不再依赖不保证出现的 `SetSelected`，普通未授权入口和明确切出的 tile 仍不能提交。对应修复提交 `5b71a76`，并有 `AuthorizedAutomaticEntryOwnsSurfaceAndSubmissionWithoutSetSelected` 等单元测试覆盖。
+历史修复 `5b71a76` 曾引入 `entrySurface` / `UseSurface` / `CanSubmit`，让自动路径在没有 `SetSelected` 时显示并提交。但该修复随后因冷启动出现空白凭据界面，在 `2d89095` 被整体回退；当前源码没有这些符号。2026-12-05 只加入了更小的 claim 补齐，**不应把本节当作当前行为**。若要重新启用完整 `entrySurface`，必须先复现并解决空白磁贴问题，再用真实冷启动验证。
 
 ## 5. 人脸识别与凭据提交链
 

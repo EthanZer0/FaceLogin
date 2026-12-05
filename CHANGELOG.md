@@ -19,6 +19,7 @@
 ### Changed
 
 - Authentication status is localized through a provider-side allowlist; internal IPC text is not shown on the lock screen.
+- The automatic login entry is claimed from both `GetCredentialCount` and `GetSerialization`, covering LogonUI ordering where automatic serialization arrives before `SetSelected`/`Advise`. Real cold-boot acceptance is still required.
 - Unlock attempts are bound to the current session owner; automatic cold-boot/logout entry is a one-shot service claim.
 - Resident sessions release Capture before confirming session end and invalidate a reusable worker after teardown failures.
 - Management IPC uses bounded first-frame handling and scoped diagnostics.

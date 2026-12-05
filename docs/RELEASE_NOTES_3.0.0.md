@@ -47,6 +47,8 @@ FaceLogin 3 是独立的 C++20 Windows x64 实现，针对 Windows 10 21H2+/Wind
 
 ### 认证生命周期
 
+- 自动登录入口在 `GetCredentialCount` 和 `GetSerialization` 两处补齐 claim，避免 LogonUI 先请求序列化时不启动自动识别；该回调顺序仍需真实冷启动复测。
+
 - 20 秒认证总预算，进度 ACK、Worker 宽限和终态 ACK 有独立边界。
 - `AttemptFailed` + `AttemptResultAck` 终态协议；断管不会被伪装成识别超时。
 - 活体失败立即停止 Capture，等待用户按键重新开始。

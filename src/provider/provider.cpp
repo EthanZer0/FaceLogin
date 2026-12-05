@@ -633,6 +633,12 @@ class Credential : public ICredentialProviderCredential
         *serialization = {};
         *text = nullptr;
         *icon = CPSI_NONE;
+        // LogonUI may call GetSerialization immediately after GetCredentialCount
+        // reports the automatic default tile, before Advise/SetSelected. Claim
+        // the one-shot login entry here as well so that ordering cannot lose
+        // the automatic attempt.
+        RefreshLoginEntry();
+        EnsureAutomaticClaim();
         if (automatic_)
         {
             BOOL automatic;
@@ -895,7 +901,12 @@ class Provider : public ICredentialProvider, public ICredentialProviderSetUserAr
             return E_POINTER;
         *n = credential_ && !hidden_ ? 1 : 0;
         if (credential_ && !hidden_)
+        {
             credential_->RefreshLoginEntry();
+            // Claim before returning pbAutoLogonWithDefault=TRUE. The next
+            // callback may be GetSerialization rather than SetSelected.
+            credential_->EnsureAutomaticClaim();
+        }
         // Match the original provider: the face tile is always the
         // provider-local default. Auto-logon is authorized only by the
         // service-generated login-entry generation.

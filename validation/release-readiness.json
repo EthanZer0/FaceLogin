@@ -59,7 +59,8 @@
     "docs/RELEASING.md",
     "docs/RELEASE_NOTES_3.0.0.md",
     "installer/FaceLogin.iss",
-    "scripts/package.ps1"
+    "scripts/package.ps1",
+    "docs/COLD_START_AUTO_ENTRY_DIAGNOSIS.md"
   ],
   "verification": {
     "native_tests": "150/150 passed",
@@ -67,8 +68,8 @@
     "frontend_build": "passed",
     "installer": {
       "path": "dist/FaceLogin3Setup-lite-dev-unsigned.exe",
-      "bytes": 9671940,
-      "sha256": "251f5ceedd7c3ce1124d2f5a57d59d04b2502b6180e6721a8315dffc9002a67a",
+      "bytes": 9663326,
+      "sha256": "44f4c68a555ea13e98703130c0a3e2a6ea12bfa0aaa786c5e5b5465252192fa7",
       "product_version": "3.0.0",
       "signature": "NotSigned"
     },
@@ -83,6 +84,6 @@
     "resident_vision_observed": true,
     "camera_capture_resident": false,
     "diagnostic_tools_installed": false,
-    "install_log": "out/release-install-2.log"
+    "install_log": "out/release-install-3.log"
   }
 }
