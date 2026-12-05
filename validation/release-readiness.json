@@ -1,6 +1,6 @@
 {
   "version": "3.0.0",
-  "state": "unsigned_release_candidate_prepared",
+  "state": "unsigned_release_draft_prepared",
   "target_repository": "https://github.com/EthanZer0/FaceLogin",
   "test_gate": {
     "status": "temporarily_accepted_by_user",
@@ -32,7 +32,7 @@
       "SHA256SUMS.txt",
       "binaries.json"
     ],
-    "blocker": "Draft release created; not published. Stable publication still requires code signing, model redistribution review and real Windows acceptance.",
+    "blocker": "Draft release created; not published. Remaining review: model redistribution and real Windows acceptance.",
     "target_commit": "dev-3.0.0",
     "release_title": "FaceLogin 3.0.0 独立重写与 Windows 凭据隔离",
     "release_asset_notes": {
@@ -47,9 +47,9 @@
       "binaries.json"
     ],
     "withheld": [
-      "FaceLogin3Setup-full-dev-unsigned.exe"
+      "FaceLogin3Setup.exe"
     ],
-    "withheld_reason": "Bundled InsightFace buffalo_l/antelopev2 weights and the liveness addon require redistribution review",
+    "withheld_reason": "Full installer contains bundled model weights; keep it draft-only until redistribution review is complete.",
     "draft_includes": [
       "FaceLogin3Setup.exe"
     ]
@@ -62,8 +62,8 @@
     },
     {
       "id": "code_signing",
-      "status": "not_configured",
-      "detail": "No production certificate/HSM or Trusted Signing profile is provided; current installer is NotSigned"
+      "status": "waived_by_user",
+      "detail": "User explicitly waived code signing for this release draft; all artifacts remain NotSigned."
     },
     {
       "id": "model_license",
@@ -72,8 +72,8 @@
     },
     {
       "id": "release_gate",
-      "status": "blocked_for_stable",
-      "detail": "package.ps1 -Release requires acceptance.json all passed and valid signatures; this is intentionally not bypassed"
+      "status": "not_used",
+      "detail": "The signed -Release packaging path was not used; the draft was built unsigned and uploaded manually."
     }
   ],
   "prepared_files": [
@@ -81,11 +81,11 @@
     ".github/workflows/release.yml",
     "CHANGELOG.md",
     "README.md",
-    "docs/RELEASING.md",
-    "docs/RELEASE_NOTES_3.0.0.md",
+    "docs/release/RELEASING.md",
+    "docs/release/RELEASE_NOTES_3.0.0.md",
     "installer/FaceLogin.iss",
     "scripts/package.ps1",
-    "docs/COLD_START_AUTO_ENTRY_DIAGNOSIS.md",
+    "docs/architecture/COLD_START_AUTO_ENTRY_DIAGNOSIS.md",
     "scripts/package-models.ps1"
   ],
   "verification": {
@@ -93,19 +93,19 @@
     "frontend_tests": "70/70 passed across 13 files",
     "frontend_build": "passed",
     "installer": {
-      "path": "dist/FaceLogin3Setup-lite-dev-unsigned.exe",
+      "path": "dist/FaceLogin3Setup-lite.exe",
       "bytes": 9663518,
       "sha256": "b8b4bc11f7bd95ea7128f3638898ae0acb6669e064e275997580028081630642",
       "product_version": "3.0.0",
       "signature": "NotSigned"
     },
     "full_installer": {
-      "path": "dist/FaceLogin3Setup-full-dev-unsigned.exe",
+      "path": "dist/FaceLogin3Setup.exe",
       "bytes": 419211102,
       "sha256": "2397b51780c7a6bbf2f0a206bd723d042352ce9577e5cf6405b23c42282c36e3",
       "product_version": "3.0.0",
       "signature": "NotSigned",
-      "publication": "withheld"
+      "publication": "draft_only"
     },
     "real_windows_login": "not_run"
   },
