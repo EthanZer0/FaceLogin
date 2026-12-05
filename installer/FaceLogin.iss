@@ -217,6 +217,9 @@ korean.ModelRepairNotice=교체 가중치의 호환 ID가 다르면 얼굴을 �
 english.RestartRequired=Windows is still using the FaceLogin login component. Restart Windows, sign in, then run this installer again.
 chinese.RestartRequired=Windows 仍在使用 FaceLogin 登录组件。请重启 Windows、登录后重新运行安装器。
 korean.RestartRequired=Windows가 FaceLogin 로그인 구성 요소를 사용 중입니다. Windows를 다시 시작하고 로그인한 뒤 설치 프로그램을 다시 실행하세요.
+english.LegacyVersionBlocked=FaceLogin 2.x or an earlier version is installed. Uninstall it completely, restart Windows, then run FaceLogin 3 Setup again. Existing 2.x face and password data is not migrated.
+chinese.LegacyVersionBlocked=检测到 FaceLogin 2.x 或更早版本。请先完整卸载旧版并重启 Windows，再运行 FaceLogin 3 安装程序。旧版人脸和密码数据不会自动迁移。
+korean.LegacyVersionBlocked=FaceLogin 2.x 또는 이전 버전이 설치되어 있습니다. 이전 버전을 완전히 제거하고 Windows를 다시 시작한 뒤 FaceLogin 3 설치 프로그램을 다시 실행하세요. 기존 얼굴 및 암호 데이터는 이전되지 않습니다.
 english.RollbackFailed=Setup could not restore the previous installation. Use Windows password or PIN to sign in. The recovery files have been preserved.
 chinese.RollbackFailed=安装器未能恢复上一次安装。请使用 Windows 密码或 PIN 登录，恢复文件已保留。
 korean.RollbackFailed=설치 프로그램이 이전 설치를 복원하지 못했습니다. Windows 암호 또는 PIN을 사용해 로그인하세요. 복구 파일은 보존되었습니다.
@@ -314,12 +317,25 @@ begin
   Result := Exec(ExpandConstant('{app}\FaceLoginDeploy.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
+function LegacyHelperCheck(ShowMessage: Boolean): Boolean;
+var Code: Integer;
+begin
+  Result := True;
+  if TemporaryDeploy('legacy-check', Code) and (Code = 28) then begin
+    Result := False;
+    if ShowMessage then
+      SuppressibleMsgBox(CustomMessage('LegacyVersionBlocked'), mbError, MB_OK, IDOK);
+  end;
+end;
+
 #ifndef ModelsVerification
 type
   TInstallOperation = (ioInstall, ioUpgrade, ioReinstall, ioUpdate, ioDowngrade);
 const
   InstallRecord = 'SOFTWARE\FaceLogin3\Installation';
   PreviousInnoRecord = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{CA82F593-3B1A-4F3E-B5E0-626A30300002}_is1';
+  LegacyV2Key = 'SOFTWARE\FaceLogin';
+  LegacyProviderKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{B8F4C7A1-3D5E-4F2B-A9C6-1D8E7F3A5B2C}';
   TargetVersion = '{#ProductVersion}';
 #ifdef WithBundledModels
   PayloadKind = 'full';
@@ -405,9 +421,22 @@ begin
   if Result <> '' then Log('FaceLogin version preflight stopped: ' + Result);
 end;
 
+function LegacyRegistryPresent: Boolean;
+begin
+  Result := RegKeyExists(HKLM64, LegacyV2Key) or
+            RegKeyExists(HKLM64, LegacyProviderKey);
+end;
+
 function InitializeSetup: Boolean;
 var Failure: String;
 begin
+  if LegacyRegistryPresent then begin
+    Failure := CustomMessage('LegacyVersionBlocked');
+    Log('FaceLogin legacy-version preflight stopped');
+    SuppressibleMsgBox(Failure, mbError, MB_OK, IDOK);
+    Result := False;
+    exit;
+  end;
   if not ParseSetupVersion(TargetVersion, PackedTargetVersion) then
     Failure := CustomMessage('InvalidPackageVersion')
   else begin
@@ -719,6 +748,10 @@ function NextButtonClick(PageID: Integer): Boolean;
 var Suggestion: String;
 begin
   Result := True;
+  if not LegacyHelperCheck(True) then begin
+    Result := False;
+    exit;
+  end;
   if PageID = wpSelectDir then begin
     Result := RepairMovedSelection;
     if not Result then exit;
@@ -746,6 +779,10 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;
 begin
+  if not LegacyHelperCheck(False) then begin
+    Result := CustomMessage('LegacyVersionBlocked');
+    exit;
+  end;
   Result := CheckInstallation;
   if Result <> '' then exit;
   if (InspectedPath <> WizardDirValue) and not InspectModels then begin
@@ -763,7 +800,9 @@ begin
   else if Code = 26 then begin
     Result := CustomMessage('RestartRequired');
     NeedsRestart := True;
-  end else if Code <> 0 then Result := CustomMessage('PrepareFailed');
+  end else if Code = 28 then
+    Result := CustomMessage('LegacyVersionBlocked')
+  else if Code <> 0 then Result := CustomMessage('PrepareFailed');
 end;
 #endif
 

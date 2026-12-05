@@ -94,15 +94,15 @@
     "frontend_build": "passed",
     "installer": {
       "path": "dist/FaceLogin3Setup-lite.exe",
-      "bytes": 9671791,
-      "sha256": "84ca792f0cd1b788dd50225d515648f7b47bb3a8e45634e5ef8f38d1011712b5",
+      "bytes": 9673804,
+      "sha256": "1e1873bb58a89d514e2232c224cc87b52fbfd516b32d4a92079c1243276cf937",
       "product_version": "3.0.0",
       "signature": "NotSigned"
     },
     "full_installer": {
       "path": "dist/FaceLogin3Setup.exe",
-      "bytes": 419100074,
-      "sha256": "93b43903d0c043fc6cfdc0f56b66bfd24ac8c47c4448cbb9ac4f47c497c656b3",
+      "bytes": 419147508,
+      "sha256": "96eb79fc7b033969b745a2a8e545dcf83f4b1646874381caa57f44c1b0ef643c",
       "product_version": "3.0.0",
       "signature": "NotSigned",
       "publication": "draft_only"
@@ -142,7 +142,16 @@
   },
   "legacy_compatibility": {
     "previous_3_0": "Installer detects the v3 Inno record/InstallRecord and migrates data/private, models, logs and recovery backups.",
-    "face_login_2_x": "Not detected or migrated by the v3 installer. 2.x users.dat/accounts/templates are not imported; install side-by-side and re-enroll. FaceLoginDeploy deploy/enable backs up/stops FaceLoginService and the old provider; recover restores them.",
-    "old_installer_record": "The v3 installer reads only its own AppId and HKLM\\SOFTWARE\\FaceLogin3\\Installation; the 2.x HKLM\\SOFTWARE\\FaceLogin record is not treated as a v3 upgrade."
+    "face_login_2_x": "Blocked by the v3 installer. It detects HKLM\\SOFTWARE\\FaceLogin, the legacy provider and FaceLoginService, shows a localized error, and requires a complete uninstall plus restart before installation. users.dat/accounts/templates are not migrated.",
+    "older_than_2_x": "Same block as 2.x where the legacy FaceLogin registry/provider/service remains.",
+    "old_installer_record": "The v3 installer reads only its own AppId and HKLM\\SOFTWARE\\FaceLogin3\\Installation; it does not treat HKLM\\SOFTWARE\\FaceLogin as a v3 upgrade."
+  },
+  "legacy_block_test": {
+    "temporary_v2_registry_key": "HKLM\\SOFTWARE\\FaceLogin",
+    "legacy_check_exit": 28,
+    "installer_exit": 1,
+    "installer_aborted_before_service_change": true,
+    "message": "检测到 FaceLogin 2.x 或更早版本...",
+    "service_still_running_after_test": true
   }
 }

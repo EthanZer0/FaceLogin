@@ -134,6 +134,34 @@ bool ExistsKey(const wchar_t *path)
         RegCloseKey(key);
     return s == ERROR_SUCCESS;
 }
+bool ExistsKeyView(const wchar_t *path, REGSAM view)
+{
+    HKEY key = nullptr;
+    auto s = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ | view, &key);
+    if (!s)
+        RegCloseKey(key);
+    return s == ERROR_SUCCESS;
+}
+bool LegacyV2Installed()
+{
+    // The 2.x custom installer used HKLM\SOFTWARE\FaceLogin, a separate
+    // Provider CLSID and the FaceLoginService service. Any of these means the
+    // machine is not eligible for the v3 installer's data-preserving upgrade.
+    for (auto view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY})
+        if (ExistsKeyView(L"SOFTWARE\\FaceLogin", view) || ExistsKeyView(LegacyProvider, view))
+            return true;
+    SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!manager)
+        throw std::runtime_error("deploy.scm");
+    SC_HANDLE service = OpenServiceW(manager, L"FaceLoginService", SERVICE_QUERY_STATUS);
+    const DWORD error = service ? ERROR_SUCCESS : GetLastError();
+    if (service)
+        CloseServiceHandle(service);
+    CloseServiceHandle(manager);
+    if (error != ERROR_SUCCESS && error != ERROR_SERVICE_DOES_NOT_EXIST)
+        throw std::runtime_error("deploy.openService");
+    return error == ERROR_SUCCESS;
+}
 void BackupLegacy(SC_HANDLE manager)
 {
     auto backup = fl::DataDir() / "backups" / "legacy-registration.hiv";
@@ -974,6 +1002,11 @@ int wmain(int argc, wchar_t **argv)
                 return 2;
             std::cout << fl::VerifyBundledModels(root).dump() << '\n';
             return 0;
+        }
+        if (command == L"legacy-check")
+        {
+            Admin();
+            return LegacyV2Installed() ? 28 : 0;
         }
         if (command == L"inspect-install")
         {
