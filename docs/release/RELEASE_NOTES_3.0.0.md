@@ -1,15 +1,31 @@
 # FaceLogin 3.0.0
 
-> **版本范围**：`8ad27ea`（3.0 初始重写）→ `f619643`（发布准备）
+> **版本定位**：**完全重写**，不是 2.x 的增量升级
 >
+> **版本线**：从 `8ad27ea` 开始的独立 3.0 代码线
+> **发布分支**：`dev-3.0.0`
 > **平台**：Windows 10 21H2+ / Windows 11，x64
-> **发布类型**：unsigned prerelease candidate
+> **发布类型**：未签名预览候选
 
 ---
 
 ## 🌐 English Summary
 
-FaceLogin 3.0 is an independent C++20 rewrite of the Windows Credential Provider face sign-in tool. It introduces SID-based Local/AD/Microsoft Account handling, a LocalSystem Broker with restricted Vision and Capture processes, DPAPI-protected SQLite storage, a redesigned WebView2 Console, resident model mode, bundled buffalo_l/antelopev2 models, and a recovery-aware installer. This draft is unsigned and the full installer contains third-party model weights; review the notes below before publishing.
+FaceLogin 3.0 is a **complete, independent C++20 rewrite** — not an incremental upgrade of 2.x. It is built on a new source line with a separate process model, IPC protocol, DPAPI-protected SQLite storage, Credential Provider and WebView2 Console. It introduces SID-based Local/AD/Microsoft Account handling, a LocalSystem Broker with restricted Vision and Capture processes, resident model mode, bundled buffalo_l/antelopev2 models, and a recovery-aware installer. This draft is unsigned and the full installer contains third-party model weights; review the notes below before publishing.
+
+---
+
+## 🔄 完全重写，而不是 2.x 的增量升级
+
+FaceLogin 3.0 不是 2.x 的功能叠加、界面换皮或补丁版本，而是一次从底层到交互层的**完全重写**。它保留“通过 Windows 凭据提供程序完成人脸登录/解锁”的产品目标，但应用代码、进程边界和运行路径都是新的：
+
+- **独立源码线**：从 `8ad27ea` 开始独立开发，不以 2.x 的 Credential Provider、Broker 或 Console 实现作为升级基础。
+- **全新进程模型**：LocalSystem Broker、受限 Vision、独立 Capture 宿主、LogonUI Provider 和非提权 Console 各自隔离，进程之间只通过受控 IPC 通信。
+- **全新协议与存储**：认证/管理管道、显式终态 ACK、统一认证预算、DPAPI 保护的 SQLite 账户与人脸模板，均不是 2.x 的 `users.dat` 路径。
+- **全新 Provider 与 Console**：登录磁贴、锁屏状态、按键触发、冷启动自动入口和 Vue/WebView2 Console 全部按 3.0 的进程模型重新实现。
+- **不兼容 2.x 数据**：3.0 不读取、不迁移 2.x 的 `users.dat`、账户或人脸模板；2.x 及更早版本会被安装器明确拦截，要求先卸载并重启。
+
+因此，3.0 的发布重点不是逐条修补 2.x，而是新的安全边界、认证协议和运行模型。
 
 ---
 
@@ -81,7 +97,7 @@ FaceLogin 3.0 is an independent C++20 rewrite of the Windows Credential Provider
 
 ## 📝 升级说明
 
-- 3.0 使用独立源码历史；发布分支为 `dev-3.0.0`，不覆盖 2.x `main`。
+- **3.0 是完全重写版本，不是 2.x 的原地升级。** 它使用独立源码历史和发布分支 `dev-3.0.0`，不覆盖 2.x `main`。
 - 安装器支持从旧 3.0 构建升级和迁移；旧 3.0 的 `data/private/accounts.sqlite`、模型、日志和恢复备份会保留。
 - **FaceLogin 2.x 及更早版本会被 3.0 安装程序拒绝安装**。安装器检测旧 `HKLM\SOFTWARE\FaceLogin`、旧 Provider 和旧 `FaceLoginService`；请先完整卸载旧版并重启 Windows，再安装 3.0。
 - 2.x 的 `users.dat`、账户和已录入人脸不会自动迁移，安装 3.0 后需要重新录入；升级前保留密码/PIN 和可恢复备份。卸载 3.0 保留其数据目录。

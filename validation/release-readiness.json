@@ -25,7 +25,7 @@
     "release_prerelease": true,
     "release_tag": "v3.0.0",
     "release_id": 470101347,
-    "release_url": "https://github.com/EthanZer0/FaceLogin/releases/tag/untagged-72ee4f339cb2da819bef",
+    "release_url": "https://github.com/EthanZer0/FaceLogin/releases/tag/untagged-2e4927e48bbc57492ece",
     "release_assets": [
       "FaceLogin3Setup.exe",
       "FaceLogin3Setup-lite.exe",
@@ -34,10 +34,10 @@
     ],
     "blocker": "Draft release created; not published. Remaining review: model redistribution and real Windows acceptance.",
     "target_commit": "dev-3.0.0",
-    "release_title": "FaceLogin 3.0.0 独立重写与 Windows 凭据隔离",
+    "release_title": "FaceLogin 3.0.0 完全重写：全新多进程架构与 Windows 凭据隔离",
     "release_asset_notes": {
-      "FaceLogin3Setup.exe": "419211102 bytes; full offline package; draft review only; not for public publication until model redistribution review",
-      "FaceLogin3Setup-lite.exe": "9663518 bytes; lightweight package"
+      "FaceLogin3Setup.exe": "419147508 bytes; full offline package; draft review only; not for public publication until model redistribution review",
+      "FaceLogin3Setup-lite.exe": "9673804 bytes; lightweight package"
     }
   },
   "release_assets": {

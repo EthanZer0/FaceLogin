@@ -2,6 +2,8 @@
 
 ## 3.0.0 — unreleased preview
 
+FaceLogin 3.0 is a complete, independent rewrite of the 2.x implementation, not an incremental upgrade. It introduces a new source line, process model, IPC protocol, DPAPI-protected storage, Credential Provider and WebView2 Console.
+
 ### Added
 
 - Independent Windows x64 C++20 FaceLogin 3 implementation.
