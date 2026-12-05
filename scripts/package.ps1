@@ -8,6 +8,7 @@ if ($Version -cnotmatch '\A[0-9]{1,5}(\.[0-9]{1,5}){2,3}\z' -or
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $bin=Join-Path $projectRoot 'out/build/bin/Release'
 $dist=Join-Path $projectRoot 'dist'
+$nonPayloadBinaries=@('fl_tests.exe','fl_preview_bench.exe','FaceLoginWindowFrameProbe.exe')
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $webSource=Join-Path $projectRoot 'web/dist'
 $webTarget=Join-Path $bin 'web'
@@ -59,7 +60,7 @@ if ($Release) {
     foreach($name in @('FaceLoginBroker.exe','FaceLoginCapture.exe','FaceLoginVision.exe','FaceLoginDeploy.exe','FaceLoginConsole.exe','FaceLoginCredentialProvider.dll')){
         & (Join-Path $PSScriptRoot 'sign.ps1') -Path (Join-Path $bin $name) -CertificateThumbprint $CertificateThumbprint
     }
-    foreach ($binary in Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Extension -in @('.exe','.dll') -and $_.Name -ne 'fl_tests.exe' }) {
+    foreach ($binary in Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Extension -in @('.exe','.dll') -and $_.Name -notin $nonPayloadBinaries }) {
         if ((Get-AuthenticodeSignature -LiteralPath $binary.FullName).Status -ne 'Valid') { throw "Invalid/missing signature: $($binary.Name)" }
     }
 }
@@ -85,7 +86,7 @@ Get-ChildItem $thirdPartyRoot -Recurse -File | Where-Object { $_.Name -match '^(
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
     Copy-Item -LiteralPath $_.FullName -Destination $destination
 }
-Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Extension -in @('.exe','.dll') } | ForEach-Object { [ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash;signature=(Get-AuthenticodeSignature -LiteralPath $_.FullName).Status.ToString()} } | ConvertTo-Json | Set-Content (Join-Path $dist 'binaries.json') -Encoding utf8
+Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Extension -in @('.exe','.dll') -and $_.Name -notin $nonPayloadBinaries } | ForEach-Object { [ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash;signature=(Get-AuthenticodeSignature -LiteralPath $_.FullName).Status.ToString()} } | ConvertTo-Json | Set-Content (Join-Path $dist 'binaries.json') -Encoding utf8
 Copy-Item -LiteralPath $metadataPath -Destination (Join-Path $notices 'model-packs.json')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'dependencies.lock.json'),(Join-Path $projectRoot 'web/package-lock.json'),(Join-Path $projectRoot 'models/catalog.json') -Destination $notices
 if (Test-Path -LiteralPath (Join-Path $dist 'models.json')) {

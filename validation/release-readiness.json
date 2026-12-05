@@ -57,8 +57,8 @@
     "frontend_build": "passed",
     "installer": {
       "path": "dist/FaceLogin3Setup-lite-dev-unsigned.exe",
-      "bytes": 9691494,
-      "sha256": "68620292918e19567e3cd9f20f790916e7156f23542d80880be60f8157c1c7ce",
+      "bytes": 9671940,
+      "sha256": "251f5ceedd7c3ce1124d2f5a57d59d04b2502b6180e6721a8315dffc9002a67a",
       "product_version": "3.0.0",
       "signature": "NotSigned"
     },
@@ -71,6 +71,8 @@
     "service": "Running",
     "installed_binaries_match_build": true,
     "resident_vision_observed": true,
-    "camera_capture_resident": false
+    "camera_capture_resident": false,
+    "diagnostic_tools_installed": false,
+    "install_log": "out/release-install-2.log"
   }
 }

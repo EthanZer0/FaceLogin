@@ -257,7 +257,11 @@ Source: "{#SourceDir}\msvcp140*.dll"; Flags: dontcopy
 Source: "{#SourceDir}\vcruntime140*.dll"; Flags: dontcopy
 Source: "{#SourceDir}\concrt140.dll"; Flags: dontcopy
 #ifndef ModelsVerification
-Source: "{#SourceDir}\FaceLogin*.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\FaceLoginBroker.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\FaceLoginCapture.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\FaceLoginConsole.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\FaceLoginDeploy.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\FaceLoginVision.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\FaceLoginCredentialProvider.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\onnxruntime_providers_shared.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -279,6 +283,9 @@ Source: "..\dist\notices\*"; DestDir: "{app}\notices"; Flags: ignoreversion recu
 ; Hashed Vite assets are not overwritten by name; remove the old bundle on upgrade
 ; so removed UI strings cannot remain in stale files.
 Type: filesandordirs; Name: "{app}\web"
+Type: files; Name: "{app}\FaceLoginWindowFrameProbe.exe"
+Type: files; Name: "{app}\fl_preview_bench.exe"
+Type: files; Name: "{app}\fl_tests.exe"
 #endif
 #ifndef ModelsVerification
 [Icons]
