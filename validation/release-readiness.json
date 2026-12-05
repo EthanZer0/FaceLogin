@@ -17,10 +17,21 @@
   },
   "publication": {
     "origin": "https://github.com/EthanZer0/FaceLogin.git",
-    "branch_pushed": false,
+    "branch_pushed": true,
+    "remote_branch": "release/v3.0.0",
     "tag_pushed": false,
-    "release_created": false,
-    "blocker": "No authenticated GitHub push credential is available in this environment"
+    "release_created": true,
+    "release_draft": true,
+    "release_prerelease": true,
+    "release_tag": "v3.0.0",
+    "release_id": 470101347,
+    "release_url": "https://github.com/EthanZer0/FaceLogin/releases/tag/untagged-4305b503c5b87c0b9eec",
+    "release_assets": [
+      "FaceLogin3Setup-lite-dev-unsigned.exe",
+      "SHA256SUMS.txt",
+      "binaries.json"
+    ],
+    "blocker": "Draft release created; not published. Stable publication still requires code signing, model redistribution review and real Windows acceptance."
   },
   "release_assets": {
     "public": [
