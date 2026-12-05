@@ -8,3 +8,6 @@
 *.onnx
 *.sqlite*
 /.vs/
+
+# Locally generated UI captures; promote selected evidence explicitly.
+/validation/console-*.png

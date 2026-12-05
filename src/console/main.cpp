@@ -318,7 +318,7 @@ void HandleMessage(const fl::Json &request)
                 CloseHandle(token);
             }
             Respond(new fl::Json{{"id", request.value("id", 0)}, {"ok", true},
-                                  {"data", {{"version", "3.0.0-dev"}, {"admin", elevation.TokenIsElevated != 0},
+                                  {"data", {{"version", "3.0.0"}, {"admin", elevation.TokenIsElevated != 0},
                                             {"customTitleBar", startupShown ? customTitleBar : customTitleBarAvailable}}}});
             return;
         }

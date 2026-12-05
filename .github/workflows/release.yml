@@ -1,0 +1,97 @@
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v3.0.0)
+        required: true
+        default: v3.0.0
+
+permissions:
+  contents: write
+
+jobs:
+  candidate:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.20.0'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build and test
+        shell: pwsh
+        run: |
+          ./scripts/build.ps1
+          Push-Location web
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend tests failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
+          Pop-Location
+          node scripts/test-overlay-latency.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Overlay latency benchmark failed' }
+          ./scripts/test-preview-tracking.ps1
+
+      - name: Build lightweight candidate
+        shell: pwsh
+        run: |
+          ./scripts/get-inno.ps1
+          ./scripts/package.ps1
+
+      - name: Record checksum and acceptance status
+        shell: pwsh
+        run: |
+          $asset = 'dist/FaceLogin3Setup-lite-dev-unsigned.exe'
+          if (-not (Test-Path -LiteralPath $asset)) { throw 'Lightweight installer missing' }
+          $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $([IO.Path]::GetFileName($asset))" |
+            Set-Content -LiteralPath 'dist/SHA256SUMS.txt' -Encoding ascii
+
+          $acceptance = Get-Content 'validation/acceptance.json' -Raw | ConvertFrom-Json
+          $pending = @($acceptance.PSObject.Properties |
+            Where-Object { $_.Value -ne 'passed' } |
+            ForEach-Object { $_.Name })
+          if ($pending.Count -gt 0) {
+            Write-Warning "Acceptance items still not passed: $($pending -join ', ')"
+          }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FaceLogin3-release-candidate
+          path: |
+            dist/FaceLogin3Setup-lite-dev-unsigned.exe
+            dist/SHA256SUMS.txt
+            dist/binaries.json
+            dist/notices
+            validation/acceptance.json
+            validation/build-report.json
+            out/native-tests.xml
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Create draft prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ inputs.tag }}'
+          if ($tag -notmatch '^v3\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid release tag: $tag"
+          }
+          gh release create $tag `
+            'dist/FaceLogin3Setup-lite-dev-unsigned.exe' `
+            'dist/SHA256SUMS.txt' `
+            'dist/binaries.json' `
+            --draft `
+            --prerelease `
+            --target $env:GITHUB_SHA `
+            --title "FaceLogin 3.0.0 (unsigned prerelease)" `
+            --notes-file 'docs/RELEASE_NOTES_3.0.0.md'

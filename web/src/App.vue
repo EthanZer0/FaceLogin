@@ -88,7 +88,7 @@ const resolvedLanguage = computed(() =>
 );
 const t = (key: string) => translate(resolvedLanguage.value, key);
 watch(language, (value) => localStorage.setItem("facelogin.language", value));
-const info = ref<any>({ version: "3.0.0-dev", admin: false }),
+const info = ref<any>({ version: "3.0.0", admin: false }),
   health = ref<any>(null),
   faces = ref<any[]>([]),
   cameras = ref<any[]>([]);

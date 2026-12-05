@@ -1,8 +1,10 @@
-# FaceLogin 3.0 rewrite
+# FaceLogin 3.0
 
-FaceLogin 3 is an independent C++20 implementation for Windows 10 21H2+/11 x64. The original `../FaceLogin` checkout is retained. This repository has no configured remote and does not update the original repository.
+FaceLogin 3 is an independent C++20 implementation for Windows 10 21H2+/11 x64. The target repository is <https://github.com/EthanZer0/FaceLogin>. The 3.0 source history is independent from the 2.x history; publish it as a separate `release/v3.0.0` branch and `v3.0.0` tag rather than force-pushing `main`.
 
-**Development build.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera compatibility, accuracy and signed-distribution checks must pass before a production release. The setup finish page opens Console for enrollment and explicit sign-in activation. `FaceLoginDeploy camera-test` explicitly opens the configured camera, checks three actual frames and inference isolation, and returns a nonzero exit code on failure; it does not save photographs or enroll an account.
+**Release status: unsigned prerelease candidate.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera compatibility, accuracy, signed-distribution and model-license checks must pass before a stable production release. The setup finish page opens Console for enrollment and explicit sign-in activation. `FaceLoginDeploy camera-test` explicitly opens the configured camera, checks three actual frames and inference isolation, and returns a nonzero exit code on failure; it does not save photographs or enroll an account.
+
+The prepared GitHub release only uploads the lightweight unsigned installer. The full offline installer contains InsightFace pretrained weights and must not be published until their redistribution terms are cleared. See [release preparation](docs/RELEASING.md) and [3.0.0 release notes](docs/RELEASE_NOTES_3.0.0.md).
 
 ## Build
 
@@ -18,7 +20,9 @@ Pop-Location
 ./scripts/package.ps1
 ```
 
-Native output: `out/build/bin/Release`. Installer: `dist/FaceLogin3Setup-lite-dev-unsigned.exe`. Compiler/dependency downloads live in `.deps`/`out`, never in the old project. `dependencies.lock.json`, fixed source commits and `web/package-lock.json` pin build inputs.
+Native output: `out/build/bin/Release`. Prepared lightweight installer: `dist/FaceLogin3Setup-lite-dev-unsigned.exe`. The full offline installer is `dist/FaceLogin3Setup-full-dev-unsigned.exe` and is withheld from the public release until model redistribution is approved. Compiler/dependency downloads live in `.deps`/`out`, never in the old project. `dependencies.lock.json`, fixed source commits and `web/package-lock.json` pin build inputs.
+
+For signing, acceptance, branch/tag and GitHub draft-release steps, see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Model packs
 

@@ -1,0 +1,67 @@
+{
+  "version": "3.0.0",
+  "state": "unsigned_prerelease_candidate",
+  "target_repository": "https://github.com/EthanZer0/FaceLogin",
+  "source_history": {
+    "local_branch": "codex/rewrite-v3",
+    "remote_main": "v2.x history",
+    "common_ancestor": false,
+    "release_branch": "release/v3.0.0",
+    "release_tag": "v3.0.0",
+    "strategy": "Independent branch and tag; do not force-push or directly merge into the unrelated 2.x main history"
+  },
+  "release_assets": {
+    "public": [
+      "FaceLogin3Setup-lite-dev-unsigned.exe",
+      "SHA256SUMS.txt",
+      "binaries.json"
+    ],
+    "withheld": [
+      "FaceLogin3Setup-full-dev-unsigned.exe"
+    ],
+    "withheld_reason": "Bundled InsightFace buffalo_l/antelopev2 weights and the liveness addon require redistribution review"
+  },
+  "blockers": [
+    {
+      "id": "acceptance",
+      "status": "not_run",
+      "detail": "validation/acceptance.json contains real-account, camera, liveness, rollback, DPI and signed-distribution items that are still not_run"
+    },
+    {
+      "id": "code_signing",
+      "status": "not_configured",
+      "detail": "No production certificate/HSM or Trusted Signing profile is provided; current installer is NotSigned"
+    },
+    {
+      "id": "model_license",
+      "status": "review_required",
+      "detail": "Full installer and model packs must not be published until InsightFace model and liveness-addon redistribution rights are confirmed"
+    },
+    {
+      "id": "release_gate",
+      "status": "blocked_for_stable",
+      "detail": "package.ps1 -Release requires acceptance.json all passed and valid signatures; this is intentionally not bypassed"
+    }
+  ],
+  "prepared_files": [
+    ".gitattributes",
+    ".github/workflows/release.yml",
+    "CHANGELOG.md",
+    "README.md",
+    "docs/RELEASING.md",
+    "docs/RELEASE_NOTES_3.0.0.md"
+  ],
+  "verification": {
+    "native_tests": "150/150 passed",
+    "frontend_tests": "70/70 passed across 13 files",
+    "frontend_build": "passed",
+    "installer": {
+      "path": "dist/FaceLogin3Setup-lite-dev-unsigned.exe",
+      "bytes": 9691494,
+      "sha256": "68620292918e19567e3cd9f20f790916e7156f23542d80880be60f8157c1c7ce",
+      "product_version": "3.0.0",
+      "signature": "NotSigned"
+    },
+    "real_windows_login": "not_run"
+  }
+}
