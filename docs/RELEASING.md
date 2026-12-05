@@ -21,6 +21,25 @@ codex/rewrite-v3  ->  release/v3.0.0  ->  tag v3.0.0
 
 2.x 的标签和分支继续保留。3.0 稳定后再由维护者决定是否将 3.0 设为默认分支。
 
+当前本地准备分支：
+
+```text
+release/v3.0.0
+```
+
+推送前先确认远端认证和分支保护策略：
+
+```powershell
+git push -u origin release/v3.0.0
+```
+
+Release workflow 的 `workflow_dispatch` 可以在指定提交上创建 `v3.0.0` 标签和 draft release。若手工创建标签，等最终产物和验收通过后再执行：
+
+```powershell
+git tag -a v3.0.0 -m "FaceLogin 3.0.0"
+git push origin v3.0.0
+```
+
 ## 本地准备
 
 远端：
