@@ -16,4 +16,4 @@ foreach($machine in @(@{name='DC';iso=$ServerIso;memory=4GB;disk=60GB},@{name='C
     $dvd=Get-VMDvdDrive -VMName $name
     Set-VMFirmware -VMName $name -FirstBootDevice $dvd
 }
-Write-Output 'Isolated VMs created, powered off. Install licensed guest OSes, configure AD DS/DNS, then follow docs/testing.md. No production network or credentials are used.'
+Write-Output 'Isolated VMs created, powered off. Install licensed guest OSes, configure AD DS/DNS, then follow docs/testing/guide.md. No production network or credentials are used.'

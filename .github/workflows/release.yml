@@ -94,4 +94,4 @@ jobs:
             --prerelease `
             --target $env:GITHUB_SHA `
             --title "FaceLogin 3.0.0 (unsigned prerelease)" `
-            --notes-file 'docs/RELEASE_NOTES_3.0.0.md'
+            --notes-file 'docs/release/RELEASE_NOTES_3.0.0.md'

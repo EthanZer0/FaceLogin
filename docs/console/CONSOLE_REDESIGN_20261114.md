@@ -4,7 +4,7 @@
 
 本轮重新设计 Console 的壳层、录入、档案、设置和诊断页面，不改 Broker、Provider、Vision、Capture、数据库或认证协议。
 
-设计依据是当前 `web/src/App.vue` 与 `web/src/style.css`。`validation/evidence/console.png`（2026-10-18）和 `validation/evidence/console-enrollment.png`（2026-10-25）是旧版截图，不代表本轮 UI。
+设计依据是当前 `web/src/App.vue` 与 `web/src/style.css`。`../../validation/evidence/console.png`（2026-10-18）和 `../../validation/evidence/console-enrollment.png`（2026-10-25）是旧版截图，不代表本轮 UI。
 
 ## 主要变化
 
@@ -49,12 +49,12 @@
 
 截图：
 
-- `validation/evidence/console-density-enroll.png`
-- `validation/evidence/console-density-faces.png`
-- `validation/evidence/console-density-settings.png`
-- `validation/evidence/console-density-settings-en.png`
-- `validation/evidence/console-density-settings-narrow.png`
-- `validation/evidence/console-density-diagnostics.png`
+- `../../validation/evidence/console-density-enroll.png`
+- `../../validation/evidence/console-density-faces.png`
+- `../../validation/evidence/console-density-settings.png`
+- `../../validation/evidence/console-density-settings-en.png`
+- `../../validation/evidence/console-density-settings-narrow.png`
+- `../../validation/evidence/console-density-diagnostics.png`
 
 这些截图来自本地 mock 桥接，目的是检查布局和交互状态，不是真实服务/摄像头验收。
 

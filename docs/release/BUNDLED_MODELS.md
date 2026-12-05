@@ -28,7 +28,7 @@
 ./scripts/package.ps1 -AcceptModelTerms
 ```
 
-打包在缺失、篡改或许可信息异常时失败；模型校验要求每个包同时具有 detector、recognizer、landmark 和 liveness。GitHub Actions 使用相同哈希锁定与明确的模型条款参数，并上传 dist/models.json。签名、SAC、模型授权及实际账户等发布门槛继续由 validation/acceptance.json 控制，本轮不将其改为通过。
+打包在缺失、篡改或许可信息异常时失败；模型校验要求每个包同时具有 detector、recognizer、landmark 和 liveness。GitHub Actions 使用相同哈希锁定与明确的模型条款参数，并上传 dist/models.json。签名、SAC、模型授权及实际账户等发布门槛继续由 ../../validation/acceptance.json 控制，本轮不将其改为通过。
 
 ## 验证及边界
 

@@ -76,7 +76,7 @@ FaceLogin3Setup-full-dev-unsigned.exe
 
 - 当前构建由 `scripts/build.ps1` 生成，原生测试和前端测试在发布工作流中执行。
 - 前端：`npm test` 与 `npm run build`。
-- 真实 Windows 登录、锁屏、摄像头、活体、安装回滚和 DPI 仍未完成；详见 `validation/acceptance.json`。
+- 真实 Windows 登录、锁屏、摄像头、活体、安装回滚和 DPI 仍未完成；详见 `../../validation/acceptance.json`。
 - 当前安装包未签名；代码签名证书尚未提供。
 - 2.x 与 3.0 历史独立，发布是独立分支/标签，不是对 `main` 的 force-push。
 
@@ -101,9 +101,9 @@ FaceLogin3Setup-full-dev-unsigned.exe
 
 ## 相关文档
 
-- `docs/RELEASING.md`
-- `docs/PROCESS_CHAIN_GRAPH.md`
-- `docs/architecture.md`
-- `docs/testing.md`
+- `RELEASING.md`
+- `../architecture/PROCESS_CHAIN_GRAPH.md`
+- `../architecture/overview.md`
+- `../testing/guide.md`
 - `THIRD_PARTY.md`
-- `validation/acceptance.json`
+- `../../validation/acceptance.json`

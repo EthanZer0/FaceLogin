@@ -17,7 +17,7 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'out/build/bin/Release/FaceLoginWindowFrameProbe.exe') -Destination $output
     & (Join-Path $PSScriptRoot 'collect-runtime.ps1') -OutputDirectory $output
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/WINDOW_FRAME_PROBE.md') -Destination $output
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/console/WINDOW_FRAME_PROBE.md') -Destination $output
     $process = Start-Process -FilePath (Join-Path $output 'FaceLoginWindowFrameProbe.exe') -ArgumentList '--self-test' -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(30000)) {
         Stop-Process -Id $process.Id

@@ -22,4 +22,4 @@ Collect consented enrollment, calibration and held-out samples in separate sessi
 
 Performance reference: four-core low-power CPU, 8 GB RAM, 720p RGB camera, CPU provider, liveness off. Report cold and model-loaded P50/P95 plus camera startup, model initialization, inference, matching and serialization separately. Targets are loaded P95 <=3 s and cold P95 <=8 s for buffalo_l. Report antelopev2 independently. Current worker startup reloads sessions for each attempt; loaded-path figures must be measured inside the worker and not mislabeled as end-to-end warm latency.
 
-Update each field of `validation/acceptance.json` to `passed` only with a dated report containing OS/build/hardware, binary hashes, model hashes, scenario and observations. `not_run`/`failed` block release packaging. Never mark issue #26 resolved from mocked packing tests alone.
+Update each field of `../../validation/acceptance.json` to `passed` only with a dated report containing OS/build/hardware, binary hashes, model hashes, scenario and observations. `not_run`/`failed` block release packaging. Never mark issue #26 resolved from mocked packing tests alone.

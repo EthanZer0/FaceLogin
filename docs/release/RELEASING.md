@@ -8,7 +8,7 @@
 
 可以在 GitHub 上准备 draft/prerelease，但在以下条件全部满足前，不应发布为稳定版：
 
-- `validation/acceptance.json` 的所有真实账户、摄像头、活体、性能、安装回滚和 DPI 项目通过；
+- `../../validation/acceptance.json` 的所有真实账户、摄像头、活体、性能、安装回滚和 DPI 项目通过；
 - 选择并接入代码签名证书，最终 EXE/DLL/安装包/卸载器签名有效；
 - InsightFace 模型权重和 liveness addon 的公开分发权利完成审核；
 - `SAC signed distribution` 和实际 Windows 登录/解锁验收完成。
@@ -118,7 +118,7 @@ dist/notices/
 
 `-Release` 当前还有两个门禁：
 
-1. `validation/acceptance.json` 必须全部为 `passed`；
+1. `../../validation/acceptance.json` 必须全部为 `passed`；
 2. `out/build/bin/Release` 下所有分发的 `.exe/.dll` 必须有有效签名。
 
 `scripts/package.ps1` 已把 `fl_tests.exe`、`fl_preview_bench.exe` 和 `FaceLoginWindowFrameProbe.exe` 排除在安装负载、`binaries.json` 和 Release 签名校验之外；`installer/FaceLogin.iss` 只显式安装五个产品 EXE、Provider DLL 和运行库。若要单独分发这些诊断/测试工具，必须另行签名并记录对应清单。
@@ -159,10 +159,10 @@ tag: v3.0.0
 
 当前必须明确保留为未完成：
 
-- `validation/acceptance.json`：真实账户、真实锁屏、摄像头、活体、回滚、DPI 仍未完成；
+- `../../validation/acceptance.json`：真实账户、真实锁屏、摄像头、活体、回滚、DPI 仍未完成；
 - 代码签名证书未提供，当前产物为 `NotSigned`；
 - InsightFace 模型及 liveness addon 的再分发许可未确认；
 - 真实 Windows 登录/解锁接受结果未纳入本版本；
 - 3.0 与远端 2.x 历史无共同祖先，不能按普通 PR 合并。
 
-发布说明应使用 `docs/RELEASE_NOTES_3.0.0.md` 的已知限制段落，不得把“测试通过”写成“Windows 登录已验收”。
+发布说明应使用 `RELEASE_NOTES_3.0.0.md` 的已知限制段落，不得把“测试通过”写成“Windows 登录已验收”。
