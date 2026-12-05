@@ -94,15 +94,15 @@
     "frontend_build": "passed",
     "installer": {
       "path": "dist/FaceLogin3Setup-lite.exe",
-      "bytes": 9663518,
-      "sha256": "b8b4bc11f7bd95ea7128f3638898ae0acb6669e064e275997580028081630642",
+      "bytes": 9671791,
+      "sha256": "84ca792f0cd1b788dd50225d515648f7b47bb3a8e45634e5ef8f38d1011712b5",
       "product_version": "3.0.0",
       "signature": "NotSigned"
     },
     "full_installer": {
       "path": "dist/FaceLogin3Setup.exe",
-      "bytes": 419211102,
-      "sha256": "2397b51780c7a6bbf2f0a206bd723d042352ce9577e5cf6405b23c42282c36e3",
+      "bytes": 419100074,
+      "sha256": "93b43903d0c043fc6cfdc0f56b66bfd24ac8c47c4448cbb9ac4f47c497c656b3",
       "product_version": "3.0.0",
       "signature": "NotSigned",
       "publication": "draft_only"
@@ -118,7 +118,7 @@
     "resident_vision_observed": true,
     "camera_capture_resident": false,
     "diagnostic_tools_installed": false,
-    "install_log": "out/release-install-4.log"
+    "install_log": "out/release-install-icon.log"
   },
   "cold_start_auto_entry": {
     "code_fix": "GetCredentialCount and GetSerialization now claim the one-shot login entry before the automatic callback sequence",
@@ -126,5 +126,18 @@
     "real_fast_startup": "not_run",
     "real_sleep_resume": "not_run",
     "real_hibernate_resume": "not_run"
+  },
+  "branding": {
+    "console_source": "web/src/components/UiIcon.vue#brand",
+    "icon": "resources/facelogin.ico",
+    "vector_source": "resources/facelogin.svg",
+    "applied_to": [
+      "FaceLoginConsole.exe",
+      "FaceLoginDeploy.exe",
+      "FaceLoginBroker.exe",
+      "FaceLoginVision.exe",
+      "FaceLoginCapture.exe",
+      "installer"
+    ]
   }
 }

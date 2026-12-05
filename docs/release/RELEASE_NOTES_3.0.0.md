@@ -65,6 +65,7 @@ FaceLogin 3.0 is an independent C++20 rewrite of the Windows Credential Provider
 - 默认人脸磁贴、按键触发识别、活体失败短提示和按键重试。
 - 完整常驻模式减少模型重复加载；普通模式保持按次启动的低内存行为。
 - Console 采用紧凑布局和统一控件，支持高 DPI、三语言和窄窗口。
+- 统一使用绿色取景框头像品牌图标，覆盖 Console、服务程序、部署工具和安装器。
 
 ---
 
