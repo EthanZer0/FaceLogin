@@ -100,7 +100,9 @@ dist/notices/
 `-Release` 当前还有两个门禁：
 
 1. `validation/acceptance.json` 必须全部为 `passed`；
-2. `out/build/bin/Release` 下所有分发的 `.exe/.dll` 必须有有效签名。当前 `fl_preview_bench.exe` 是开发基准程序，如果它不随包分发，需要在 Release 校验和安装包中明确排除；如果分发，则必须签名。
+2. `out/build/bin/Release` 下所有分发的 `.exe/.dll` 必须有有效签名。
+
+`scripts/package.ps1` 已把 `fl_tests.exe`、`fl_preview_bench.exe` 和 `FaceLoginWindowFrameProbe.exe` 排除在安装负载、`binaries.json` 和 Release 签名校验之外；`installer/FaceLogin.iss` 只显式安装五个产品 EXE、Provider DLL 和运行库。若要单独分发这些诊断/测试工具，必须另行签名并记录对应清单。
 
 签名验证：
 
