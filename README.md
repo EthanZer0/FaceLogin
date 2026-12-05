@@ -24,6 +24,24 @@ Native output: `out/build/bin/Release`. Prepared lightweight installer: `dist/Fa
 
 For signing, acceptance, branch/tag and GitHub draft-release steps, see [docs/RELEASING.md](docs/RELEASING.md).
 
+## Repository layout
+
+```text
+include/fl/        Public headers and protocol/contracts
+src/               Broker, Vision, Capture, Provider, Console and Deploy sources
+web/               Vue/TypeScript Console source and tests
+tests/             Native regression tests
+installer/          Inno Setup project and installer resources
+models/            Model catalog, manifests, terms and lock files (weights are external/bundled separately)
+locales/           UI localization
+resources/         Product icons and installer artwork
+scripts/           Bootstrap, build, packaging, signing and validation helpers
+docs/              Architecture, UI, release and validation documentation
+validation/        Acceptance gate, reports/ and evidence/
+```
+
+Generated directories (`out/`, `dist/`, `.deps/`, `web/node_modules/`, `web/dist/`) are not tracked. Historical screenshots and reports live under `validation/evidence/` and `validation/reports/`.
+
 ## Model packs
 
 Read THIRD_PARTY.md before using pretrained weights. InsightFace's pretrained models have non-commercial research restrictions independent of FaceLogin's MIT license.
@@ -50,7 +68,7 @@ Keep a working Windows password/PIN. Use a VM snapshot or dedicated test machine
 
 FaceLogin 3 stores persistent data under the chosen installation directory. Uninstall preserves its data directory. On upgrade, the installer migrates the earlier ProgramData storage and retains the original as a recovery source.
 
-`scripts/service-smoke.ps1` tests the broker, model import, IPC and device enumeration without registering a provider or capturing video. It removes the temporary service and preserves the test files as evidence. See `validation/service-smoke.json` for retained paths. The optional AD lab creation script needs Hyper-V and separately supplied licensed Server/client ISOs; it creates powered-off guests on a private switch.
+`scripts/service-smoke.ps1` tests the broker, model import, IPC and device enumeration without registering a provider or capturing video. It removes the temporary service and preserves the test files as evidence. See `validation/reports/service-smoke.json` for retained paths. The optional AD lab creation script needs Hyper-V and separately supplied licensed Server/client ISOs; it creates powered-off guests on a private switch.
 
 ## Architecture and issue #26
 

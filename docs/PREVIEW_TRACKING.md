@@ -37,7 +37,7 @@ OpenCV 在独立 Vision 进程的预览引擎中限制为 1 线程，避免给�
 
 跟踪基准以纹理块模拟运动：检测源帧滞后 231 ms，每 198 ms 校正，连续 113 个有效帧。保持旧坐标的平均误差约 7.345 像素；跟踪后约 0.063 像素。正常进程与仅允许一个逻辑处理器的进程均通过；处理 P50 约 1 ms，P95 约 7–11 ms。包含校正时的历史重放，不能视为真实人脸精度或实际屏幕响应指标。
 
-证据位于 out/preview-benchmark-before.json、out/preview-benchmark-after.json、out/tracking-normal-benchmark.json、out/tracking-one-core-benchmark.json。统计保留到 validation/preview-tracking.json。
+证据位于 out/preview-benchmark-before.json、out/preview-benchmark-after.json、out/tracking-normal-benchmark.json、out/tracking-one-core-benchmark.json。统计保留到 validation/reports/preview-tracking.json。
 
 ## 自动检查与复现
 
