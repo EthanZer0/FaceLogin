@@ -25,14 +25,14 @@
     "release_prerelease": true,
     "release_tag": "v3.0.0",
     "release_id": 470101347,
-    "release_url": "https://github.com/EthanZer0/FaceLogin/releases/tag/untagged-8ec499a397cbbf8c3997",
+    "release_url": "https://github.com/EthanZer0/FaceLogin/releases/tag/untagged-d94a9e2bd6dc92ead66d",
     "release_assets": [
       "FaceLogin3Setup-lite-dev-unsigned.exe",
       "SHA256SUMS.txt",
       "binaries.json"
     ],
     "blocker": "Draft release created; not published. Stable publication still requires code signing, model redistribution review and real Windows acceptance.",
-    "target_commit": "6cce0fe08711ed5d3148bc025464d3fd0d6662a7"
+    "target_commit": "dev-3.0.0"
   },
   "release_assets": {
     "public": [
