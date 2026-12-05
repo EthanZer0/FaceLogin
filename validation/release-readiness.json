@@ -85,5 +85,12 @@
     "camera_capture_resident": false,
     "diagnostic_tools_installed": false,
     "install_log": "out/release-install-3.log"
+  },
+  "cold_start_auto_entry": {
+    "code_fix": "GetCredentialCount and GetSerialization now claim the one-shot login entry before the automatic callback sequence",
+    "real_full_shutdown": "not_run",
+    "real_fast_startup": "not_run",
+    "real_sleep_resume": "not_run",
+    "real_hibernate_resume": "not_run"
   }
 }
