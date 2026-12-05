@@ -63,5 +63,14 @@
       "signature": "NotSigned"
     },
     "real_windows_login": "not_run"
+  },
+  "candidate_install": {
+    "exit_code": 0,
+    "install_dir": "D:\\FaceLogin3",
+    "registered_version": "3.0.0",
+    "service": "Running",
+    "installed_binaries_match_build": true,
+    "resident_vision_observed": true,
+    "camera_capture_resident": false
   }
 }
