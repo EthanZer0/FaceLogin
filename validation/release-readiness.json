@@ -1,7 +1,11 @@
 {
   "version": "3.0.0",
-  "state": "unsigned_prerelease_candidate",
+  "state": "unsigned_release_candidate_prepared",
   "target_repository": "https://github.com/EthanZer0/FaceLogin",
+  "test_gate": {
+    "status": "temporarily_accepted_by_user",
+    "scope": "Automated native/frontend checks and the current candidate installer; this does not change validation/acceptance.json or claim real Windows login acceptance"
+  },
   "source_history": {
     "local_branch": "codex/rewrite-v3",
     "remote_main": "v2.x history",
@@ -60,7 +64,8 @@
     "docs/RELEASE_NOTES_3.0.0.md",
     "installer/FaceLogin.iss",
     "scripts/package.ps1",
-    "docs/COLD_START_AUTO_ENTRY_DIAGNOSIS.md"
+    "docs/COLD_START_AUTO_ENTRY_DIAGNOSIS.md",
+    "scripts/package-models.ps1"
   ],
   "verification": {
     "native_tests": "150/150 passed",
@@ -68,10 +73,18 @@
     "frontend_build": "passed",
     "installer": {
       "path": "dist/FaceLogin3Setup-lite-dev-unsigned.exe",
-      "bytes": 9663326,
-      "sha256": "44f4c68a555ea13e98703130c0a3e2a6ea12bfa0aaa786c5e5b5465252192fa7",
+      "bytes": 9663518,
+      "sha256": "b8b4bc11f7bd95ea7128f3638898ae0acb6669e064e275997580028081630642",
       "product_version": "3.0.0",
       "signature": "NotSigned"
+    },
+    "full_installer": {
+      "path": "dist/FaceLogin3Setup-full-dev-unsigned.exe",
+      "bytes": 419211102,
+      "sha256": "2397b51780c7a6bbf2f0a206bd723d042352ce9577e5cf6405b23c42282c36e3",
+      "product_version": "3.0.0",
+      "signature": "NotSigned",
+      "publication": "withheld"
     },
     "real_windows_login": "not_run"
   },
@@ -84,7 +97,7 @@
     "resident_vision_observed": true,
     "camera_capture_resident": false,
     "diagnostic_tools_installed": false,
-    "install_log": "out/release-install-3.log"
+    "install_log": "out/release-install-4.log"
   },
   "cold_start_auto_entry": {
     "code_fix": "GetCredentialCount and GetSerialization now claim the one-shot login entry before the automatic callback sequence",

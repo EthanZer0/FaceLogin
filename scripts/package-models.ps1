@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)][string]$Root,[Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $records=foreach ($id in @('buffalo_l','antelopev2')) {
     $source=Join-Path $Root $id
