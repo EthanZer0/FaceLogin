@@ -82,8 +82,9 @@ FaceLogin 3.0 is an independent C++20 rewrite of the Windows Credential Provider
 ## 📝 升级说明
 
 - 3.0 使用独立源码历史；发布分支为 `dev-3.0.0`，不覆盖 2.x `main`。
-- 安装器支持从 2.x/旧数据目录迁移；卸载保留用户数据。
-- 已录入档案是否可复用取决于模型和数据库兼容性；升级前保留密码/PIN 和可恢复备份。
+- 安装器支持从旧 3.0 构建升级和迁移；旧 3.0 的 `data/private/accounts.sqlite`、模型、日志和恢复备份会保留。
+- **FaceLogin 2.x 不会自动迁移 `users.dat`、账户或已录入人脸**。3.0 安装程序只识别 v3 安装记录，默认与 2.x 并存；需要重新录入人脸。`FaceLoginDeploy deploy/enable` 会备份并停用旧 `FaceLoginService` 和旧 Provider，`recover` 可恢复旧登录组件。
+- 升级前保留密码/PIN 和可恢复备份；确认 3.0 可用后，再决定是否卸载 2.x。卸载 3.0 保留其数据目录。
 - 完整包包含 buffalo_l 与 antelopev2 权重；轻量包复用本机已有模型或单独导入模型包。
 - 当前默认 CPU 推理，不含 GPU 执行承诺。
 

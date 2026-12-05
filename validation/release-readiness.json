@@ -139,5 +139,10 @@
       "FaceLoginCapture.exe",
       "installer"
     ]
+  },
+  "legacy_compatibility": {
+    "previous_3_0": "Installer detects the v3 Inno record/InstallRecord and migrates data/private, models, logs and recovery backups.",
+    "face_login_2_x": "Not detected or migrated by the v3 installer. 2.x users.dat/accounts/templates are not imported; install side-by-side and re-enroll. FaceLoginDeploy deploy/enable backs up/stops FaceLoginService and the old provider; recover restores them.",
+    "old_installer_record": "The v3 installer reads only its own AppId and HKLM\\SOFTWARE\\FaceLogin3\\Installation; the 2.x HKLM\\SOFTWARE\\FaceLogin record is not treated as a v3 upgrade."
   }
 }
