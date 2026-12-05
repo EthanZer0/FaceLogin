@@ -1,6 +1,6 @@
 # FaceLogin 3.0
 
-FaceLogin 3 is an independent C++20 implementation for Windows 10 21H2+/11 x64. The target repository is <https://github.com/EthanZer0/FaceLogin>. The 3.0 source history is independent from the 2.x history; publish it as a separate `release/v3.0.0` branch and `v3.0.0` tag rather than force-pushing `main`.
+FaceLogin 3 is an independent C++20 implementation for Windows 10 21H2+/11 x64. The target repository is <https://github.com/EthanZer0/FaceLogin>. The 3.0 source history is independent from the 2.x history; publish it as a separate `dev-3.0.0` branch and `v3.0.0` tag rather than force-pushing `main`.
 
 **Release status: unsigned prerelease candidate.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera compatibility, accuracy, signed-distribution and model-license checks must pass before a stable production release. The setup finish page opens Console for enrollment and explicit sign-in activation. `FaceLoginDeploy camera-test` explicitly opens the configured camera, checks three actual frames and inference isolation, and returns a nonzero exit code on failure; it does not save photographs or enroll an account.
 

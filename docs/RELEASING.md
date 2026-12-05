@@ -16,7 +16,7 @@
 GitHub 仓库的 `main` 分支仍是 2.x 历史；3.0 是从独立初始提交开始的实现，**不要用 force-push 覆盖 `main`，也不要把无关历史直接合并进 2.x**。发布准备使用独立分支：
 
 ```text
-codex/rewrite-v3  ->  release/v3.0.0  ->  tag v3.0.0
+codex/rewrite-v3  ->  dev-3.0.0  ->  tag v3.0.0
 ```
 
 2.x 的标签和分支继续保留。3.0 稳定后再由维护者决定是否将 3.0 设为默认分支。
@@ -24,13 +24,13 @@ codex/rewrite-v3  ->  release/v3.0.0  ->  tag v3.0.0
 当前本地准备分支：
 
 ```text
-release/v3.0.0
+dev-3.0.0
 ```
 
 推送前先确认远端认证和分支保护策略：
 
 ```powershell
-git push -u origin release/v3.0.0
+git push -u origin dev-3.0.0
 ```
 
 Release workflow 的 `workflow_dispatch` 可以在指定提交上创建 `v3.0.0` 标签和 draft release。若手工创建标签，等最终产物和验收通过后再执行：

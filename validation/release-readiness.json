@@ -10,7 +10,7 @@
     "local_branch": "codex/rewrite-v3",
     "remote_main": "v2.x history",
     "common_ancestor": false,
-    "release_branch": "release/v3.0.0",
+    "release_branch": "dev-3.0.0",
     "planned_tag": "v3.0.0",
     "tag_created": false,
     "strategy": "Independent branch and tag; do not force-push or directly merge into the unrelated 2.x main history"
@@ -18,7 +18,7 @@
   "publication": {
     "origin": "https://github.com/EthanZer0/FaceLogin.git",
     "branch_pushed": true,
-    "remote_branch": "release/v3.0.0",
+    "remote_branch": "dev-3.0.0",
     "tag_pushed": false,
     "release_created": true,
     "release_draft": true,
