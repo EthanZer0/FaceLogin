@@ -7,8 +7,16 @@
     "remote_main": "v2.x history",
     "common_ancestor": false,
     "release_branch": "release/v3.0.0",
-    "release_tag": "v3.0.0",
+    "planned_tag": "v3.0.0",
+    "tag_created": false,
     "strategy": "Independent branch and tag; do not force-push or directly merge into the unrelated 2.x main history"
+  },
+  "publication": {
+    "origin": "https://github.com/EthanZer0/FaceLogin.git",
+    "branch_pushed": false,
+    "tag_pushed": false,
+    "release_created": false,
+    "blocker": "No authenticated GitHub push credential is available in this environment"
   },
   "release_assets": {
     "public": [
@@ -49,7 +57,9 @@
     "CHANGELOG.md",
     "README.md",
     "docs/RELEASING.md",
-    "docs/RELEASE_NOTES_3.0.0.md"
+    "docs/RELEASE_NOTES_3.0.0.md",
+    "installer/FaceLogin.iss",
+    "scripts/package.ps1"
   ],
   "verification": {
     "native_tests": "150/150 passed",
