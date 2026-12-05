@@ -32,4 +32,4 @@ This directory separates current gates from historical reports and visual eviden
 1. Do not mark `acceptance.json` items `passed` from mocked tests or screenshots alone.
 2. Every release report should identify the build/commit, OS, hardware, scenario and binary/model hashes.
 3. Keep machine-specific local captures out of the release unless they have been reviewed for personal data.
-4. The public release currently uploads only the unsigned lightweight installer; the bundled-model installer remains withheld.
+4. The draft release currently includes both unsigned installers for review; the bundled-model installer must remain unpublished until model redistribution is cleared.

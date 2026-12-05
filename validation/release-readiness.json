@@ -25,25 +25,34 @@
     "release_prerelease": true,
     "release_tag": "v3.0.0",
     "release_id": 470101347,
-    "release_url": "https://github.com/EthanZer0/FaceLogin/releases/tag/untagged-d94a9e2bd6dc92ead66d",
+    "release_url": "https://github.com/EthanZer0/FaceLogin/releases/tag/untagged-6f6e0a0e531562664cf0",
     "release_assets": [
-      "FaceLogin3Setup-lite-dev-unsigned.exe",
+      "FaceLogin3Setup.exe",
+      "FaceLogin3Setup-lite.exe",
       "SHA256SUMS.txt",
       "binaries.json"
     ],
     "blocker": "Draft release created; not published. Stable publication still requires code signing, model redistribution review and real Windows acceptance.",
-    "target_commit": "dev-3.0.0"
+    "target_commit": "dev-3.0.0",
+    "release_title": "FaceLogin 3.0.0 独立重写与 Windows 凭据隔离",
+    "release_asset_notes": {
+      "FaceLogin3Setup.exe": "419211102 bytes; full offline package; draft review only; not for public publication until model redistribution review",
+      "FaceLogin3Setup-lite.exe": "9663518 bytes; lightweight package"
+    }
   },
   "release_assets": {
     "public": [
-      "FaceLogin3Setup-lite-dev-unsigned.exe",
+      "FaceLogin3Setup-lite.exe",
       "SHA256SUMS.txt",
       "binaries.json"
     ],
     "withheld": [
       "FaceLogin3Setup-full-dev-unsigned.exe"
     ],
-    "withheld_reason": "Bundled InsightFace buffalo_l/antelopev2 weights and the liveness addon require redistribution review"
+    "withheld_reason": "Bundled InsightFace buffalo_l/antelopev2 weights and the liveness addon require redistribution review",
+    "draft_includes": [
+      "FaceLogin3Setup.exe"
+    ]
   },
   "blockers": [
     {

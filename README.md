@@ -4,7 +4,7 @@ FaceLogin 3 is an independent C++20 implementation for Windows 10 21H2+/11 x64. 
 
 **Release status: unsigned prerelease candidate.** Automatic checks and offline model probes do not establish successful Windows sign-in. The release acceptance matrix is `validation/acceptance.json`; outstanding real-account, camera compatibility, accuracy, signed-distribution and model-license checks must pass before a stable production release. The setup finish page opens Console for enrollment and explicit sign-in activation. `FaceLoginDeploy camera-test` explicitly opens the configured camera, checks three actual frames and inference isolation, and returns a nonzero exit code on failure; it does not save photographs or enroll an account.
 
-The prepared GitHub release only uploads the lightweight unsigned installer. The full offline installer contains InsightFace pretrained weights and must not be published until their redistribution terms are cleared. See [release preparation](docs/release/RELEASING.md) and [3.0.0 release notes](docs/release/RELEASE_NOTES_3.0.0.md).
+The current draft release includes both the full and lightweight unsigned installers for review. The full offline installer contains InsightFace pretrained weights and must not be published until their redistribution terms are cleared. See [release preparation](docs/release/RELEASING.md) and [3.0.0 release notes](docs/release/RELEASE_NOTES_3.0.0.md).
 
 ## Build
 

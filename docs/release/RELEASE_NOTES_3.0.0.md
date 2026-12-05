@@ -1,16 +1,27 @@
 # FaceLogin 3.0.0
 
-> **状态：未签名预览候选（draft prerelease）。不是生产验收版本。**
+> **版本范围**：`8ad27ea`（3.0 初始重写）→ `f619643`（发布准备）
 >
-> 当前 GitHub Release 只应发布轻量未签名安装包。完整离线包包含 InsightFace 预训练权重，公开发布前必须完成模型再分发许可审核。
+> **平台**：Windows 10 21H2+ / Windows 11，x64
+> **发布类型**：unsigned prerelease candidate
 
-## 版本定位
+---
 
-FaceLogin 3 是独立的 C++20 Windows x64 实现，针对 Windows 10 21H2+/Windows 11。它保留 2.x 的 Credential Provider 使用方式，但重写了身份解析、认证进程边界、凭据存储、Console、安装器和恢复流程。
+## 🌐 English Summary
 
-3.0 源码位于独立历史，远端 `main` 仍是 2.x。发布使用独立分支和 `v3.0.0` 标签，不覆盖 2.x 历史。
+FaceLogin 3.0 is an independent C++20 rewrite of the Windows Credential Provider face sign-in tool. It introduces SID-based Local/AD/Microsoft Account handling, a LocalSystem Broker with restricted Vision and Capture processes, DPAPI-protected SQLite storage, a redesigned WebView2 Console, resident model mode, bundled buffalo_l/antelopev2 models, and a recovery-aware installer. This draft is unsigned and the full installer contains third-party model weights; review the notes below before publishing.
 
-## 主要变化
+---
+
+## ✨ 新功能
+
+### 独立进程与凭据边界
+
+- Broker 以 LocalSystem 运行，是唯一数据库读者、写者和凭据释放者。
+- Vision 使用受限令牌、随机 SID、私有桌面和 kill-on-close Job，只接收只读像素。
+- Capture 使用独立设备宿主，保留 SYSTEM 身份但移除 privilege；模型进程不直接打开摄像头。
+- Provider 运行在 LogonUI，不加载 ONNX、不打开数据库。
+- Auth 管道仅允许 SYSTEM；Management 管道按调用者 SID 和会话授权。
 
 ### 身份与凭据
 
@@ -20,15 +31,7 @@ FaceLogin 3 是独立的 C++20 Windows x64 实现，针对 Windows 10 21H2+/Wind
 - 空密码状态显式建模；解密失败不会被当作空密码。
 - 解锁绑定当前会话 owner，登录场景才允许跨已录入账号匹配。
 
-### 进程隔离
-
-- Broker 以 LocalSystem 运行，是唯一数据库读者/写者和凭据释放者。
-- Vision 使用受限令牌、随机 SID、私有桌面和 kill-on-close Job，只接收只读像素。
-- Capture 使用独立设备宿主，保留 SYSTEM 身份但移除权限；模型进程不直接打开摄像头。
-- Provider 运行在 LogonUI，不加载 ONNX、不打开数据库。
-- Auth 管道仅允许 SYSTEM；Management 管道按调用者 SID 和会话授权。
-
-### 人脸与活体
+### 人脸、活体与模型
 
 - MF/DirectShow 采集，SCRFD 检测，ArcFace 五点对齐和 512 维归一化。
 - buffalo_l 与 antelopev2 模型包，模型清单和 SHA-256 校验。
@@ -45,65 +48,65 @@ FaceLogin 3 是独立的 C++20 Windows x64 实现，针对 Windows 10 21H2+/Wind
 - Console 可确认修复被移动的安装目录。
 - 安装器支持轻量包和自带模型完整包；卸载保留用户数据。
 
-### 认证生命周期
+---
 
-- 自动登录入口在 `GetCredentialCount` 和 `GetSerialization` 两处补齐 claim，避免 LogonUI 先请求序列化时不启动自动识别；该回调顺序仍需真实冷启动复测。
+## 🚀 优化
+
+### 认证生命周期
 
 - 20 秒认证总预算，进度 ACK、Worker 宽限和终态 ACK 有独立边界。
 - `AttemptFailed` + `AttemptResultAck` 终态协议；断管不会被伪装成识别超时。
 - 活体失败立即停止 Capture，等待用户按键重新开始。
 - 会话锁定/注销/切换会立即使 enrollment 和认证失效。
+- 自动登录入口在 `GetCredentialCount` 和 `GetSerialization` 两处补齐 claim，避免 LogonUI 先请求序列化时不启动自动识别。
 
-## 发布资产
+### 交互与常驻
 
-公开草案应只包含：
+- 默认人脸磁贴、按键触发识别、活体失败短提示和按键重试。
+- 完整常驻模式减少模型重复加载；普通模式保持按次启动的低内存行为。
+- Console 采用紧凑布局和统一控件，支持高 DPI、三语言和窄窗口。
 
-```text
-FaceLogin3Setup-lite-dev-unsigned.exe
-SHA256SUMS.txt
-binaries.json
-```
+---
 
-完整包：
+## 🐛 修复
 
-```text
-FaceLogin3Setup-full-dev-unsigned.exe
-```
+- 修复活体失败被显示成“识别超时”的终态竞态。
+- 修复管道断开被错误归类为识别超时的问题。
+- 修复识别刚开始时“识别成功/多脸”提示闪烁。
+- 修复常驻 Vision 空闲超时退出、会话收尾异常和管理管道阻塞。
+- 修复 Console 旧 Web 资源残留、初始化提示重复和模型状态提示错误。
 
-**暂不作为公开 Release 资产**，直到预训练权重和 liveness addon 的分发许可完成审核。
+---
 
-## 验证状态
+## 📝 升级说明
 
-- 当前构建由 `scripts/build.ps1` 生成，原生测试和前端测试在发布工作流中执行。
-- 前端：`npm test` 与 `npm run build`。
-- 真实 Windows 登录、锁屏、摄像头、活体、安装回滚和 DPI 仍未完成；详见 `../../validation/acceptance.json`。
-- 当前安装包未签名；代码签名证书尚未提供。
-- 2.x 与 3.0 历史独立，发布是独立分支/标签，不是对 `main` 的 force-push。
+- 3.0 使用独立源码历史；发布分支为 `dev-3.0.0`，不覆盖 2.x `main`。
+- 安装器支持从 2.x/旧数据目录迁移；卸载保留用户数据。
+- 已录入档案是否可复用取决于模型和数据库兼容性；升级前保留密码/PIN 和可恢复备份。
+- 完整包包含 buffalo_l 与 antelopev2 权重；轻量包复用本机已有模型或单独导入模型包。
+- 当前默认 CPU 推理，不含 GPU 执行承诺。
 
-## 已知限制
+---
 
-1. **模型许可**：InsightFace buffalo_l/antelopev2 权重使用上游非商业研究条款；liveness addon 没有明确上游 LICENSE。公开分发完整包前必须取得权利确认。
-2. **代码签名**：未签名安装包可能显示未知发布者或触发 SmartScreen；不能宣称已通过 SAC。
-3. **真实验收**：自动测试不替代真实 Windows 账户、AD、MSA、锁屏、摄像头和安装回滚测试。
-4. **模型精度/活体**：当前阈值不是经认证的 FAR/FRR 标定；照片、屏幕回放、视频回放的抵抗能力仍需独立测试。
-5. **进程边界**：Capture 是受信任设备宿主，保留 SYSTEM 身份但移除 privilege；不是文件系统沙箱。
-6. **GPU**：当前仅 CPU 执行提供程序；没有 GPU 加速承诺。
-7. **版本历史**：3.0 是独立重写，不能按普通快进方式合并到 2.x `main`。
+## ⚠️ 说明
 
-## 安装
+- 安装包**未签名**，Windows 可能显示未知发布者或 SmartScreen 提示。
+- 自动测试覆盖原生认证/序列化、协议、存储、安装与前端交互；真实 Windows 登录、锁屏、摄像头、活体、回滚和 DPI 验收仍以 `validation/acceptance.json` 为准。
+- 完整安装包包含 InsightFace 预训练权重和 liveness addon；公开下载前请确认上游模型再分发条款。
+- 3.0 是预览候选版本，不建议在没有密码/PIN 恢复手段的生产设备上直接启用。
 
-1. 保留可用的 Windows 密码/PIN。
-2. 以管理员运行轻量安装包。
-3. 安装 Broker 服务但从不在安装阶段自动启用 Provider。
-4. 使用 Console 录入并验证账户。
-5. 明确选择启用人脸登录，再测试锁屏和重启。
-6. 出问题时使用 `FaceLoginDeploy.exe recover` 恢复旧 Provider/服务。
+## 下载
+
+- `FaceLogin3Setup.exe`：完整离线安装包（推荐，内置模型）
+- `FaceLogin3Setup-lite.exe`：轻量安装包（复用/导入模型）
+- `SHA256SUMS.txt`：安装包校验和
+- `binaries.json`：构建二进制与签名状态清单
 
 ## 相关文档
 
-- `RELEASING.md`
-- `../architecture/PROCESS_CHAIN_GRAPH.md`
-- `../architecture/overview.md`
-- `../testing/guide.md`
+- `docs/release/RELEASING.md`
+- `docs/architecture/overview.md`
+- `docs/architecture/PROCESS_CHAIN_GRAPH.md`
+- `docs/testing/guide.md`
 - `THIRD_PARTY.md`
-- `../../validation/acceptance.json`
+- `validation/acceptance.json`
