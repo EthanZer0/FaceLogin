@@ -173,7 +173,7 @@ flowchart TD
     I -->|是| J[armed=true]
     I -->|否| K[本代不自动启动\n默认凭据/手动键触发仍可用]
     J --> L[Credential::Advise 调用 StartAutomatic]
-    L --> M[StartTask 成功\nentrySurface=true]
+    L --> M[StartTask 成功\n自动任务/claim 已授权]
     M --> N[AttemptRunner 异步 BeginAuthentication]
 
     D --> O{autoLogon=TRUE?}
@@ -198,7 +198,7 @@ flowchart TD
     AF -.明示切换撤销.-> AG[SetDeselected\nrevocation++ / cancel / 禁止旧结果提交]
 ```
 
-**回调顺序说明：** 图示表达的是依赖关系，不保证 `GetCredentialCount`、Credential `Advise`、自动 `GetSerialization` 和 `SetSelected` 永远按图从上到下发生。系统可在没有 `SetSelected` 的情况下自动请求序列化；如果请求到达时尚未授权或尚未 Ready，Provider 返回“尚无凭据”，不释放密码。Credential `Advise` 完成 Broker claim 后启动自动任务；Ready 后再用 `CredentialsChanged` 触发重枚举和最终序列化。`GetCredentialCount` 在已产生 pending generation、但尚未完成 claim 时可能把 auto flag 作为请求意图返回，实际 Begin/凭据消费仍受 claim、entrySurface、advised、phase、activation 与一次性 result gate 限制。
+**回调顺序说明：** 图示表达的是依赖关系，不保证 `GetCredentialCount`、Credential `Advise`、自动 `GetSerialization` 和 `SetSelected` 永远按图从上到下发生。系统可在没有 `SetSelected` 的情况下自动请求序列化；如果请求到达时尚未授权或尚未 Ready，Provider 返回“尚无凭据”，不释放密码。Credential `Advise` 完成 Broker claim 后启动自动任务；Ready 后再用 `CredentialsChanged` 触发重枚举和最终序列化。`GetCredentialCount` 在已产生 pending generation、但尚未完成 claim 时可能把 auto flag 作为请求意图返回；当前最小修复会在返回 auto flag 前先 claim，实际 Begin/凭据消费仍受 claim、selected/advised、phase、activation 与一次性 result gate 限制。
 
 ### 4.2 微软接口契约核对
 
@@ -293,7 +293,7 @@ stateDiagram-v2
 | 入口分类 | 重复 record、baseline、BootType 不在 0/1、开关关闭 | 不启动自动识别 | `loginEntry.bootEvidence` 的 `observed/seeded/coldBoot/bootType` |
 | active session 延迟 | 当前 Console session 还是 MAXDWORD/不匹配 | pending，等待 session-logon 重试 | `loginEntry.bootEvidence` 的 `pending/record`，随后 `session.notification` |
 | 一次性 claim | Broker 认证管道不可用、账户设置关闭、session 不匹配、同 generation 已领取 | 本代不自动启动；退回默认凭据/手动触发 | Provider `provider.entry/claim`；Broker `auth.autoClaim` |
-| Credential 回调时序 | 自动 `GetSerialization` 先于 `SetSelected` | 当前已用 `entrySurface` 支持；明确 `SetDeselected` 会撤销 | Provider `provider.started`、`provider.serialization`（`notSelected` 不应再出现在已授权自动路径） |
+| Credential 回调时序 | 自动 `GetSerialization` 先于 `SetSelected` | 当前在 `GetCredentialCount`/`GetSerialization` 先 claim；仍需真实冷启动确认 | Provider `provider.started`、`provider.serialization`（不应在已 claim 自动路径出现 `notSelected`） |
 | BeginAuthentication | 管道授权、场景、owner SID/session/epoch 失败 | `AttemptFailed`，Provider 显示本地化提示 | `auth.contextStarted/bound/invalidated`、`request.failed`、`auth.terminal` |
 | 摄像头/Worker | camera busy、模型损坏、首帧等待、worker/IPC 超时 | 失败终态或 timeout；不会提交凭据 | `auth.workerFailed`（stage、resident、framesReceived、elapsedMs）、`auth.terminal` |
 | 识别策略 | 多脸、无匹配、活体拒绝、模型兼容标识不一致 | Progress 继续或明确终止；不读密码 | Provider phase/status；Broker `auth.terminal` |
@@ -331,7 +331,7 @@ stateDiagram-v2
 2. **ServiceMain 初次探测与接受 SESSIONCHANGE 的微小窗口。** 当前 `InitializeLoginEntry()` 在 `Publish(SERVICE_RUNNING)` 之前执行，而代码只有在 RUNNING 状态才把 `SERVICE_ACCEPT_SESSIONCHANGE` 报给 SCM。微软文档提醒服务需在 logon attempt 前 fully loaded 才能收到 user logon。若 Event 27 初探时 Console session 尚未出现，而用户登录恰好发生在服务尚未进入 RUNNING 的窗口，重试依赖的 `WTS_SESSION_LOGON` 是否送达需要实机/SCM 时序验证。不能仅从“`session-logon` 重试代码存在”推断无竞态。
 3. **系统发起自动提交后的 speed-bump/policy 行为。** `GetCredentialCount` 文档明确 Windows 可能把不认为合适的自动登录转成 Sign in 按钮（尤其空密码/锁定等场景）。产品可以请求 auto-logon，但最终由 Windows UI/策略决定；须测普通用户密码、空密码策略和目标 OS policy。
 4. **状态覆盖与慢启动硬件。** 20 秒认证总预算从 `Broker::Authenticate` 收到 BeginAuthentication 后开始；Resident warm-up 不阻塞入口但未 ready 会使认证转为按次 Worker 启动。CPU 慢、相机首帧慢、隐私设置/驱动初始化会在这段里竞争预算，需从新日志判断具体阶段。
-5. **用户明确切出 tile 的路径。** 用户取消选择会撤销当前 entrySurface 并禁止同 generation 自动重试；此设计避免切到密码磁贴后旧结果提交，但 Windows 不同版本如何安排 provider 重新选择仍需确保密码登录入口始终可用。
+5. **用户明确切出 tile 的路径。** 用户取消选择会取消当前自动任务并禁止同 generation 自动重试；此设计避免切到密码磁贴后旧结果提交，但 Windows 不同版本如何安排 provider 重新选择仍需确保密码登录入口始终可用。
 
 ## 10. 实机验证矩阵
 
@@ -345,7 +345,7 @@ stateDiagram-v2
 | 同次启动重启 Broker service | 不创建第二个 generation | 相同 EventRecordID，`observed=false` |
 | `coldBootAuto=false` 再启动 | 记录 boot evidence，不 claim | `coldBootAuto=false`，不应有自动 `provider.started` |
 | 活动 Console session 晚于服务启动 | pending 后由 WTS logon 补查 | `pending=true` 后 `reason=session-logon` 成功建立 generation |
-| 界面立即 auto `GetSerialization` 且无 SetSelected | UI 展示识别状态、Ready 后提交一次 | `entrySurface` 生效，无 `notSelected` 阻断；用户退出 tile 后失效 |
+| 界面立即 auto `GetSerialization` 且无 SetSelected | UI 展示识别状态、Ready 后提交一次 | 先 claim 后进入自动任务；仍要求 selected/advised 后启动，真实回调顺序待复测 |
 | 慢机首帧超过预算/Worker 崩溃 | 提示失败、不会提交凭据 | `auth.workerFailed` stage/framesReceived/elapsed、`auth.terminal`；可用密码入口 |
 | 识别成功但密码已变更/策略拒绝 | Windows 拒绝并报告最终 NTSTATUS | `provider.report=rejected` + `auth.submissionReported status/substatus`，不盲目重试 |
 
